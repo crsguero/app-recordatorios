@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GTD</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="apple-touch-icon" href="favicon.svg" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="layout">
+    <nav class="sidebar">
+      <div class="sidebar-header">
+        <h1 class="app-title">GTD</h1>
+        <button class="settings-btn" id="btn-settings" title="Ajustes" aria-label="Ajustes">⚙️</button>
+      </div>
+      <ul class="nav-list">
+        <li class="nav-section-title">Elementos GTD</li>
+        <li class="nav-item">
+          <button class="nav-btn active" data-section="bandejas">
+            <span class="nav-icon">📥</span>
+            <span class="nav-label">Bandejas de entrada</span>
+          </button>
+        </li>
+        <li class="nav-item">
+          <button class="nav-btn" data-section="tareas">
+            <span class="nav-icon">✅</span>
+            <span class="nav-label">Tareas</span>
+          </button>
+        </li>
+        <li class="nav-item">
+          <button class="nav-btn" data-section="proyectos">
+            <span class="nav-icon">📁</span>
+            <span class="nav-label">Proyectos</span>
+          </button>
+        </li>
+        <li class="nav-item">
+          <button class="nav-btn" data-section="incubadora">
+            <span class="nav-icon">💡</span>
+            <span class="nav-label">Incubadora</span>
+          </button>
+        </li>
+        <li class="nav-item">
+          <button class="nav-btn" data-section="archivador">
+            <span class="nav-icon">🗄️</span>
+            <span class="nav-label">Archivador</span>
+          </button>
+        </li>
+        <li class="nav-item">
+          <button class="nav-btn" data-section="listas">
+            <span class="nav-icon">📋</span>
+            <span class="nav-label">Listas de control</span>
+          </button>
+        </li>
+        <li class="nav-separator"></li>
+        <li class="nav-section-title">Ubicaciones</li>
+        <li class="nav-item">
+          <button class="nav-btn" data-section="aplicaciones">
+            <span class="nav-icon">🧩</span>
+            <span class="nav-label">Aplicaciones</span>
+          </button>
+        </li>
+        <li class="nav-item">
+          <button class="nav-btn" data-section="dispositivos">
+            <span class="nav-icon">💻</span>
+            <span class="nav-label">Dispositivos</span>
+          </button>
+        </li>
+        <li class="nav-item">
+          <button class="nav-btn" data-section="ubicaciones">
+            <span class="nav-icon">📍</span>
+            <span class="nav-label">Espacios</span>
+          </button>
+        </li>
+        <li class="nav-separator"></li>
+        <li class="nav-section-title">Tipos</li>
+        <li class="nav-item">
+          <button class="nav-btn" data-section="tareas-general">
+            <span class="nav-icon">✅</span>
+            <span class="nav-label">Tareas</span>
+          </button>
+        </li>
+        <li class="nav-item">
+          <button class="nav-btn" data-section="tipos">
+            <span class="nav-icon">🏷️</span>
+            <span class="nav-label">Digitales</span>
+          </button>
+        </li>
+        <li class="nav-item">
+          <button class="nav-btn" data-section="fisicos-general">
+            <span class="nav-icon">📦</span>
+            <span class="nav-label">Físicos</span>
+          </button>
+        </li>
+      </ul>
+    </nav>
+
+    <main class="content">
+      <section class="section active" id="bandejas">
+        <div class="section-header">
+          <h2 class="section-title">Bandejas de entrada</h2>
+          <div class="view-toggle" id="bandejas-mode-toggle">
+            <button class="view-btn active" data-mode="tipo">Por tipo</button>
+            <button class="view-btn" data-mode="ubicacion">Por ubicaciones</button>
+          </div>
+        </div>
+        <div id="bandejas-por-tipo">
+          <div class="section-header">
+            <h3 class="section-subtitle">Digitales</h3>
+            <button class="btn-edit" id="bandejas-edit-btn">Editar</button>
+          </div>
+          <div class="bandejas-container" id="bandejas-container"></div>
+          <div class="section-header">
+            <h3 class="section-subtitle">Físicas</h3>
+            <button class="btn-edit" id="bandejas-fisicas-edit-btn">Editar</button>
+          </div>
+          <div id="bandejas-fisicas-container"></div>
+        </div>
+        <div id="bandejas-por-ubicacion" class="hidden">
+          <div id="bandejas-ubicacion-container"></div>
+        </div>
+      </section>
+      <section class="section" id="tareas">
+        <div class="section-header">
+          <h2 class="section-title">Tareas</h2>
+          <div class="view-toggle" id="tareas-view-toggle">
+            <button class="view-btn active" data-view="tipo">Por tipo</button>
+            <button class="view-btn" data-view="app">Por ubicaciones</button>
+          </div>
+        </div>
+        <div class="table-toolbar table-toolbar-right">
+          <button class="btn-edit" id="tareas-edit-btn">Editar</button>
+        </div>
+        <div id="tareas-container"></div>
+      </section>
+      <section class="section" id="proyectos">
+        <div class="section-header">
+          <h2 class="section-title">Proyectos</h2>
+          <div class="view-toggle" id="proyectos-mode-toggle">
+            <button class="view-btn active" data-mode="tipo">Por tipo</button>
+            <button class="view-btn" data-mode="ubicacion">Por ubicaciones</button>
+          </div>
+        </div>
+        <div id="proyectos-por-tipo">
+          <div class="section-header">
+            <h3 class="section-subtitle">Planes de proyecto</h3>
+            <button class="btn-edit" id="planes-edit-btn">Editar</button>
+          </div>
+          <div id="planes-container"></div>
+          <div class="section-header">
+            <h3 class="section-subtitle">Materiales de proyecto digitales</h3>
+            <button class="btn-edit" id="proyectos-edit-btn">Editar</button>
+          </div>
+          <div id="proyectos-container"></div>
+          <div class="section-header">
+            <h3 class="section-subtitle">Materiales de proyecto físicos</h3>
+            <button class="btn-edit" id="materiales-fisicos-edit-btn">Editar</button>
+          </div>
+          <div id="materiales-fisicos-container"></div>
+        </div>
+        <div id="proyectos-por-ubicacion" class="hidden">
+          <div id="proyectos-ubicacion-container"></div>
+        </div>
+      </section>
+      <section class="section" id="incubadora">
+        <div class="section-header">
+          <h2 class="section-title">Incubadora</h2>
+          <div class="view-toggle" id="incubadora-mode-toggle">
+            <button class="view-btn active" data-mode="tipo">Por tipo</button>
+            <button class="view-btn" data-mode="ubicacion">Por ubicaciones</button>
+          </div>
+        </div>
+        <div id="incubadora-por-tipo">
+          <div class="section-header">
+            <h3 class="section-subtitle">Digitales</h3>
+            <button class="btn-edit" id="incubadora-edit-btn">Editar</button>
+          </div>
+          <div id="incubadora-container"></div>
+          <div class="section-header">
+            <h3 class="section-subtitle">Físicas</h3>
+            <button class="btn-edit" id="incubadora-fisicas-edit-btn">Editar</button>
+          </div>
+          <div id="incubadora-fisicas-container"></div>
+        </div>
+        <div id="incubadora-por-ubicacion" class="hidden">
+          <div id="incubadora-ubicacion-container"></div>
+        </div>
+      </section>
+      <section class="section" id="archivador">
+        <div class="section-header">
+          <h2 class="section-title">Archivador</h2>
+          <div class="view-toggle" id="archivador-mode-toggle">
+            <button class="view-btn active" data-mode="tipo">Por tipo</button>
+            <button class="view-btn" data-mode="ubicacion">Por ubicaciones</button>
+          </div>
+        </div>
+        <div id="archivador-por-tipo">
+          <div class="section-header">
+            <h3 class="section-subtitle">Digitales</h3>
+            <button class="btn-edit" id="archivador-edit-btn">Editar</button>
+          </div>
+          <div id="archivador-container"></div>
+          <div class="section-header">
+            <h3 class="section-subtitle">Físicos</h3>
+            <button class="btn-edit" id="archivador-fisicas-edit-btn">Editar</button>
+          </div>
+          <div id="archivador-fisicas-container"></div>
+        </div>
+        <div id="archivador-por-ubicacion" class="hidden">
+          <div id="archivador-ubicacion-container"></div>
+        </div>
+      </section>
+      <section class="section" id="listas">
+        <div class="section-header">
+          <h2 class="section-title">Listas de control</h2>
+          <button class="btn-edit" id="listas-edit-btn">Editar</button>
+        </div>
+        <div id="listas-container"></div>
+      </section>
+      <section class="section" id="aplicaciones">
+        <div class="section-header">
+          <h2 class="section-title">Aplicaciones</h2>
+          <div class="header-actions">
+            <button class="btn-add" id="btn-add-app" hidden>+ Añadir aplicación</button>
+            <button class="btn-edit" id="btn-edit-apps">Editar</button>
+          </div>
+        </div>
+        <div class="apps-grid" id="apps-grid"></div>
+      </section>
+      <section class="section" id="dispositivos">
+        <div class="section-header">
+          <h2 class="section-title">Dispositivos</h2>
+          <button class="btn-add" id="btn-add-disp-section">+ Nueva sección</button>
+        </div>
+        <div id="dispositivos-container"></div>
+      </section>
+      <section class="section" id="ubicaciones">
+        <div class="section-header">
+          <h2 class="section-title">Espacios</h2>
+          <button class="btn-add" id="btn-add-ubi-section">+ Nueva sección</button>
+        </div>
+        <div id="ubicaciones-container"></div>
+      </section>
+      <section class="section" id="tareas-general">
+        <div class="section-header">
+          <h2 class="section-title">Tareas</h2>
+          <div class="header-actions">
+            <button class="btn-add" id="btn-add-tareas-type" hidden>+ Añadir tipo de tarea</button>
+            <button class="btn-edit" id="btn-edit-tareas-general">Editar</button>
+          </div>
+        </div>
+        <div class="tipos-container" id="tareas-general-container"></div>
+      </section>
+      <section class="section" id="tipos">
+        <div class="section-header">
+          <h2 class="section-title">Digitales</h2>
+          <div class="header-actions">
+            <button class="btn-add" id="btn-add-tipos-type" hidden>+ Añadir tipo digital</button>
+            <button class="btn-edit" id="btn-edit-tipos">Editar</button>
+          </div>
+        </div>
+        <div class="tipos-container" id="tipos-container"></div>
+      </section>
+      <section class="section" id="fisicos-general">
+        <div class="section-header">
+          <h2 class="section-title">Físicos</h2>
+          <div class="header-actions">
+            <button class="btn-add" id="btn-add-fisicos-type" hidden>+ Añadir tipo físico</button>
+            <button class="btn-edit" id="btn-edit-fisicos-general">Editar</button>
+          </div>
+        </div>
+        <div class="tipos-container" id="fisicos-general-container"></div>
+      </section>
+
+      <div class="modal-overlay hidden" id="modal-overlay">
+        <div class="modal">
+          <h3 class="modal-title" id="app-modal-title">Nueva aplicación</h3>
+          <div class="form-group">
+            <label class="form-label" for="app-name">Nombre</label>
+            <input class="form-input" type="text" id="app-name" placeholder="Nombre de la aplicación" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Icono (opcional)</label>
+            <label class="upload-area" id="upload-area">
+              <input type="file" id="app-icon" accept="image/*" hidden />
+              <div class="upload-placeholder" id="upload-placeholder">
+                <span class="upload-icon">🖼️</span>
+                <span>Haz clic para seleccionar una imagen</span>
+              </div>
+              <img class="upload-preview hidden" id="upload-preview" alt="Preview" />
+            </label>
+          </div>
+          <div class="modal-actions">
+            <button class="btn-delete hidden" id="app-btn-delete">Eliminar</button>
+            <button class="btn-cancel" id="btn-cancel">Cancelar</button>
+            <button class="btn-save" id="btn-save">Guardar</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-overlay hidden" id="ubi-modal-overlay">
+        <div class="modal">
+          <h3 class="modal-title" id="ubi-modal-title">Nueva ubicación</h3>
+          <div class="form-group">
+            <label class="form-label" for="ubi-name">Nombre</label>
+            <input class="form-input" type="text" id="ubi-name" placeholder="Nombre de la ubicación" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Icono (opcional)</label>
+            <label class="upload-area" id="ubi-upload-area">
+              <input type="file" id="ubi-icon" accept="image/*" hidden />
+              <div class="upload-placeholder" id="ubi-upload-placeholder">
+                <span class="upload-icon">🖼️</span>
+                <span>Haz clic para seleccionar una imagen</span>
+              </div>
+              <img class="upload-preview hidden" id="ubi-upload-preview" alt="Preview" />
+            </label>
+          </div>
+          <div class="modal-actions">
+            <button class="btn-delete hidden" id="ubi-btn-delete">Eliminar</button>
+            <button class="btn-cancel" id="ubi-btn-cancel">Cancelar</button>
+            <button class="btn-save" id="ubi-btn-save">Guardar</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-overlay hidden" id="ubi-section-modal-overlay">
+        <div class="modal">
+          <h3 class="modal-title" id="ubi-section-modal-title">Nueva sección</h3>
+          <div class="form-group">
+            <label class="form-label" for="ubi-section-name">Nombre</label>
+            <input class="form-input" type="text" id="ubi-section-name" placeholder="Nombre de la sección" />
+          </div>
+          <div class="modal-actions">
+            <button class="btn-delete hidden" id="ubi-section-btn-delete">Eliminar</button>
+            <button class="btn-cancel" id="ubi-section-btn-cancel">Cancelar</button>
+            <button class="btn-save" id="ubi-section-btn-save">Guardar</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-overlay hidden" id="disp-modal-overlay">
+        <div class="modal">
+          <h3 class="modal-title" id="disp-modal-title">Nuevo dispositivo</h3>
+          <div class="form-group">
+            <label class="form-label" for="disp-name">Nombre</label>
+            <input class="form-input" type="text" id="disp-name" placeholder="Nombre del dispositivo" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Icono (opcional)</label>
+            <label class="upload-area" id="disp-upload-area">
+              <input type="file" id="disp-icon" accept="image/*" hidden />
+              <div class="upload-placeholder" id="disp-upload-placeholder">
+                <span class="upload-icon">🖼️</span>
+                <span>Haz clic para seleccionar una imagen</span>
+              </div>
+              <img class="upload-preview hidden" id="disp-upload-preview" alt="Preview" />
+            </label>
+          </div>
+          <div class="modal-actions">
+            <button class="btn-delete hidden" id="disp-btn-delete">Eliminar</button>
+            <button class="btn-cancel" id="disp-btn-cancel">Cancelar</button>
+            <button class="btn-save" id="disp-btn-save">Guardar</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-overlay hidden" id="disp-section-modal-overlay">
+        <div class="modal">
+          <h3 class="modal-title" id="disp-section-modal-title">Nueva sección</h3>
+          <div class="form-group">
+            <label class="form-label" for="disp-section-name">Nombre</label>
+            <input class="form-input" type="text" id="disp-section-name" placeholder="Nombre de la sección" />
+          </div>
+          <div class="modal-actions">
+            <button class="btn-delete hidden" id="disp-section-btn-delete">Eliminar</button>
+            <button class="btn-cancel" id="disp-section-btn-cancel">Cancelar</button>
+            <button class="btn-save" id="disp-section-btn-save">Guardar</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-overlay hidden" id="settings-modal-overlay">
+        <div class="modal settings-modal">
+          <h3 class="modal-title">Ajustes</h3>
+          <div class="settings-layout">
+            <nav class="settings-nav" id="settings-nav">
+              <button class="settings-nav-btn active" data-panel="datos">Datos</button>
+            </nav>
+            <div class="settings-content">
+              <div class="settings-panel active" id="settings-panel-datos">
+                <div class="settings-section-head">
+                  <label class="form-label">Datos de la aplicación</label>
+                </div>
+                <p class="settings-hint">Exporta una copia de seguridad de todos tus datos o restáuralos desde un archivo exportado previamente.</p>
+                <div class="datos-actions">
+                  <button class="btn-add-sm" id="btn-export-data">Exportar datos</button>
+                  <button class="btn-add-sm" id="btn-import-data">Importar datos</button>
+                  <input type="file" id="import-data-file" accept="application/json,.json" hidden />
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button class="btn-cancel" id="settings-btn-close">Cerrar</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-overlay hidden" id="bandeja-modal-overlay">
+        <div class="modal">
+          <h3 class="modal-title" id="bandeja-modal-title">Asignar aplicaciones</h3>
+          <div class="form-group">
+            <div class="settings-section-head">
+              <label class="form-label">Aplicaciones</label>
+              <button class="btn-add-sm" id="bandeja-btn-new-app" type="button">+ Nueva aplicación</button>
+            </div>
+            <div class="app-picker" id="bandeja-app-picker"></div>
+          </div>
+          <div class="modal-actions">
+            <button class="btn-cancel" id="bandeja-btn-cancel">Cancelar</button>
+            <button class="btn-save" id="bandeja-btn-save">Guardar</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-overlay hidden stacked" id="type-modal-overlay">
+        <div class="modal">
+          <h3 class="modal-title" id="type-modal-title">Nuevo tipo</h3>
+          <div class="form-group">
+            <label class="form-label" for="type-name">Nombre</label>
+            <input class="form-input" type="text" id="type-name" placeholder="Nombre del tipo" />
+          </div>
+          <div class="modal-actions">
+            <button class="btn-delete hidden" id="type-btn-delete">Eliminar</button>
+            <button class="btn-cancel" id="type-btn-cancel">Cancelar</button>
+            <button class="btn-save" id="type-btn-save">Guardar</button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- sync.js trae los datos de Firebase y después carga app.js -->
+  <script src="sync.js"></script>
+</body>
+</html>

@@ -105,10 +105,13 @@ body {
   background: var(--star-bg);
 }
 
-/* Grupo del final del rail (sistema de diseño + Ajustes): el primero de los dos
-   se lleva el hueco libre, así los dos quedan juntos al final. */
-.rail-blank {
+/* Grupo del final del rail (GTD + sistema de diseño + Ajustes): el primero
+   (GTD) se lleva el hueco libre, así los tres quedan juntos al final. */
+.rail-bottom {
   margin-left: auto;
+}
+
+.rail-blank {
   color: var(--text-soft);
   text-decoration: none;
 }
@@ -126,14 +129,44 @@ body {
 
 /* Cada sección tiene su propia barra lateral: solo se ve la de la activa */
 .app.is-otra-seccion #app-nav,
-.app:not(.is-otra-seccion) #proyectos-nav {
+.app:not(.is-otra-seccion) #proyectos-nav,
+.app.is-seccion-gtd #proyectos-nav {
   display: none !important;
+}
+
+/* GTD: la app GTD 2 en un iframe, a todo el hueco que deja el rail (en móvil,
+   el rail va arriba: 44px de botón + 16px de padding + 1px de borde). GTD trae
+   su propia barra lateral. */
+.app.is-seccion-gtd .app-main {
+  padding: 0;
+}
+
+.gtd-frame {
+  display: block;
+  width: 100%;
+  height: calc(100vh - 61px);
+  height: calc(100dvh - 61px);
+  border: 0;
 }
 
 #proyectos-nav-items {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+/* Dentro de un proyecto la barra es la suya: sin el título "Proyectos" ni el
+   ⚙️ de categorías, que son del índice. Arriba va "‹ Proyectos". */
+#proyectos-nav.is-proyecto .app-nav-head {
+  display: none;
+}
+
+/* Con el id: `.detail-close`, que da el resto del estilo, va más abajo y si
+   no se llevaría el padding */
+#proyectos-nav .app-nav-back {
+  align-self: flex-start;
+  margin-bottom: 8px;
+  padding: 12px 14px 12px 10px; /* a la altura del título que sustituye */
 }
 
 /* --- Navegación principal --- */
@@ -203,6 +236,28 @@ body {
   font-weight: 700;
   font-size: 22px;
   color: var(--text);
+}
+
+/* Botón de icono en la cabecera de una barra lateral: arriba a la derecha y
+   alineado con el título (las categorías de Proyectos) */
+.app-nav-icon-btn {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  font-family: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.app-nav-icon-btn:hover {
+  background: var(--star-bg);
+  border-color: var(--border);
 }
 
 /* Móvil (por defecto): la barra lateral no se usa; manda la barra inferior */
@@ -410,6 +465,12 @@ body {
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
 }
 
+/* Los modales cuyas filas llevan varios campos a la vez (el de las categorías
+   de proyectos) necesitan más sitio */
+.fab-box.is-ancho {
+  max-width: 600px;
+}
+
 .fab-title {
   font-size: 1.15rem;
   margin-bottom: 16px;
@@ -563,9 +624,18 @@ body {
     border-right: 1px solid var(--border);
   }
 
-  .rail-blank {
+  .rail-bottom {
     margin-left: 0;
     margin-top: auto;
+  }
+
+  .gtd-frame {
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  .app.is-seccion-gtd .app-main {
+    padding: 0;
   }
 
   /* Los estados de los proyectos viven en su barra lateral */
@@ -1289,8 +1359,40 @@ body {
   transform: scale(0.85);
 }
 
+/* Marca de "trae instrucciones", a la derecha del todo en la lista de
+   Planificadas. No es un control: el toque abre la rutina. */
+.instr-flag {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.05rem;
+  line-height: 1;
+}
+
 .task-item.is-starred .star-btn {
   color: var(--star);
+}
+
+/* Destacada por su proyecto: la estrella no se quita desde aquí */
+.star-btn.is-por-proyecto {
+  cursor: default;
+}
+
+.star-btn.is-por-proyecto:active {
+  transform: none;
+}
+
+/* 🔥 de una tarea cuyo proyecto trae desorden: a la izquierda de la estrella.
+   El margen negativo come parte del hueco de la fila, que con el botón de la
+   estrella (más ancho que su glifo) las dejaría muy separadas. */
+.task-desorden {
+  flex: 0 0 auto;
+  margin-right: -8px;
+  font-size: 0.95rem;
+  line-height: 1;
 }
 
 /* --- Vista Hoy (secciones Mañana / Tarde con checkbox) --- */
@@ -1846,6 +1948,38 @@ body {
   background: var(--star-bg);
 }
 
+/* Ajustes de un proyecto: aire entre campos. Cada etiqueta abre un campo
+   nuevo, así que el espacio se pone delante de ella (la primera, pegada al
+   título, no lo necesita). */
+/* El de crear un proyecto, igual. */
+#proyecto-detail-overlay .fab-label,
+#proyecto-new-overlay .fab-label {
+  margin-top: 22px;
+}
+
+/* La primera (pegada al título) no lo necesita. Se ata al título y no con
+   :first-of-type, porque la etiqueta de "Plazo" es un <span> y sería "la
+   primera de su tipo" también. En el de crear, los campos van dentro del
+   formulario: ahí es la primera de este. */
+#proyecto-detail-overlay .fab-title + .fab-label,
+#proyecto-new-form > .fab-label:first-child {
+  margin-top: 0;
+}
+
+/* Eliminar, a la izquierda de Cerrar y del mismo tamaño */
+#proyecto-detail-overlay .fab-actions,
+#proyecto-new-overlay .fab-actions {
+  margin-top: 28px;
+}
+
+#proyecto-detail-overlay .fab-actions .detail-delete {
+  flex: 1;
+  margin-top: 0;
+  padding: 12px;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
 /* Toggle dentro del modal de ajustes de un proyecto: se separa del campo de
    arriba y su etiqueta se lee como las demás del modal, no como un pie */
 .proyecto-detail-switch {
@@ -1857,11 +1991,32 @@ body {
   color: var(--text);
 }
 
+/* El motivo, pegado a su interruptor "En espera" */
+.proyecto-espera-motivo-wrap {
+  margin-top: 10px;
+}
+
+.proyecto-espera-motivo-wrap[hidden] {
+  display: none;
+}
+
 /* Texto de un comentario del diagrama, en su modal */
 .proyecto-comment-input {
   width: 100%;
   resize: vertical;
   line-height: 1.4;
+}
+
+/* Plazo del proyecto, en su modal: las mismas pastillas que las pestañas de la
+   app, pero como selector (solo una activa) y repartiéndose el ancho. */
+.plazo-tabs {
+  margin-bottom: 4px;
+}
+
+.plazo-tabs .task-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: normal;
 }
 
 /* Nombre del proyecto dentro de su modal de ajustes: aquí es un campo más,
@@ -2047,6 +2202,12 @@ textarea.proyecto-detail-name {
   #proyectos-detail > .task-tabs,
   #proyecto-tasks-canvas {
     flex: none;
+  }
+
+  /* "‹ Proyectos" va arriba de la barra lateral del proyecto: en la cabecera
+     de la página solo hace falta en móvil, que no tiene barra */
+  #proyecto-tasks-back {
+    display: none;
   }
 
   /* Una columna por estado. Son 5, o 4 si el proyecto no usa diagrama (ahí no
@@ -2542,6 +2703,109 @@ textarea.proyecto-detail-name {
   word-break: break-word;
 }
 
+/* Bloques plegables: la cabecera entera pliega y despliega */
+.proyecto-sec-head.is-plegable {
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.proyecto-sec-chevron {
+  flex: 0 0 auto;
+  width: 12px;
+  text-align: center;
+  font-size: 0.8rem;
+  line-height: 1;
+  color: var(--text-soft);
+  transition: transform 0.15s ease;
+}
+
+.proyecto-sec.is-plegada .proyecto-sec-chevron {
+  transform: rotate(-90deg);
+}
+
+/* Bloques plegables (categorías y secciones de "En curso"): triángulo delante
+   y el nombre en una chip, sin mayúsculas. En las categorías, de su color (el
+   fondo de Hoy y el texto oscurecido); en las secciones, neutra. */
+.proyecto-sec-head.is-cat {
+  gap: 10px;
+}
+
+/* El número, a la derecha del todo */
+.proyecto-sec-head.is-cat .proyecto-sec-count {
+  margin-left: auto;
+}
+
+.proyecto-sec-head.is-cat .proyecto-sec-chevron {
+  font-size: 0.7rem;
+  color: var(--text);
+}
+
+.proyecto-sec-title.proyecto-sec-chip {
+  flex: 0 1 auto;
+  padding: 3px 10px;
+  font-size: 0.95rem;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  border-radius: 6px;
+  color: var(--text-soft);
+  background: var(--bg);
+}
+
+/* `.proyecto-ready` (las accionables) también va en el color de su categoría */
+/* Los bloques neutros (estados, destacados, "Sin categoría"), sin relleno */
+.proyecto-sec-title.proyecto-sec-chip.is-seccion {
+  padding: 0;
+}
+
+.proyecto-sec-chip.cat-general,
+.proyecto-ready.cat-general {
+  color: var(--cat-general-text);
+  background: var(--cat-general-bg);
+}
+.proyecto-sec-chip.cat-hogar,
+.proyecto-ready.cat-hogar {
+  color: var(--cat-hogar-text);
+  background: var(--cat-hogar-bg);
+}
+.proyecto-sec-chip.cat-personal,
+.proyecto-ready.cat-personal {
+  color: var(--cat-personal-text);
+  background: var(--cat-personal-bg);
+}
+.proyecto-sec-chip.cat-salud,
+.proyecto-ready.cat-salud {
+  color: var(--cat-salud-text);
+  background: var(--cat-salud-bg);
+}
+.proyecto-sec-chip.cat-profesional,
+.proyecto-ready.cat-profesional {
+  color: var(--cat-profesional-text);
+  background: var(--cat-profesional-bg);
+}
+.proyecto-sec-chip.cat-relaciones,
+.proyecto-ready.cat-relaciones {
+  color: var(--cat-relaciones-text);
+  background: var(--cat-relaciones-bg);
+}
+.proyecto-sec-chip.cat-maternidad,
+.proyecto-ready.cat-maternidad {
+  color: var(--cat-maternidad-text);
+  background: var(--cat-maternidad-bg);
+}
+
+/* Plegada: no se ven sus proyectos ni su aviso de vacía. El que se arrastra
+   sí, para que no desaparezca al pasar por encima. */
+.proyecto-sec.is-plegada .proyecto-item:not(.dragging),
+.proyecto-sec.is-plegada .proyecto-sec-empty {
+  display: none;
+}
+
+.proyecto-sec.is-plegada .proyecto-sec-head {
+  margin-bottom: 0;
+}
+
 /* "+" de cada sección: crea un proyecto ya con esa sección puesta */
 .proyecto-sec-add {
   flex: 0 0 auto;
@@ -2556,6 +2820,140 @@ textarea.proyecto-detail-name {
   background: transparent;
   border: 1px solid var(--border);
   border-radius: 7px;
+  cursor: pointer;
+}
+
+/* Listas editables de un modal (hoy, el de categorías de Proyectos; el
+   nombre viene de las antiguas secciones de "En curso") */
+.secciones-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+}
+
+.secciones-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.secciones-name {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Cada categoría de proyecto es un bloque: cabecera, sus subcategorías y el
+   formulario para añadir otra */
+.pro-cat-bloque {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.pro-cat-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pro-cat-hijas {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0 0 0 20px;
+}
+
+.pro-cat-hija,
+.pro-cat-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pro-cat-sub {
+  padding-left: 20px;
+}
+
+.pro-cat-hija .task-input,
+.pro-cat-sub .task-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Color de una categoría, en su fila del editor: estrecho, que el nombre manda.
+   Va con el id porque `.date-mode` (width: 100%) se declara más abajo y, a
+   igual especificidad, ganaría por orden: el selector se comía la fila. */
+#pro-cats-list .pro-cats-color {
+  flex: 0 0 7.5rem;
+  width: 7.5rem;
+  min-width: 0;
+}
+
+#pro-cats-list .secciones-name {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.secciones-btn {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  font-family: inherit;
+  font-size: 0.95rem;
+  line-height: 1;
+  color: var(--text-soft);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.secciones-btn:hover:not(:disabled) {
+  color: var(--primary);
+  border-color: var(--primary);
+}
+
+.secciones-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.secciones-btn.is-danger:hover {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.secciones-add {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.secciones-add .task-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.secciones-add-btn {
+  flex: 0 0 auto;
+  padding: 0 14px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--primary);
+  background: var(--star-bg);
+  border: 1px solid var(--primary);
+  border-radius: 12px;
   cursor: pointer;
 }
 
@@ -2577,6 +2975,14 @@ textarea.proyecto-detail-name {
   color: var(--text-soft);
   font-size: 0.9rem;
   padding: 4px 2px;
+}
+
+/* "Sin sección" vacía (pestaña En curso): oculta, salvo mientras se arrastra */
+.proyecto-sec.is-oculta-vacia {
+  display: none;
+}
+.proyecto-sections.is-dragging .proyecto-sec.is-oculta-vacia {
+  display: block;
 }
 
 /* Mientras se arrastra, los bloques se marcan para ver dónde se puede soltar
@@ -2625,12 +3031,31 @@ textarea.proyecto-detail-name {
   cursor: pointer;
 }
 
-/* Categoría del proyecto, en su color, bajo el nombre */
-.proyecto-cat {
+/* 2ª línea del proyecto: su categoría y, detrás, su tipo */
+.proyecto-byline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 5px;
+  margin-top: 2px;
   font-size: 0.78rem;
   font-weight: 600;
+}
+
+/* Tipo (y estado, en "Por categoría"): color neutro, el mismo para todos */
+.proyecto-tipo,
+.proyecto-estado {
   color: var(--text-soft);
-  margin-top: 2px;
+}
+
+.proyecto-byline-sep {
+  color: var(--text-soft);
+  font-weight: 400;
+}
+
+/* Categoría del proyecto, en su color, delante del tipo */
+.proyecto-cat {
+  color: var(--text-soft);
 }
 
 .proyecto-text {
@@ -2638,6 +3063,37 @@ textarea.proyecto-detail-name {
   font-size: 1rem;
   color: var(--text);
   word-break: break-word;
+}
+
+/* Proyecto destacado (solo en las pestañas que los suben al principio): se
+   marca con el fondo suave de su categoría (`--destacado-bg`, lo pone el
+   render) y, si no tiene, con el de una tarea destacada */
+.proyecto-item.is-destacado {
+  background: var(--destacado-bg, var(--star-bg));
+}
+
+/* La estrella, en el color de su categoría (`--destacado-star`) */
+.proyecto-item.is-destacado .star-btn {
+  color: var(--destacado-star, var(--star));
+}
+
+
+/* "🔥 Desorden": a la derecha de la fila (en "Empezados"), en gris */
+.proyecto-desorden {
+  flex: 0 0 auto;
+  padding: 3px 10px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  border-radius: 999px;
+  white-space: nowrap;
+  color: var(--text-soft);
+  background: var(--bg);
+}
+
+/* El progreso en el byline (solo en "Empezados"): texto a secas, sin pastilla */
+.proyecto-prog {
+  color: var(--text-soft);
+  white-space: nowrap;
 }
 
 /* Tareas accionables ahora (ni completadas ni bloqueadas), justo antes del
@@ -2650,6 +3106,33 @@ textarea.proyecto-detail-name {
   text-align: center;
   color: var(--primary);
   background: var(--star-bg);
+  border-radius: 10px;
+  white-space: nowrap;
+}
+
+/* De las accionables, las que ya están en Tareas / Compras / Recados. Va
+   justo antes de "N accionables", en neutro y con borde: es un detalle de
+   esa cifra, no otra llamada a la acción. */
+/* Hueco de la chip "📋 N" en "Empezados": ancho fijo, con o sin chip, para
+   que "🔥 Desorden" alinee entre filas. La chip, pegada a la derecha. */
+.proyecto-en-listas-slot {
+  flex: 0 0 auto;
+  min-width: 3.6rem;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.proyecto-en-listas {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-soft);
+  /* Fondo blanco (el de las tarjetas): no se transparenta sobre el fondo de
+     color de un destacado */
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: 10px;
   white-space: nowrap;
 }
@@ -2685,6 +3168,41 @@ textarea.proyecto-detail-name {
    pastillas de estado (que van justo a su izquierda) quedan alineadas por la
    derecha entre filas. La pastilla de dentro se ajusta a su texto y se pega a
    la derecha; el resto del hueco se queda vacío. */
+/* ⚙️ de cada fila: abre los ajustes del proyecto desde el índice */
+.proyecto-ajustes {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  font-size: 0.9rem;
+  line-height: 1;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+  opacity: 0.6;
+}
+
+.proyecto-ajustes:hover {
+  opacity: 1;
+  border-color: var(--border);
+  background: var(--bg);
+}
+
+/* Solo a la vista al pasar por encima de la fila (o con el foco en ella). Va
+   con `visibility`, para que el hueco se quede y la fila no baile. En pantallas
+   táctiles, sin hover, se ve siempre. */
+@media (hover: hover) {
+  .proyecto-item .proyecto-ajustes {
+    visibility: hidden;
+  }
+
+  .proyecto-item:hover .proyecto-ajustes,
+  .proyecto-item:focus-within .proyecto-ajustes {
+    visibility: visible;
+  }
+}
+
 .proyecto-count-slot {
   flex: 0 0 auto;
   min-width: 3.7rem;
@@ -2702,35 +3220,6 @@ textarea.proyecto-detail-name {
   background: var(--bg);
   border-radius: 10px;
   white-space: nowrap;
-}
-
-/* Avatar del principio de la fila (cuadrado con las esquinas redondeadas): el
-   enlace a Notion o, si el proyecto no tiene, el mismo hueco vacío, para que
-   todos los nombres empiecen a la misma altura */
-.proyecto-link,
-.proyecto-avatar-empty {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  text-decoration: none;
-}
-
-.proyecto-link svg {
-  width: 19px;
-  height: 19px;
-}
-
-.proyecto-link:hover {
-  background: var(--star-bg);
-  border-color: var(--primary);
-  color: var(--primary);
 }
 
 .planned-empty {
@@ -2774,10 +3263,33 @@ textarea.proyecto-detail-name {
   word-break: break-word;
 }
 
-/* Línea de repetición ("Todos los lunes", "Todos los 3 de marzo") en el color
-   de acento. Solo dentro de Planificadas (no afecta a las fechas de Destacadas). */
+/* Línea de repetición ("Todos los lunes", "Todos los 3 de marzo"): en el color
+   de su categoría y, sin categoría, en el de acento. Solo dentro de
+   Planificadas (no afecta a las fechas de Destacadas). */
 .planned-item .task-date {
   color: var(--primary);
+}
+
+.planned-item.cat-general .task-date {
+  color: var(--cat-general-text);
+}
+.planned-item.cat-hogar .task-date {
+  color: var(--cat-hogar-text);
+}
+.planned-item.cat-personal .task-date {
+  color: var(--cat-personal-text);
+}
+.planned-item.cat-salud .task-date {
+  color: var(--cat-salud-text);
+}
+.planned-item.cat-profesional .task-date {
+  color: var(--cat-profesional-text);
+}
+.planned-item.cat-relaciones .task-date {
+  color: var(--cat-relaciones-text);
+}
+.planned-item.cat-maternidad .task-date {
+  color: var(--cat-maternidad-text);
 }
 
 /* --- Planificadas: previsión semanal --- */
@@ -3073,6 +3585,19 @@ textarea.proyecto-detail-name {
   margin: 4px 0;
 }
 
+/* Enlaces: en el editor son texto marcado (al pulsarlos se escribe, no se
+   navega); en solo lectura se abren en una pestaña nueva. */
+.detail-instr a,
+.detail-instr-read a {
+  color: var(--primary);
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+
+.detail-instr-read a:hover {
+  color: var(--primary-dark);
+}
+
 /* Listas de casillas. En la rutina solo se dibuja el cuadrito (ahí se definen
    los pasos); en la repetición hay casillas de verdad y se pueden marcar. */
 .detail-instr ul.instr-check,
@@ -3087,17 +3612,13 @@ textarea.proyecto-detail-name {
   color: var(--text-soft);
 }
 
-.detail-instr-read ul.instr-check > li {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-}
-
+/* La casilla va EN LÍNEA, en el mismo sitio que el ☐ del editor: así los dos
+   modos maquetan igual y lo que no sea un paso no se sangra en ninguno. */
 .instr-check-box {
-  flex: 0 0 auto;
   width: 18px;
   height: 18px;
-  margin-top: 3px;
+  margin-right: 8px;
+  vertical-align: -3px;
   accent-color: var(--primary);
   cursor: pointer;
 }
@@ -3122,6 +3643,150 @@ textarea.proyecto-detail-name {
 #detail-overlay .hoy-switch-text {
   font-size: 1rem;
   color: var(--text);
+}
+
+/* ---------- Panel "Otras aplicaciones" de un proyecto ---------- */
+.detail-panel-title {
+  font-size: 1.15rem;
+  font-weight: 600;
+  margin-bottom: 20px;
+  word-break: break-word;
+}
+
+/* Pie del panel: se queda abajo (`margin-top: auto` dentro de la columna del
+   panel) mientras el cuerpo de arriba se desplaza. */
+.apps-footer {
+  flex: 0 0 auto;
+  margin-top: auto;
+  padding-top: 16px;
+}
+
+/* "Crear" del panel: abre el modal del enlace nuevo */
+.apps-new-btn {
+  width: 100%;
+  padding: 13px 18px;
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #fff;
+  background: var(--primary);
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+
+.apps-new-btn:hover {
+  background: var(--primary-dark);
+}
+
+.apps-new-btn:active {
+  transform: scale(0.97);
+}
+
+.apps-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.apps-list:not(:empty) {
+  margin-bottom: 24px;
+}
+
+.apps-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+/* Avatar con el logo de su aplicación */
+.apps-avatar {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  font-size: 0.9rem;
+  line-height: 1;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+
+.apps-avatar svg {
+  width: 18px;
+  height: 18px;
+}
+
+.apps-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.95rem;
+  color: var(--text);
+  word-break: break-word;
+}
+
+.apps-open,
+.apps-del {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  font-family: inherit;
+  font-size: 0.95rem;
+  line-height: 1;
+  color: var(--text-soft);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.apps-open:hover {
+  color: var(--primary);
+  border-color: var(--primary);
+}
+
+.apps-del {
+  color: var(--danger);
+}
+
+.apps-del:hover {
+  border-color: var(--danger);
+}
+
+.apps-empty {
+  margin-bottom: 24px;
+  color: var(--text-soft);
+  font-size: 0.9rem;
+}
+
+.apps-empty[hidden] {
+  display: none;
+}
+
+/* Pestaña "Búsquedas" de un proyecto: la misma lista que "Otras
+   aplicaciones", en la página. La página del proyecto ocupa todo el ancho, así
+   que se le pone un tope para que las filas no se estiren de lado a lado. */
+.proyecto-busquedas {
+  max-width: 720px;
+  margin-top: 8px;
+}
+
+.proyecto-busquedas[hidden] {
+  display: none;
 }
 
 /* Resumen de veces completada por semana */
@@ -3235,7 +3900,8 @@ textarea.proyecto-detail-name {
 }
 
 /* Chevron propio: el nativo se pega al borde y no respeta el padding */
-select.date-mode {
+select.date-mode,
+.color-select {
   appearance: none;
   -webkit-appearance: none;
   padding-right: 38px;
@@ -3243,6 +3909,82 @@ select.date-mode {
   background-repeat: no-repeat;
   background-position: right 12px center;
   background-size: 15px 15px;
+}
+
+/* Selector con color (`colorSelect` en app.js): un botón con la pinta del
+   select y, al abrirlo, una lista propia con un círculo delante de cada
+   opción. La lista va en el body, con posición fija, por encima del modal. */
+.color-select {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+.color-select-texto {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.color-select-punto {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+
+/* "Sin categoría": un círculo vacío, para que los textos sigan alineados */
+.color-select-punto.is-vacio {
+  box-sizing: border-box;
+  border: 1.5px dashed var(--text-soft);
+}
+
+.color-select-lista {
+  position: fixed;
+  z-index: 1500;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  box-sizing: border-box;
+  overflow-y: auto;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+
+.color-select-lista[hidden] {
+  display: none;
+}
+
+.color-select-opcion {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 7px;
+  font-size: 1rem;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.color-select-opcion.is-activa {
+  background: var(--bg);
+}
+
+.color-select-opcion[aria-selected="true"] {
+  font-weight: 600;
+}
+
+@media (hover: hover) {
+  .color-select-opcion:hover {
+    background: var(--bg);
+  }
 }
 
 /* Campo a la vista pero bloqueado (p. ej. el Estado de una tarea bloqueada) */
@@ -3521,6 +4263,40 @@ select.date-mode {
   border-bottom: 1px solid var(--border);
 }
 
+/* Acción del panel (p. ej. "Crear ocurrencia"): como el botón de eliminar pero
+   en el color de acento, y pegada a él. */
+.detail-action {
+  margin-top: 28px;
+  padding: 14px;
+  font-size: 1rem;
+  font-family: inherit;
+  font-weight: 500;
+  color: var(--primary);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.detail-action[hidden] {
+  display: none;
+}
+
+.detail-action:hover {
+  background: var(--star-bg);
+  border-color: var(--primary);
+}
+
+.detail-action:active {
+  transform: scale(0.99);
+}
+
+/* Con una acción encima, el de eliminar no repite el hueco grande */
+.detail-action:not([hidden]) + .detail-delete {
+  margin-top: 10px;
+}
+
 .detail-delete {
   margin-top: 28px;
   padding: 14px;
@@ -3557,7 +4333,8 @@ select.date-mode {
   }
 
   /* El chevron va en un SVG incrustado: no hereda el color, hay que repetirlo */
-  select.date-mode {
+  select.date-mode,
+  .color-select {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%239ca3af' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.5l4 4 4-4'/%3E%3C/svg%3E");
   }
 }

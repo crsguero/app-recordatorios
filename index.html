@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#7D50BA" />
   <title>Tareas</title>
-  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-  <link rel="apple-touch-icon" href="favicon.svg" />
+  <!-- Título e icono cambian con la sección del rail (ver SECTION_TAB en app.js) -->
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" id="tab-icon" />
+  <link rel="apple-touch-icon" href="favicon.svg" id="tab-touch-icon" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -46,6 +47,8 @@
       <button type="button" class="rail-item is-active" data-section="tareas" aria-label="Tareas" title="Tareas">✅</button>
       <button type="button" class="rail-item" data-section="proyectos" aria-label="Proyectos" title="Proyectos">📁</button>
       <!-- Al fondo del rail: disponibles desde cualquier sección -->
+      <!-- GTD: la app GTD 2 entera (carpeta gtd/), en un iframe -->
+      <button type="button" class="rail-item rail-bottom" data-section="gtd" aria-label="GTD" title="GTD">ℹ️</button>
       <!-- Abre en una pestaña nueva la página del sistema de diseño -->
       <a class="rail-item rail-blank" id="blank-tab-btn" href="sistema-diseno.html" target="_blank" rel="noopener" title="Sistema de diseño" aria-label="Sistema de diseño">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -79,6 +82,15 @@
     <nav class="app-nav" id="proyectos-nav" aria-label="Estados de los proyectos">
       <div class="app-nav-head">
         <span class="app-nav-brand">Proyectos</span>
+        <!-- Categorías de los proyectos: crear, renombrar, recolorear, ordenar
+             y eliminar. Solo escritorio, como la propia barra. -->
+        <button
+          type="button"
+          class="app-nav-icon-btn"
+          id="pro-cats-btn"
+          aria-label="Categorías de los proyectos"
+          title="Categorías"
+        >⚙️</button>
       </div>
       <div id="proyectos-nav-items"></div>
     </nav>
@@ -465,6 +477,12 @@
         </div>
       </section>
 
+      <!-- Vista: GTD (sección ℹ️ del rail). Es la app GTD 2 tal cual, con sus
+           datos en este navegador. El src se pone al entrar la primera vez. -->
+      <section class="view" id="view-gtd" hidden>
+        <iframe id="gtd-frame" class="gtd-frame" title="GTD" data-src="gtd/index.html"></iframe>
+      </section>
+
       <!-- Vista: Proyectos (sección "Proyectos" del rail). No son tareas: no se
            completan. Cada uno lleva un título y un enlace (a Notion), que se
            abre en una pestaña nueva. -->
@@ -473,7 +491,8 @@
         <div id="proyectos-index">
           <header class="app-header">
             <div class="header-top">
-              <h1>Proyectos</h1>
+              <!-- En una pestaña de tipo, el JS pone su nombre ("Quiero"…) -->
+              <h1 id="proyectos-title">Proyectos</h1>
               <div class="header-actions">
                 <button
                   type="button"
@@ -489,6 +508,10 @@
           <!-- Una pestaña por estado del proyecto. Los botones los pinta el JS
                (con su contador), a partir de PROYECTO_ESTADOS. -->
           <div class="task-tabs" id="proyectos-tabs" role="tablist" aria-label="Estado de los proyectos"></div>
+
+          <!-- Solo en las pestañas de tipo: agrupar por categoría o por estado
+               (lo pinta el JS) -->
+          <div class="task-tabs" id="proyectos-vista" role="tablist" aria-label="Agrupar" hidden></div>
 
           <!-- Un bloque por sección (más "Sin sección"), cada uno con su lista.
                Los proyectos se arrastran entre bloques y dentro de cada uno. -->
@@ -507,6 +530,13 @@
                 <button type="button" class="header-new-btn" id="proyecto-task-add-btn">
                   + Nueva tarea
                 </button>
+                <!-- Solo en la pestaña "Búsquedas": abre el modal del enlace -->
+                <button
+                  type="button"
+                  class="header-new-btn"
+                  id="proyecto-busqueda-add-btn"
+                  hidden
+                >+ Crear</button>
                 <!-- Solo en la vista Diagrama: pone un comentario en el lienzo -->
                 <button
                   type="button"
@@ -528,6 +558,13 @@
                 <button
                   type="button"
                   class="header-icon-btn"
+                  id="proyecto-apps-btn"
+                  aria-label="Otras aplicaciones"
+                  title="Otras aplicaciones"
+                >🔗</button>
+                <button
+                  type="button"
+                  class="header-icon-btn"
                   id="proyecto-settings-btn"
                   aria-label="Ajustes del proyecto"
                   title="Ajustes del proyecto"
@@ -545,6 +582,15 @@
 
           <!-- Vista grafo: cada tarea es un post-it que se puede recolocar -->
           <div class="proyecto-canvas" id="proyecto-tasks-canvas" hidden></div>
+
+          <!-- Pestaña "Búsquedas" (barra lateral): conversaciones guardadas
+               con ChatGPT o Claude. Se crean con el "+ Crear" de la cabecera. -->
+          <div class="proyecto-busquedas" id="proyecto-busquedas" hidden>
+            <ul class="apps-list" id="proyecto-busquedas-list"></ul>
+            <p class="apps-empty" id="proyecto-busquedas-empty">
+              Todavía no hay búsquedas en este proyecto.
+            </p>
+          </div>
         </div>
       </section>
 
@@ -778,6 +824,7 @@
             <button type="button" class="detail-instr-btn" data-cmd="insertUnorderedList" aria-label="Lista con puntos" title="Lista con puntos">•—</button>
             <button type="button" class="detail-instr-btn" data-cmd="insertOrderedList" aria-label="Lista numerada" title="Lista numerada">1.—</button>
             <button type="button" class="detail-instr-btn" data-cmd="checklist" aria-label="Lista de casillas" title="Lista de casillas">☐—</button>
+            <button type="button" class="detail-instr-btn" data-cmd="link" aria-label="Enlace" title="Enlace (quita el enlace si ya lo hay)">🔗</button>
           </div>
           <div
             id="detail-instr"
@@ -802,6 +849,11 @@
           class="detail-note"
           placeholder="Escribe una nota para esta tarea…"
         ></textarea>
+
+        <!-- Solo en rutinas: una repetición extra, fuera del ciclo automático -->
+        <button class="detail-action" id="detail-new-occurrence" type="button" hidden>
+          ＋ Crear ocurrencia
+        </button>
 
         <button class="detail-delete" id="detail-delete" type="button">
           🗑 Eliminar tarea
@@ -981,33 +1033,121 @@
       <h2 class="fab-title" id="proyecto-new-title">Nuevo proyecto</h2>
 
       <form id="proyecto-new-form" autocomplete="off">
+        <!-- Los mismos campos, y con el mismo aspecto, que los ajustes del
+             proyecto (menos los que solo tienen sentido una vez creado) -->
         <label class="fab-label" for="proyecto-new-name">Nombre</label>
         <input
           type="text"
           id="proyecto-new-name"
-          class="task-input"
+          class="date-input"
           maxlength="200"
           placeholder="¿Cómo se llama?"
         />
 
-        <label class="fab-label" for="proyecto-new-url">Enlace</label>
-        <input
-          type="url"
-          id="proyecto-new-url"
-          class="task-input"
-          placeholder="https://www.notion.so/…"
-        />
-
         <label class="fab-label" for="proyecto-new-cat">Categoría</label>
         <select id="proyecto-new-cat" class="date-mode"></select>
+
+        <!-- Subcategoría: solo sale si la categoría elegida tiene alguna -->
+        <div id="proyecto-new-subcat-wrap" hidden>
+          <label class="fab-label" for="proyecto-new-subcat">Subcategoría</label>
+          <select id="proyecto-new-subcat" class="date-mode"></select>
+        </div>
 
         <!-- Tipo: agrupa el índice. Las opciones las rellena el JS, y vienen
              prerrellenas si se entra por el "+" de un grupo. -->
         <label class="fab-label" for="proyecto-new-tipo">Tipo</label>
         <select id="proyecto-new-tipo" class="date-mode"></select>
 
+        <!-- Plazo: tres pastillas, solo una activa (las pinta el JS) -->
+        <span class="fab-label">Plazo</span>
+        <div
+          class="task-tabs plazo-tabs"
+          id="proyecto-new-plazo"
+          role="radiogroup"
+          aria-label="Plazo"
+        ></div>
+
+        <label class="hoy-switch hoy-switch-wide proyecto-detail-switch">
+          <span class="hoy-switch-text">Implica desorden en casa</span>
+          <input
+            type="checkbox"
+            id="proyecto-new-desorden"
+            aria-label="Implica desorden en casa"
+          />
+          <span class="hoy-switch-slider"></span>
+        </label>
+
         <div class="fab-actions">
           <button type="button" class="fab-cancel" id="proyecto-new-cancel">Cancelar</button>
+          <button type="submit" class="fab-submit">Crear</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+
+  <!-- Categorías de los proyectos (se abre desde el ⚙️ de su barra lateral) -->
+  <div class="fab-overlay" id="pro-cats-overlay" hidden>
+    <div class="fab-box is-ancho" role="dialog" aria-modal="true" aria-labelledby="pro-cats-title">
+      <h2 class="fab-title" id="pro-cats-title">Categorías de proyectos</h2>
+
+      <ul class="secciones-list" id="pro-cats-list"></ul>
+      <p class="fab-hint" id="pro-cats-empty" hidden>
+        Aún no hay categorías: todos los proyectos están en «Sin categoría».
+      </p>
+
+      <form class="secciones-add" id="pro-cats-form" autocomplete="off">
+        <input
+          type="text"
+          id="pro-cats-new"
+          class="task-input"
+          maxlength="80"
+          placeholder="Nueva categoría…"
+          aria-label="Nombre de la nueva categoría"
+        />
+        <button type="submit" class="secciones-add-btn">Añadir</button>
+      </form>
+
+      <p class="fab-hint">
+        Solo afectan a los proyectos. Las categorías de Hoy, tareas y rutinas
+        son otras y no cambian.
+      </p>
+
+      <div class="fab-actions">
+        <button type="button" class="fab-submit" id="pro-cats-close">Hecho</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Nuevo enlace a otra aplicación (se abre desde el panel lateral) -->
+  <div class="fab-overlay" id="proyecto-apps-new-overlay" hidden>
+    <div class="fab-box" role="dialog" aria-modal="true" aria-labelledby="proyecto-apps-new-title">
+      <h2 class="fab-title" id="proyecto-apps-new-title">Nuevo enlace</h2>
+
+      <form id="proyecto-apps-form" autocomplete="off">
+        <label class="fab-label" for="proyecto-apps-titulo">Título</label>
+        <input
+          type="text"
+          id="proyecto-apps-titulo"
+          class="task-input"
+          maxlength="120"
+          placeholder="¿Qué hay en ese enlace?"
+        />
+
+        <label class="fab-label" for="proyecto-apps-url">Enlace</label>
+        <input
+          type="url"
+          id="proyecto-apps-url"
+          class="task-input"
+          placeholder="https://…"
+        />
+
+        <!-- Las opciones las rellena el JS a partir de APPS_ENLACE -->
+        <label class="fab-label" for="proyecto-apps-app">Aplicación</label>
+        <select id="proyecto-apps-app" class="date-mode"></select>
+
+        <div class="fab-actions">
+          <button type="button" class="fab-cancel" id="proyecto-apps-cancel">Cancelar</button>
           <button type="submit" class="fab-submit">Crear</button>
         </div>
       </form>
@@ -1078,16 +1218,35 @@
         aria-label="Editar proyecto"
       ></textarea>
 
-      <label class="fab-label" for="proyecto-detail-url">Enlace</label>
-      <input
-        type="url"
-        id="proyecto-detail-url"
-        class="date-input"
-        placeholder="https://www.notion.so/…"
-      />
+      <!-- Aparta el proyecto a mano: sale de su pestaña y se va a "En espera"
+           hasta que se desmarque (como el "En espera" de las tareas) -->
+      <label class="hoy-switch hoy-switch-wide proyecto-detail-switch">
+        <span class="hoy-switch-text">En espera</span>
+        <input type="checkbox" id="proyecto-detail-espera" aria-label="En espera" />
+        <span class="hoy-switch-slider"></span>
+      </label>
+      <!-- Motivo de la espera: solo con el interruptor puesto. Sale en el
+           byline del proyecto en la pestaña "En espera". -->
+      <div class="proyecto-espera-motivo-wrap" id="proyecto-detail-espera-motivo-wrap" hidden>
+        <input
+          type="text"
+          id="proyecto-detail-espera-motivo"
+          class="date-input"
+          maxlength="200"
+          placeholder="Motivo de la espera…"
+          aria-label="Motivo de la espera"
+        />
+      </div>
 
       <label class="fab-label" for="proyecto-detail-cat">Categoría</label>
       <select id="proyecto-detail-cat" class="date-mode"></select>
+
+      <!-- Subcategoría: solo sale si la categoría elegida tiene alguna. Las
+           opciones las rellena el JS. -->
+      <div id="proyecto-detail-subcat-wrap" hidden>
+        <label class="fab-label" for="proyecto-detail-subcat">Subcategoría</label>
+        <select id="proyecto-detail-subcat" class="date-mode"></select>
+      </div>
 
       <!-- Tipo: las opciones las rellena el JS a partir de PROYECTO_TIPOS -->
       <label class="fab-label" for="proyecto-detail-tipo">Tipo</label>
@@ -1098,6 +1257,27 @@
       <label class="fab-label" for="proyecto-detail-status">Estado</label>
       <select id="proyecto-detail-status" class="date-mode"></select>
 
+      <!-- Plazo: tres pastillas, solo una activa. Las pinta el JS a partir de
+           PROYECTO_PLAZOS. -->
+      <span class="fab-label">Plazo</span>
+      <div
+        class="task-tabs plazo-tabs"
+        id="proyecto-detail-plazo"
+        role="radiogroup"
+        aria-label="Plazo"
+      ></div>
+
+      <!-- Marca el proyecto en el listado con la chip "🔥 Desorden" -->
+      <label class="hoy-switch hoy-switch-wide proyecto-detail-switch">
+        <span class="hoy-switch-text">Implica desorden en casa</span>
+        <input
+          type="checkbox"
+          id="proyecto-detail-desorden"
+          aria-label="Implica desorden en casa"
+        />
+        <span class="hoy-switch-slider"></span>
+      </label>
+
       <!-- Vista de diagrama: al apagarla se pierden las flechas del proyecto -->
       <label class="hoy-switch hoy-switch-wide proyecto-detail-switch">
         <span class="hoy-switch-text">Vista de diagrama</span>
@@ -1105,17 +1285,42 @@
         <span class="hoy-switch-slider"></span>
       </label>
 
-      <button class="detail-delete" id="proyecto-detail-delete" type="button">
-        🗑 Eliminar proyecto
-      </button>
-
+      <!-- Eliminar y cerrar, en la misma línea y a mitades -->
       <div class="fab-actions">
+        <button class="detail-delete" id="proyecto-detail-delete" type="button">
+          🗑 Eliminar
+        </button>
         <button type="button" class="fab-submit" id="proyecto-detail-close">Cerrar</button>
       </div>
     </div>
   </div>
 
   <!-- Historial de una tarea de "Hoy": veces completada por semana -->
+  <!-- Panel lateral de un proyecto: sus enlaces a otras aplicaciones -->
+  <div class="detail-overlay" id="proyecto-apps-overlay" hidden>
+    <div class="detail-panel" role="dialog" aria-modal="true" aria-labelledby="proyecto-apps-title">
+      <header class="detail-header">
+        <button class="detail-close" id="proyecto-apps-close" type="button" aria-label="Cerrar">‹ Volver</button>
+      </header>
+
+      <div class="detail-body">
+        <h2 class="detail-panel-title" id="proyecto-apps-title">Otras aplicaciones</h2>
+
+        <ul class="apps-list" id="proyecto-apps-list"></ul>
+        <p class="apps-empty" id="proyecto-apps-empty">
+          Todavía no hay enlaces en este proyecto.
+        </p>
+      </div>
+
+      <!-- Fuera del cuerpo (que es el que desplaza): así se queda abajo -->
+      <div class="apps-footer">
+        <button type="button" class="apps-new-btn" id="proyecto-apps-new-btn">
+          Crear
+        </button>
+      </div>
+    </div>
+  </div>
+
   <div class="detail-overlay" id="hoy-stats-overlay" hidden>
     <div class="detail-panel" role="dialog" aria-modal="true" aria-label="Veces completada por semana">
       <header class="detail-header">

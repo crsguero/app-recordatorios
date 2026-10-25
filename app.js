@@ -33,12 +33,15 @@
   const comprasClearDone = document.getElementById("compras-clear-done");
   const comprasSummary = document.getElementById("compras-summary");
 
-  // Vista Proyectos: no son tareas (no se completan). Título + enlace a Notion.
+  // Vista Proyectos: no son tareas (no se completan). Título; sus enlaces, en "Otras aplicaciones".
   const proyectosListEl = document.getElementById("proyectos-list");
   const proyectosEmpty = document.getElementById("proyectos-empty");
   const proyectosAddBtn = document.getElementById("proyectos-add-btn");
   // Estados del proyecto: barra lateral (escritorio) y pestañas del índice (móvil)
   const proyectosTabsEl = document.getElementById("proyectos-tabs");
+  const proyectosVistaEl = document.getElementById("proyectos-vista");
+  const proyectosTitleEl = document.getElementById("proyectos-title");
+  const proyectosNavEl = document.getElementById("proyectos-nav");
   const proyectosNavItemsEl = document.getElementById("proyectos-nav-items");
   // Página de un proyecto (sus tareas), dentro de la misma pestaña
   const proyectosIndexEl = document.getElementById("proyectos-index");
@@ -60,10 +63,20 @@
   const proyectoTasksCanvas = document.getElementById("proyecto-tasks-canvas");
   let proyectoOpenId = null; // proyecto cuya página de tareas está abierta
   let proyectoTasksTab = "grafo"; // "grafo" | "lista" (no se persiste)
+  // Pestaña de la barra lateral del proyecto abierto: "tareas" | "busquedas".
+  // Cada proyecto se abre por "tareas" (no se persiste).
+  let proyectoPagina = "tareas";
   // Filtro del índice de Proyectos: una sola pestaña, de uno de los dos ejes.
   // Por estado se ven todos los de ese estado (de cualquier tipo) y por tipo
   // todos los de ese tipo (en cualquier estado).
-  let proyectosSel = { eje: "estado", id: "curso" };
+  let proyectosSel = { eje: "estado", id: "empezados" };
+  // Cómo se agrupan las pestañas de tipo (Quiero, Necesito…): "categoria" o
+  // "estado". Una sola elección para todas.
+  let proyectosTipoVista = "categoria";
+  // El plazo elegido en la pestaña que filtra por plazo ("Empezados"). Empieza
+  // sin elegir: el de por defecto lo resuelve `plazoVista()`, porque
+  // PROYECTO_PLAZO_DEF se declara más abajo que esta variable.
+  let proyectosPlazoVista = null;
 
   // Vista Rutinas: tareas automáticas (planificadas + lactancia)
   const rutinasList = document.getElementById("rutinas-list");
@@ -334,12 +347,17 @@
   const FB_KEY_COMPRAS = "compras"; // recordatorios/compras = cuarta lista
   // recordatorios/sinTipo = tareas sin tipo (solo dentro de su proyecto)
   const FB_KEY_SIN_TIPO = "sinTipo";
-  const FB_KEY_PROYECTOS = "proyectos"; // recordatorios/proyectos = proyectos (título + enlace)
+  const FB_KEY_PROYECTOS = "proyectos"; // recordatorios/proyectos = proyectos (título, enlaces en `apps`)
   // recordatorios/proyectoSecciones: las secciones del índice de Proyectos, que
   // sustituyó el tipo del proyecto. Solo se conserva la clave para borrar lo que
   // quedara guardado de entonces.
   const FB_KEY_PRO_SECCIONES = "proyectoSecciones";
-  const FB_KEY_HOY = "hoy"; // recordatorios/hoy = tareas del día (mañana/tarde)
+  // recordatorios/seccionesCurso = secciones de la pestaña "En curso" de
+  // Proyectos. Otra clave que la de arriba: esa la sigue borrando la limpieza.
+  const FB_KEY_SECCIONES_CURSO = "seccionesCurso";
+  // recordatorios/proyectoCategorias = las categorías de los proyectos
+  const FB_KEY_PRO_CATEGORIAS = "proyectoCategorias";
+  const FB_KEY_HOY ="hoy"; // recordatorios/hoy = tareas del día (mañana/tarde)
   // recordatorios/hoyFijadas = tareas de otras apps (lactancia / App tareas)
   // fijadas a "Durante el día". Las nuestras no lo necesitan: llevan `hoyDia`
   // encima. Las externas se reconstruyen en cada render, así que la marca no
@@ -390,6 +408,7 @@
   // se muestran en la previsión semanal de Planificadas.
   const AT_DETAIL_ROOT = "detail-tasks";
   let atDetailRaw = [];
+  let atDetailKeys = []; // su clave en Firebase, posición a posición
 
   /* ---------- Respaldo local (IndexedDB) ----------
      Usamos IndexedDB en lugar de localStorage porque los archivos abiertos
@@ -407,6 +426,13 @@
   const IDB_KEY_SIN_TIPO = "sinTipo";
   const IDB_KEY_PROYECTOS = "proyectos";
   const IDB_KEY_PRO_SECCIONES = "proyectoSecciones";
+  const IDB_KEY_SECCIONES_CURSO = "seccionesCurso";
+  const IDB_KEY_PRO_CATEGORIAS = "proyectoCategorias";
+  // Secciones de "En curso" plegadas (ids; "" = Sin sección). Solo de este
+  // dispositivo: es cómo se mira, no un dato, y no se sincroniza.
+  const IDB_KEY_SECCIONES_PLEGADAS = "seccionesCursoPlegadas";
+  // La pestaña elegida en Proyectos: solo de este dispositivo, no se sincroniza
+  const IDB_KEY_PROYECTOS_TAB = "proyectosTab";
   const IDB_KEY_HOY = "hoy";
   const IDB_KEY_HOY_FIJADAS = "hoyFijadas";
   const IDB_KEY_AGENDA = "agenda";
@@ -429,6 +455,11 @@
   // sustituyó a las secciones: solo están sin él los de antes, que se reparten
   // a mano desde el bloque "Sin tipo" que sale mientras queden.
   let proyectos = [];
+  // Secciones de la antigua pestaña "En curso" de Proyectos: {id, name}, en su
+  // orden, y cada proyecto apuntaba a la suya con `seccion`. Ya no hay
+  // pantalla que las use: solo se conservan (nube, IndexedDB y copia).
+  let seccionesCurso = [];
+  let seccionesPlegadas = new Set(); // ver IDB_KEY_SECCIONES_PLEGADAS
   // Agenda: tareas fijas por día de la semana {id, text, day: 1-7, done}
   let agenda = [];
   // Orden manual de cada día: { "1": [id, id, …], … 1=Lunes … 7=Domingo }.
@@ -502,6 +533,76 @@
     { id: "relaciones", name: "Relaciones" },
     { id: "maternidad", name: "Maternidad" },
   ];
+  /* ---------- Categorías de los proyectos ----------
+     Son solo de los proyectos: las de Hoy, las tareas y las rutinas siguen
+     siendo las fijas de `HOY_CATEGORIES`. Se pueden crear, renombrar, recolorear
+     y eliminar desde su modal, así que viven como datos (`proyectoCategorias`,
+     en `recordatorios/proyectoCategorias` + IndexedDB).
+
+     El color no puede venir del CSS (una categoría nueva no tendría regla), así
+     que cada una guarda el id de un color de esta paleta y el render lo aplica
+     en línea. Los seis primeros son los tonos que ya usaban las categorías de
+     siempre, para que al sembrarlas se vean exactamente igual. */
+  const CAT_PALETA = [
+    { id: "gris", name: "Gris", bg: "#e9ebef", text: "#4b5563" },
+    { id: "ambar", name: "Ámbar", bg: "#fff8e1", text: "#a16207" },
+    { id: "violeta", name: "Violeta", bg: "#f3e8ff", text: "#7e22ce" },
+    { id: "verde", name: "Verde", bg: "#eaf7ef", text: "#15803d" },
+    { id: "azul", name: "Azul", bg: "#eaf2ff", text: "#1d4ed8" },
+    { id: "naranja", name: "Naranja", bg: "#fff0e0", text: "#c2410c" },
+    { id: "rosa", name: "Rosa", bg: "#fff1f6", text: "#be185d" },
+    { id: "turquesa", name: "Turquesa", bg: "#ccfbf1", text: "#0f766e" },
+    { id: "rojo", name: "Rojo", bg: "#ffe4e6", text: "#be123c" },
+    { id: "lima", name: "Lima", bg: "#ecfccb", text: "#4d7c0f" },
+  ];
+
+  // Las de siempre, con el color que ya tenían. Es la semilla: a partir de ahí
+  // se editan desde el modal.
+  const PRO_CATEGORIAS_DEF = [
+    { id: "general", name: "General", color: "gris" },
+    { id: "hogar", name: "Hogar", color: "ambar" },
+    { id: "personal", name: "Personal", color: "violeta" },
+    { id: "salud", name: "Salud", color: "verde" },
+    { id: "profesional", name: "Profesional", color: "azul" },
+    { id: "relaciones", name: "Relaciones", color: "naranja" },
+    { id: "maternidad", name: "Maternidad", color: "rosa" },
+  ];
+  let proyectoCategorias = PRO_CATEGORIAS_DEF.map((c) => ({ ...c }));
+
+  function catPaleta(id) {
+    return CAT_PALETA.find((c) => c.id === id) || null;
+  }
+
+  // La categoría de un proyecto, si sigue existiendo
+  function proyectoCatDe(id) {
+    return proyectoCategorias.find((c) => c.id === id) || null;
+  }
+
+  // Las de primer nivel: solo estas tienen color y son las que agrupan el
+  // listado. Una subcategoría lleva en `parent` el id de la suya.
+  function proyectoCatsPadre() {
+    return proyectoCategorias.filter((c) => !c.parent);
+  }
+
+  function proyectoCatsHijas(idPadre) {
+    return proyectoCategorias.filter((c) => c.parent === idPadre);
+  }
+
+  // La categoría que manda a efectos de color y de bloque: la propia si es de
+  // primer nivel, y si no, la de su padre.
+  function proyectoCatPadreDe(id) {
+    const cat = proyectoCatDe(id);
+    if (!cat) return null;
+    return cat.parent ? proyectoCatDe(cat.parent) : cat;
+  }
+
+  // Sus dos colores (fondo y texto): los del padre, que una subcategoría
+  // hereda el color. null si no tiene categoría.
+  function proyectoCatColores(id) {
+    const padre = proyectoCatPadreDe(id);
+    return (padre && catPaleta(padre.color)) || null;
+  }
+
   let hoyDay = null; // día (ISO) al que pertenecen los estados "done" actuales
   let hoyReady = false; // true tras la primera sincronización de hoy
   let doneLogsLimpios = false; // la limpieza de `doneLog` corre una vez por carga
@@ -637,6 +738,34 @@
       fdb
         .ref(FB_ROOT + "/" + FB_KEY_PROYECTOS)
         .set(proyectos && proyectos.length ? proyectos : null)
+        .catch((e) =>
+          showError("Al sincronizar: " + (e && e.message ? e.message : e))
+        );
+    }
+  }
+
+  function saveSeccionesCurso() {
+    if (db) idbSet(IDB_KEY_SECCIONES_CURSO, seccionesCurso).catch(() => {});
+    if (fbReady) {
+      fdb
+        .ref(FB_ROOT + "/" + FB_KEY_SECCIONES_CURSO)
+        .set(seccionesCurso && seccionesCurso.length ? seccionesCurso : null)
+        .catch((e) =>
+          showError("Al sincronizar: " + (e && e.message ? e.message : e))
+        );
+    }
+  }
+
+  function saveProyectoCategorias() {
+    if (db) idbSet(IDB_KEY_PRO_CATEGORIAS, proyectoCategorias).catch(() => {});
+    if (fbReady) {
+      fdb
+        .ref(FB_ROOT + "/" + FB_KEY_PRO_CATEGORIAS)
+        .set(
+          proyectoCategorias && proyectoCategorias.length
+            ? proyectoCategorias
+            : null
+        )
         .catch((e) =>
           showError("Al sincronizar: " + (e && e.message ? e.message : e))
         );
@@ -920,6 +1049,41 @@
       item.note = note;
       savePlanned();
     }
+  }
+
+  /* ---------- Ocurrencia a mano ("Crear ocurrencia") ----------
+     Una repetición extra de la rutina, pedida desde su panel. Nace como las
+     automáticas (texto, nota y destino) pero **fuera del ciclo**:
+     - No se apunta en `currentInstanceId`, así que no bloquea ni adelanta la
+       ocurrencia automática: la rutina sigue esperando (o creando) la suya.
+     - Completarla o eliminarla no mueve `lastClearedAt` (`deleteTask` y la
+       materialización solo miran la copia del ciclo), así que el calendario de
+       la rutina no se entera.
+     - No lleva `occurrenceDate`: no es la ocurrencia de ningún día, y así la
+       Agenda no la confunde con la que toca (`plannedCopyFor` va por esa
+       fecha) ni tapa su previsualización.
+     `manualOccurrence` queda en la tarea para poder reconocerla. */
+  function crearOcurrenciaManual() {
+    const p = planned.find((x) => x.id === openPlannedId);
+    if (!p) return;
+    const inst = {
+      id: newId(),
+      text: p.text,
+      done: false,
+      starred: false,
+      sourcePlannedId: p.id, // es una repetición: color, instrucciones y lista
+      manualOccurrence: true, // … pero creada a mano, fuera del ciclo
+    };
+    if (p.note && p.note.trim()) inst.note = p.note; // instantánea de la nota
+    // Mismo destino que las automáticas de esta rutina
+    if (p.addToHoy) inst.hoyDia = true;
+    tasks.unshift(inst);
+    save();
+    renderAllLists();
+    closeDetail();
+    // Si veníamos de la subpágina de Planificadas, se sale a Rutinas, que es
+    // donde acaba de aparecer la ocurrencia.
+    closeRepeticionesConfig();
   }
 
   /* ---------- Materialización de planificadas semanales ----------
@@ -1445,6 +1609,7 @@
   const detailCheck = document.getElementById("detail-check");
   const detailDelete = document.getElementById("detail-delete");
   const detailNoteLabel = document.querySelector(".detail-note-label");
+  const detailNewOcc = document.getElementById("detail-new-occurrence");
   // Instrucciones: editor (en la rutina) y su gemelo de solo lectura (en la
   // copia que genera)
   const detailInstrWrap = document.getElementById("detail-instr-wrap");
@@ -1472,6 +1637,7 @@
   const detailEsperaMotivo = document.getElementById("detail-espera-motivo");
   // Selector de categoría: el mismo juego en Hoy, en las rutinas y en los
   // proyectos (el color de cada una va en el CSS, por su id)
+  // Las categorías de Hoy / tareas / rutinas, que son fijas
   function fillCategorySelect(select) {
     if (!select) return;
     const none = document.createElement("option");
@@ -1484,6 +1650,241 @@
       opt.textContent = c.name;
       select.appendChild(opt);
     });
+  }
+
+  // Las de los proyectos, que se editan: solo las de primer nivel (las
+  // subcategorías van en su propio selector, que depende de esta) y cada
+  // opción en el color que tenga puesto. Se rellena al abrir el modal, porque
+  // la lista cambia.
+  function fillProyectoCatSelect(select) {
+    if (!select) return;
+    select.innerHTML = "";
+    const none = document.createElement("option");
+    none.value = "";
+    none.textContent = "Sin categoría";
+    select.appendChild(none);
+    proyectoCatsPadre().forEach((cat) => {
+      const opt = document.createElement("option");
+      opt.value = cat.id;
+      opt.textContent = cat.name;
+      const col = catPaleta(cat.color);
+      if (col) {
+        opt.style.color = col.text;
+        opt.dataset.punto = col.text; // el círculo del selector con color
+      }
+      select.appendChild(opt);
+    });
+  }
+
+  // El campo cerrado, en el color de lo que tenga elegido
+  function pintarSelectElegido(select) {
+    if (!select) return;
+    const opt = select.options[select.selectedIndex];
+    select.style.color = (opt && opt.style.color) || "";
+    const refrescar = colorSelects.get(select);
+    if (refrescar) refrescar();
+  }
+
+  /* ---------- Selector con color ----------
+     La lista de un <select> nativo la dibuja el navegador (o el sistema, en el
+     móvil) y no admite nada dentro de las opciones. Este la sustituye por una
+     propia que lleva delante de cada opción un círculo de color
+     (`data-punto` de la opción; sin él, un círculo vacío).
+     El <select> se queda, oculto, como fuente de verdad: se sigue rellenando,
+     leyendo (`value`) y escuchando (`change`) igual que antes. Tras cambiarle
+     las opciones o el valor desde el código hay que llamar a
+     `pintarSelectElegido`, que repinta el botón. */
+  const colorSelects = new Map(); // select → función que repinta su botón
+
+  function colorSelect(select) {
+    if (!select || colorSelects.has(select)) return;
+    select.hidden = true;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "date-mode color-select";
+    btn.setAttribute("aria-haspopup", "listbox");
+    btn.setAttribute("aria-expanded", "false");
+    // La etiqueta pasa a apuntar al botón (tocarla lo enfoca)
+    const base = select.id || "color-select";
+    btn.id = base + "-btn";
+    const label = select.id
+      ? document.querySelector('label[for="' + select.id + '"]')
+      : null;
+    if (label) {
+      label.id = label.id || base + "-label";
+      label.htmlFor = btn.id;
+      btn.setAttribute("aria-labelledby", label.id + " " + btn.id);
+    }
+    select.after(btn);
+
+    // Va en el body y con posición fija: dentro del modal, que hace scroll,
+    // quedaría recortada.
+    const lista = document.createElement("ul");
+    lista.className = "color-select-lista";
+    lista.id = base + "-lista";
+    lista.setAttribute("role", "listbox");
+    lista.hidden = true;
+    document.body.appendChild(lista);
+    btn.setAttribute("aria-controls", lista.id);
+
+    let activo = -1; // la opción resaltada mientras está abierta
+
+    function punto(opt) {
+      const p = document.createElement("span");
+      p.className = "color-select-punto";
+      p.setAttribute("aria-hidden", "true");
+      if (opt && opt.dataset.punto) p.style.background = opt.dataset.punto;
+      else p.classList.add("is-vacio");
+      return p;
+    }
+
+    function texto(t) {
+      const s = document.createElement("span");
+      s.className = "color-select-texto";
+      s.textContent = t;
+      return s;
+    }
+
+    function refrescar() {
+      const opt = select.options[select.selectedIndex];
+      // El texto, en el color normal: el color ya lo dice el círculo
+      btn.replaceChildren(punto(opt), texto(opt ? opt.textContent : ""));
+      if (!lista.hidden) pintarLista();
+    }
+
+    function pintarLista() {
+      lista.replaceChildren();
+      Array.from(select.options).forEach((opt, i) => {
+        const li = document.createElement("li");
+        li.id = lista.id + "-" + i;
+        li.className = "color-select-opcion" + (i === activo ? " is-activa" : "");
+        li.setAttribute("role", "option");
+        li.setAttribute(
+          "aria-selected",
+          i === select.selectedIndex ? "true" : "false"
+        );
+        li.dataset.i = i;
+        li.append(punto(opt), texto(opt.textContent));
+        lista.appendChild(li);
+      });
+      if (activo >= 0)
+        btn.setAttribute("aria-activedescendant", lista.id + "-" + activo);
+      else btn.removeAttribute("aria-activedescendant");
+    }
+
+    // Debajo del campo; arriba si abajo no cabe y arriba hay más sitio
+    function colocar() {
+      const r = btn.getBoundingClientRect();
+      const abajo = window.innerHeight - r.bottom - 12;
+      const arriba = r.top - 12;
+      const alto = Math.min(lista.scrollHeight, 300);
+      lista.style.left = r.left + "px";
+      lista.style.width = r.width + "px";
+      if (abajo >= alto || abajo >= arriba) {
+        lista.style.top = r.bottom + 4 + "px";
+        lista.style.bottom = "";
+        lista.style.maxHeight = Math.min(300, abajo) + "px";
+      } else {
+        lista.style.top = "";
+        lista.style.bottom = window.innerHeight - r.top + 4 + "px";
+        lista.style.maxHeight = Math.min(300, arriba) + "px";
+      }
+    }
+
+    function verActiva() {
+      const li = lista.children[activo];
+      if (li) li.scrollIntoView({ block: "nearest" });
+    }
+
+    function abrir() {
+      if (select.disabled || !select.options.length) return;
+      activo = Math.max(0, select.selectedIndex);
+      lista.hidden = false;
+      pintarLista();
+      colocar();
+      btn.setAttribute("aria-expanded", "true");
+      verActiva();
+    }
+
+    function cerrar() {
+      if (lista.hidden) return;
+      lista.hidden = true;
+      activo = -1;
+      btn.setAttribute("aria-expanded", "false");
+      btn.removeAttribute("aria-activedescendant");
+    }
+
+    function elegir(i) {
+      cerrar();
+      if (i < 0 || i === select.selectedIndex) return;
+      select.selectedIndex = i;
+      refrescar();
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+
+    function mover(i) {
+      const n = select.options.length;
+      activo = Math.min(n - 1, Math.max(0, i));
+      pintarLista();
+      verActiva();
+    }
+
+    btn.addEventListener("click", () => (lista.hidden ? abrir() : cerrar()));
+    // El foco se queda en el botón: así el teclado sigue funcionando
+    lista.addEventListener("pointerdown", (e) => e.preventDefault());
+    lista.addEventListener("click", (e) => {
+      const li = e.target.closest(".color-select-opcion");
+      if (li) elegir(Number(li.dataset.i));
+    });
+    btn.addEventListener("keydown", (e) => {
+      const abierta = !lista.hidden;
+      switch (e.key) {
+        case "ArrowDown":
+        case "ArrowUp":
+          e.preventDefault();
+          if (!abierta) abrir();
+          else mover(activo + (e.key === "ArrowDown" ? 1 : -1));
+          break;
+        case "Home":
+        case "End":
+          if (!abierta) return;
+          e.preventDefault();
+          mover(e.key === "Home" ? 0 : select.options.length - 1);
+          break;
+        case "Enter":
+        case " ":
+          e.preventDefault();
+          if (abierta) elegir(activo);
+          else abrir();
+          break;
+        case "Escape":
+          // Cierra solo la lista, no el modal
+          if (!abierta) return;
+          e.preventDefault();
+          e.stopPropagation();
+          cerrar();
+          break;
+        case "Tab":
+          cerrar();
+          break;
+      }
+    });
+    document.addEventListener("pointerdown", (e) => {
+      if (!lista.hidden && !btn.contains(e.target) && !lista.contains(e.target))
+        cerrar();
+    });
+    // Con posición fija, si algo se mueve por debajo se quedaría descolocada
+    window.addEventListener("resize", cerrar);
+    document.addEventListener(
+      "scroll",
+      (e) => {
+        if (e.target !== lista) cerrar();
+      },
+      true
+    );
+
+    colorSelects.set(select, refrescar);
+    refrescar();
   }
   fillCategorySelect(detailCat); // categoría de las rutinas
   const detailSubtasks = document.getElementById("detail-subtasks");
@@ -2082,14 +2483,30 @@
      corregirlo arregla también las repeticiones que ya existan.
 
      Lo que se guarda es HTML, así que entra y sale siempre por el colador de
-     `sanitizeInstr`: solo estas etiquetas y sin ningún atributo. */
+     `sanitizeInstr`: solo estas etiquetas y, de atributos, únicamente la marca
+     de "lista de casillas" y el destino de un enlace. */
   const INSTR_TAGS = [
-    "B", "STRONG", "I", "EM", "U", "UL", "OL", "LI", "BR", "P", "DIV",
+    "B", "STRONG", "I", "EM", "U", "UL", "OL", "LI", "BR", "P", "DIV", "A",
   ];
   // Una lista de casillas es un <ul> con esta marca. En la rutina solo se
   // dibujan (ahí se definen los pasos); en la repetición son casillas de verdad
   // y lo que se marca se guarda en esa tarea, así que la siguiente nace limpia.
   const INSTR_CHECK_CLASS = "instr-check";
+
+  // Destino de un enlace, solo si se puede abrir sin sustos: web, correo o
+  // teléfono. Cualquier otro esquema (`javascript:`, `data:`…) se descarta, y
+  // lo que viene sin esquema —"www.algo.com", que es como se pega a diario— se
+  // entiende como https. Las rutas relativas no pintan nada aquí.
+  function safeHref(raw) {
+    const v = (raw || "").trim();
+    if (!v) return "";
+    if (/^(https?:|mailto:|tel:)/i.test(v)) return v;
+    if (/^[a-z][a-z0-9+.-]*:/i.test(v)) return ""; // otro esquema → fuera
+    if (v.indexOf("//") === 0) return "https:" + v;
+    if (v.charAt(0) === "#" || v.charAt(0) === "/") return "";
+    return "https://" + v;
+  }
+
   function sanitizeInstr(html) {
     if (!html || typeof html !== "string") return "";
     const doc = new DOMParser().parseFromString(
@@ -2110,6 +2527,20 @@
           copiar(n, dest);
           return;
         }
+        // Un enlace sin destino que se pueda abrir con tranquilidad se queda
+        // en texto: se copia lo que dice, sin el <a>.
+        if (n.tagName === "A") {
+          const href = safeHref(n.getAttribute("href"));
+          if (!href) {
+            copiar(n, dest);
+            return;
+          }
+          const a = document.createElement("a");
+          a.setAttribute("href", href);
+          dest.appendChild(a);
+          copiar(n, a);
+          return;
+        }
         const el = document.createElement(n.tagName.toLowerCase());
         // Único atributo que sobrevive: la marca de "lista de casillas", que
         // distingue una lista de pasos marcables de una lista con puntos.
@@ -2120,7 +2551,38 @@
       });
     };
     copiar(doc.body, out);
+    repararListas(out);
     return out.innerHTML;
+  }
+
+  // Una lista solo puede llevar <li> dentro. Al salir de una lista, el editor
+  // suele dejar las líneas siguientes colgando del propio <ul>: ahí heredan su
+  // sangría y parecen pasos. Esas se sacan fuera, detrás de la lista y en el
+  // mismo orden, y la lista que se quede sin pasos desaparece.
+  function repararListas(root) {
+    const listas = root.querySelectorAll("ul, ol");
+    Array.prototype.forEach.call(listas, (lista) => {
+      let ref = lista; // detrás de esto va lo que se saca
+      Array.prototype.slice
+        .call(lista.childNodes)
+        .forEach((n) => {
+          if (n.nodeType === 1 && n.tagName === "LI") return; // un paso
+          // Los espacios entre etiquetas no son una línea: se tiran
+          if (n.nodeType === 3 && !n.nodeValue.trim()) {
+            lista.removeChild(n);
+            return;
+          }
+          let bloque = n;
+          if (n.nodeType === 3) {
+            bloque = document.createElement("p"); // texto suelto → su línea
+            bloque.textContent = n.nodeValue;
+          }
+          lista.removeChild(n);
+          lista.parentNode.insertBefore(bloque, ref.nextSibling);
+          ref = bloque;
+        });
+      if (!lista.querySelector("li")) lista.parentNode.removeChild(lista);
+    });
   }
   // ¿Está vacío? Un editor vacío deja restos (<br>, <div></div>) que no son nada
   function instrVacio(html) {
@@ -2132,17 +2594,88 @@
   }
 
   // Pinta el campo según lo que haya abierto: "edit" en la rutina, "read" en su
-  // repetición (`task`, la dueña de lo marcado) y nada en el resto
+  // repetición (`task`, la dueña de lo marcado), "notas" en una tarea de App
+  // tareas (las Notas de su plantilla, `task` el objeto de `atNotas`) y nada
+  // en el resto
   function renderDetailInstr(mode, html, task) {
     const limpio = sanitizeInstr(html);
     if (detailInstrWrap) detailInstrWrap.hidden = mode !== "edit";
     if (detailInstr && mode === "edit") detailInstr.innerHTML = limpio;
     // En solo lectura, sin instrucciones no se enseña ni la etiqueta
-    const verRead = mode === "read" && !instrVacio(limpio);
+    const verRead =
+      (mode === "read" || mode === "notas") && !instrVacio(limpio);
     if (detailInstrReadWrap) detailInstrReadWrap.hidden = !verRead;
     if (detailInstrRead) {
       detailInstrRead.innerHTML = verRead ? limpio : "";
-      if (verRead) pintarInstrChecks(detailInstrRead, task);
+      if (verRead) {
+        pintarInstrChecks(detailInstrRead, task);
+        abrirEnlacesFuera(detailInstrRead);
+      }
+    }
+  }
+
+  // En solo lectura los enlaces se pulsan y abren en una pestaña nueva, para no
+  // perder la tarea. `noopener` para que la página de destino no pueda tocar
+  // esta. No se guarda en el HTML: se pone al pintar.
+  function abrirEnlacesFuera(root) {
+    Array.prototype.forEach.call(root.querySelectorAll("a[href]"), (a) => {
+      a.setAttribute("target", "_blank");
+      a.setAttribute("rel", "noopener noreferrer");
+    });
+  }
+
+  // Notas de una tarea de App tareas: la descripción (HTML de Quill) de la
+  // plantilla que la creó (`seriesId`), leída en vivo como allí. Las suyas a
+  // mano no tienen. Quill marca la lista de casillas con `data-checked` y lo
+  // marcado lo guarda en la plantilla (`checklistState`, un sí/no por paso en
+  // orden), así que se traduce a nuestra lista de casillas y a `instrChecked`.
+  // Lo marcado es de la ocurrencia en curso: App tareas lo vacía al crear la
+  // siguiente. El objeto que devuelve sabe a qué plantilla volver a escribirlo.
+  function atNotas(task) {
+    const t = task && task._at ? atRaw[task._at.index] : null;
+    const sid = t && t.seriesId;
+    const idx = sid ? atDetailRaw.findIndex((p) => p && p.id === sid) : -1;
+    const plantilla = idx !== -1 ? atDetailRaw[idx] : null;
+    const html = plantilla && plantilla.description;
+    if (!html || typeof html !== "string") return { html: "", task: null };
+    const estado = Array.isArray(plantilla.checklistState)
+      ? plantilla.checklistState
+      : [];
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const marcados = [];
+    let i = 0;
+    doc.querySelectorAll("ul[data-checked]").forEach((ul) => {
+      ul.classList.add(INSTR_CHECK_CLASS);
+      ul.querySelectorAll(":scope > li").forEach(() => {
+        const hecho =
+          i < estado.length ? !!estado[i] : ul.dataset.checked === "true";
+        if (hecho) marcados.push(i);
+        i++;
+      });
+    });
+    return {
+      html: doc.body.innerHTML,
+      task: { instrChecked: marcados, _atPlantilla: idx, _atPasos: i },
+    };
+  }
+
+  // Devuelve lo marcado a la plantilla de App tareas, en su formato. Solo se
+  // escribe ese campo: el resto de la plantilla no es nuestro.
+  function guardarAtChecks(task) {
+    const plantilla = atDetailRaw[task._atPlantilla];
+    const key = atDetailKeys[task._atPlantilla];
+    if (!plantilla || key == null) return;
+    const marcados = task.instrChecked || [];
+    const estado = [];
+    for (let i = 0; i < task._atPasos; i++) estado.push(marcados.indexOf(i) !== -1);
+    plantilla.checklistState = estado;
+    if (fbReady) {
+      fdb
+        .ref(AT_DETAIL_ROOT + "/" + key + "/checklistState")
+        .set(estado)
+        .catch((e) =>
+          showError("Al sincronizar App tareas: " + (e && e.message ? e.message : e))
+        );
     }
   }
 
@@ -2180,12 +2713,15 @@
     lista.sort((a, b) => a - b);
     if (lista.length) task.instrChecked = lista;
     else delete task.instrChecked;
+    // Las Notas de App tareas se guardan en su plantilla, no en una tarea nuestra
+    if (task._atPlantilla != null) return guardarAtChecks(task);
     const e = findTaskEntry(task.id);
     if (e) e.ctx.save();
   }
 
-  // ¿En qué lista está el cursor? (solo dentro del editor)
-  function instrClosestList(sel) {
+  // Lo más cercano al cursor que encaje con el selector (una lista, un enlace…),
+  // siempre dentro del editor
+  function instrClosest(sel) {
     const s = window.getSelection();
     if (!s || !s.rangeCount || !detailInstr) return null;
     let n = s.getRangeAt(0).startContainer;
@@ -2210,28 +2746,72 @@
       }
       const cmd = btn.dataset.cmd;
       const check = "ul." + INSTR_CHECK_CLASS;
-      if (cmd === "checklist") {
+      if (cmd === "link") {
+        ponerInstrEnlace();
+      } else if (cmd === "checklist") {
         // Una lista de casillas es una lista con puntos marcada. Si ya lo es,
         // el botón la deshace.
-        if (instrClosestList(check)) {
+        if (instrClosest(check)) {
           document.execCommand("insertUnorderedList", false, null);
         } else {
-          if (!instrClosestList("ul"))
+          if (!instrClosest("ul"))
             document.execCommand("insertUnorderedList", false, null);
-          const ul = instrClosestList("ul");
+          const ul = instrClosest("ul");
           if (ul) ul.classList.add(INSTR_CHECK_CLASS);
         }
-      } else if (cmd === "insertUnorderedList" && instrClosestList(check)) {
+      } else if (cmd === "insertUnorderedList" && instrClosest(check)) {
         // De casillas a puntos: ya es un <ul>, solo pierde la marca
-        instrClosestList(check).classList.remove(INSTR_CHECK_CLASS);
+        instrClosest(check).classList.remove(INSTR_CHECK_CLASS);
       } else {
         // Números (o quitar la lista) sobre casillas: deja de serlo
-        const conCheck = instrClosestList(check);
+        const conCheck = instrClosest(check);
         if (conCheck) conCheck.classList.remove(INSTR_CHECK_CLASS);
         document.execCommand(cmd, false, null);
       }
       guardarInstr();
     });
+  }
+
+  // Botón 🔗: enlaza lo seleccionado (o inserta la dirección como texto, si no
+  // hay nada seleccionado). Sobre un enlace, lo quita.
+  function ponerInstrEnlace() {
+    const sel = window.getSelection();
+    const rango =
+      sel && sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
+    if (instrClosest("a")) {
+      document.execCommand("unlink", false, null);
+      return;
+    }
+    const texto = rango ? rango.toString() : "";
+    // `prompt` quita el foco del editor, así que luego se devuelve la selección
+    const escrito = prompt("Dirección del enlace:", "https://");
+    detailInstr.focus();
+    if (rango && sel) {
+      sel.removeAllRanges();
+      sel.addRange(rango);
+    }
+    if (!escrito) return;
+    const href = safeHref(escrito);
+    if (!href) {
+      showError("Esa dirección no se puede enlazar.");
+      return;
+    }
+    if (texto) {
+      document.execCommand("createLink", false, href);
+    } else {
+      // Sin nada seleccionado, el propio enlace hace de texto
+      const esc = (s) =>
+        s
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      document.execCommand(
+        "insertHTML",
+        false,
+        '<a href="' + esc(href) + '">' + esc(escrito.trim()) + "</a>"
+      );
+    }
   }
 
   if (detailInstr) {
@@ -2285,6 +2865,7 @@
     detailAddHoy.checked = !!item.addToHoy;
     renderDetailPostpone(null); // una rutina no está en "Durante el día"
     renderDetailInstr("edit", item.instructions); // se escriben aquí
+    if (detailNewOcc) detailNewOcc.hidden = false; // repetición extra a mano
     detailNote.value = item.note || "";
     overlay.hidden = false;
     document.body.classList.add("no-scroll");
@@ -2313,6 +2894,7 @@
     // donde ya lo manda la plantilla de lactancia, igual que en la copia de una
     // rutina que lleva el ajuste puesto: ahí se decide en la otra app.
     renderDetailInstr("none"); // las instrucciones son de nuestras rutinas
+    if (detailNewOcc) detailNewOcc.hidden = true; // no es una rutina nuestra
     detailAddHoyWrap.hidden = !hoyExternKey(task) || lactAutoHoy(task);
     detailAddHoy.checked = isHoyFijada(task) || lactAutoHoy(task);
     renderDetailPostpone(task);
@@ -2345,7 +2927,10 @@
     detailCatWrap.hidden = true;
     // "Añadir a Hoy": también en las de otras apps. Se oculta donde no aplica
     // (las de "antes de la extracción", que ya tienen su sección en Hoy).
-    renderDetailInstr("none"); // las instrucciones son de nuestras rutinas
+    // Sus Notas, en solo lectura (se escriben en la plantilla de App tareas)
+    const notas = atNotas(task);
+    renderDetailInstr("notas", notas.html, notas.task);
+    if (detailNewOcc) detailNewOcc.hidden = true; // no es una rutina nuestra
     detailAddHoyWrap.hidden = !hoyExternKey(task);
     detailAddHoy.checked = isHoyFijada(task);
     renderDetailPostpone(task);
@@ -2387,6 +2972,8 @@
       rutinaDeTask && rutinaDeTask.instructions,
       task // dueña de lo que se marque en sus casillas
     );
+    // "Crear ocurrencia" es de la rutina, no de una de sus repeticiones
+    if (detailNewOcc) detailNewOcc.hidden = true;
     detailAddHoyWrap.hidden = !!(rutinaDeTask && rutinaDeTask.addToHoy);
     detailAddHoy.checked = !!task.hoyDia;
     renderDetailPostpone(task);
@@ -2546,14 +3133,28 @@
     return proyectos.find((x) => x.id === task.projectId) || null;
   }
 
+  // Una tarea pendiente de un proyecto destacado sale destacada en su lista,
+  // aunque ella no lo esté: se lee en vivo, no se guarda en la tarea, así que
+  // quitar el destacado del proyecto se lo quita también a ella.
+  function tareaDestacadaPorProyecto(task) {
+    return !!task && !task.done && proyectoDestacado(taskProjectOf(task));
+  }
+
+  // Destacada por sí misma (★ propia) o por su proyecto
+  function tareaDestacada(task) {
+    return !!(task && task.starred) || tareaDestacadaPorProyecto(task);
+  }
+
   function taskProjectName(task) {
     const p = taskProjectOf(task);
     return p ? p.text : "";
   }
 
-  // Color de la categoría del proyecto (el color vive en el CSS: .cat-<id>)
-  function proyectoCatClass(item) {
-    return item && item.category ? " cat-" + item.category : "";
+  // Color de la categoría del proyecto. Es dato de la categoría (la paleta),
+  // así que se aplica en línea: una categoría nueva no tendría regla CSS.
+  function pintarProyectoCat(el, item) {
+    const col = item ? proyectoCatColores(item.category) : null;
+    if (col) el.style.color = col.text;
   }
 
   // Rellena el selector (los proyectos cambian) y marca el de la tarea abierta
@@ -2567,7 +3168,7 @@
     none.value = "";
     none.textContent = "Sin proyecto";
     detailProject.appendChild(none);
-    // Los cerrados (completados o abandonados) no se ofrecen, salvo que sea el
+    // Los cerrados (completados) no se ofrecen, salvo que sea el
     // de esta misma tarea (si no, el selector saldría en blanco y perdería el
     // proyecto al tocarlo)
     proyectos.forEach((p) => {
@@ -2610,40 +3211,35 @@
   /* ---------- Estado de un proyecto ----------
      Cada proyecto está en uno de estos estados, y el índice los reparte en una
      pestaña por estado. Se guarda en `status`; sin él (lo normal, y todos los
-     proyectos de antes) cuenta como "En curso". */
+     proyectos de antes) cuenta como "Empezado" (id `curso`, que se llamaba
+     "En curso"). */
   // `name` es el estado de UN proyecto (selector de sus ajustes, bylines) y
   // `plural` el de la lista de proyectos que están en él (barra lateral y
   // pestañas del índice).
   const PROYECTO_ESTADOS = [
+    // Se llamó "En curso": el id se queda en "curso" para no tocar los datos
+    // (es también el de por defecto, el de los proyectos sin `status`).
     {
       id: "curso",
-      name: "En curso",
-      plural: "En curso",
-      vacio: "No hay proyectos en curso. ¡Añade uno con el botón + ! 🎉",
-    },
-    {
-      id: "espera",
-      name: "En espera",
-      plural: "En espera",
-      vacio: "No hay proyectos en espera.",
-    },
-    // Estos tres no tienen pestaña propia (`tab: false`): el estado se sigue
-    // asignando y agrupando igual, y sus proyectos se ven en las pestañas de
-    // tipo, donde se agrupan por estado.
-    {
-      id: "aparcado",
-      name: "Aparcado",
-      plural: "Aparcados",
-      vacio: "No hay proyectos aparcados.",
+      name: "Empezado",
+      plural: "Empezados",
+      vacio: "No hay proyectos empezados. ¡Añade uno con el botón + ! 🎉",
+      // Sin pestaña propia: sus proyectos se ven en "Empezados", su duplicada
       tab: false,
     },
+    // Aún no se ha empezado. Sin pestaña: sus proyectos se ven en las de tipo y
+    // en "Todos". Como no está "Empezado", sus tareas no salen en las listas.
     {
-      id: "abandonado",
-      name: "Abandonado",
-      plural: "Abandonados",
-      vacio: "No hay proyectos abandonados.",
+      id: "sinempezar",
+      name: "Sin empezar",
+      plural: "Sin empezar",
+      vacio: "No hay proyectos sin empezar.",
       tab: false,
     },
+    // Sin pestaña propia (`tab: false`): el estado se sigue asignando y
+    // agrupando igual, y sus proyectos se ven en las pestañas de tipo y en
+    // "Todos". (Hubo también un estado "En espera": ahora es el interruptor de
+    // los ajustes, `enEspera`, ver `migrarProyectos`.)
     {
       id: "completado",
       name: "Completado",
@@ -2668,15 +3264,36 @@
      que mantener) u otros. Es obligatorio: solo están sin tipo los proyectos de
      antes de que lo fuera, que se reparten a mano. Se guarda en `tipo`. */
   const PROYECTO_TIPOS = [
-    { id: "quiero", name: "Quiero" },
-    { id: "necesito", name: "Necesito" },
     { id: "tengo", name: "Tengo" },
+    { id: "necesito", name: "Necesito" },
+    { id: "quiero", name: "Quiero" },
     { id: "otros", name: "Otros" },
   ];
 
   function proyectoTipo(p) {
     const t = p && p.tipo;
     return PROYECTO_TIPOS.some((x) => x.id === t) ? t : "";
+  }
+
+  /* ---------- Plazo de un proyecto ----------
+     A qué distancia está. Todo proyecto tiene uno: "Corto plazo" es el de por
+     defecto y, como el estado "En curso", no se guarda (así los proyectos de
+     antes de este campo ya cuentan como de corto plazo, sin migrar nada). */
+  const PROYECTO_PLAZOS = [
+    { id: "corto", name: "Corto plazo" },
+    { id: "largo", name: "Largo plazo" },
+    { id: "continuidad", name: "De continuidad" },
+  ];
+  const PROYECTO_PLAZO_DEF = "corto";
+
+  function proyectoPlazo(p) {
+    const v = p && p.plazo;
+    return PROYECTO_PLAZOS.some((x) => x.id === v) ? v : PROYECTO_PLAZO_DEF;
+  }
+
+  function proyectoPlazoNombre(id) {
+    const x = PROYECTO_PLAZOS.find((y) => y.id === id);
+    return x ? x.name : "";
   }
 
   function proyectoTipoNombre(id) {
@@ -2687,7 +3304,7 @@
   // Proyectos cerrados: ya no se les asignan tareas nuevas
   function proyectoCerrado(p) {
     const s = proyectoEstado(p);
-    return s === "completado" || s === "abandonado";
+    return s === "completado";
   }
 
   // Migraciones de los proyectos. Devuelve true si ha cambiado algo, para que
@@ -2714,6 +3331,38 @@
       // "Continuidad" se renombró a "Otros"
       if (p.tipo === "continuidad") {
         p.tipo = "otros";
+        cambiado = true;
+      }
+      // Los estados "Abandonado" y "Aparcado" se quitaron: lo que quedara pasa
+      // a "Completado" (sin esto, un estado que ya no existe contaría como
+      // "Empezado")
+      if (p.status === "abandonado" || p.status === "aparcado") {
+        p.status = "completado";
+        cambiado = true;
+      }
+      // El estado "En espera" se quitó: es lo mismo que el interruptor "En
+      // espera" de los ajustes, así que pasa a él y el proyecto queda Empezado
+      if (p.status === "espera") {
+        delete p.status;
+        p.enEspera = true;
+        cambiado = true;
+      }
+      // El campo Enlace se quitó: lo que tuviera pasa a "Otras aplicaciones"
+      // como enlace de Notion. El id sale del proyecto, así que si dos
+      // dispositivos lo migran a la vez escriben la misma entrada.
+      if (p.url !== undefined) {
+        const url = proyectoUrl(p);
+        const apps = proyectoApps(p);
+        if (url && !apps.some((a) => a.url === url)) {
+          apps.unshift({
+            id: "url-" + p.id,
+            title: "Enlace del proyecto",
+            url: url,
+            app: "notion",
+          });
+          p.apps = apps;
+        }
+        delete p.url;
         cambiado = true;
       }
     });
@@ -2762,16 +3411,30 @@
     );
   }
 
-  // ¿Su proyecto está parado? Un proyecto que no está "En curso" (en espera,
-  // aparcado, abandonado o completado) no reparte trabajo: sus tareas
+  // ¿Su proyecto está parado? Un proyecto que no está "Empezado" (sin
+  // empezar, en espera o completado) no reparte trabajo: sus tareas
   // pendientes no salen en las listas ni en Hoy/Agenda. Las completadas sí
   // siguen a la vista, como con los demás motivos para esconder una tarea: ya
   // se hicieron, y el historial no se toca. Dentro del proyecto se ven todas.
   function isTaskProyectoParado(task) {
     if (!task || !task.projectId || task.done) return false;
     const p = proyectos.find((x) => x.id === task.projectId);
-    // Con una referencia colgando (proyecto borrado) no se esconde nada
-    return !!p && proyectoEstado(p) !== "curso";
+    // Con una referencia colgando (proyecto borrado) no se esconde nada.
+    // Apartado a mano ("En espera") tampoco reparte trabajo.
+    return !!p && (proyectoEstado(p) !== "curso" || proyectoEnEspera(p));
+  }
+
+  // Proyecto apartado a mano con el interruptor "En espera" de sus ajustes:
+  // solo sale en la pestaña "En espera", y hasta que se desmarque. No es el
+  // estado "En espera" (`status`), que es otra cosa.
+  function proyectoEnEspera(p) {
+    return !!(p && p.enEspera);
+  }
+
+  // El bloque de un proyecto en las vistas "Por estado": el de su estado o,
+  // si está apartado a mano, "En espera"
+  function proyectoEstadoBloque(p) {
+    return proyectoEnEspera(p) ? "espera" : proyectoEstado(p);
   }
 
   // Tareas que no salen de su proyecto: bloqueadas por el diagrama, en espera,
@@ -2930,6 +3593,9 @@
   }
 
   detailClose.addEventListener("click", closeDetail);
+
+  if (detailNewOcc)
+    detailNewOcc.addEventListener("click", crearOcurrenciaManual);
 
   detailDelete.addEventListener("click", () => {
     if (openLactRef) {
@@ -3142,11 +3808,16 @@
   // reordenarla dentro del día.
   function createTaskItem(task, origin, opts) {
     const o = opts || {};
+    // Por su proyecto, solo donde se ve la estrella (las listas): en Hoy, la
+    // Agenda o el tablero del proyecto, no
+    const porProyecto =
+      !o.hideStar && !task.starred && tareaDestacadaPorProyecto(task);
+    const destacada = !!task.starred || porProyecto;
     const li = document.createElement("li");
     li.className =
       "task-item" +
       (task.done ? " is-done" : "") +
-      (task.starred ? " is-starred" : "") +
+      (destacada ? " is-starred" : "") +
       // Con procedencia (Cuanto antes): sin color de fondo
       (origin ? " has-origin" : "") +
       (task.sourcePlannedId ? " is-planned" : "") +
@@ -3296,7 +3967,8 @@
         // el clic normal va por goToProyecto, que además elige diagrama o lista.
         addSep();
         const projectEl = document.createElement("a");
-        projectEl.className = "task-project" + proyectoCatClass(project);
+        projectEl.className = "task-project";
+        pintarProyectoCat(projectEl, project);
         projectEl.textContent = project.text;
         projectEl.href = "#proyectos/" + project.id;
         projectEl.draggable = false; // que no se arrastre el enlace en vez de la tarea
@@ -3333,23 +4005,47 @@
     // reconocen por su color de fondo y por lo que dice su 2ª línea.
     const esAutomatica = !!(task._lact || task._at || task.sourcePlannedId);
     let trailing;
-    if (!esAutomatica && !o.hideStar) {
+    let desorden;
+    if (!o.hideStar && !esAutomatica) {
       trailing = document.createElement("button");
       trailing.className = "star-btn";
       trailing.type = "button";
-      trailing.setAttribute(
-        "aria-label",
-        task.starred ? "Quitar destacado" : "Destacar tarea"
-      );
-      trailing.setAttribute("aria-pressed", task.starred ? "true" : "false");
-      trailing.textContent = task.starred ? "★" : "☆";
-      trailing.addEventListener("click", () => toggleStar(task.id));
+      if (porProyecto) {
+        // La estrella es la de su proyecto: aquí no se quita (se quitaría
+        // desde el proyecto), así que el botón no hace nada
+        const nombre = taskProjectOf(task).text;
+        trailing.classList.add("is-por-proyecto");
+        trailing.setAttribute("aria-disabled", "true");
+        trailing.title = "Destacada por su proyecto «" + nombre + "»";
+        trailing.setAttribute("aria-label", trailing.title);
+        trailing.setAttribute("aria-pressed", "true");
+        trailing.textContent = "★";
+      } else {
+        trailing.setAttribute(
+          "aria-label",
+          task.starred ? "Quitar destacado" : "Destacar tarea"
+        );
+        trailing.setAttribute("aria-pressed", task.starred ? "true" : "false");
+        trailing.textContent = task.starred ? "★" : "☆";
+        trailing.addEventListener("click", () => toggleStar(task.id));
+      }
+      // 🔥 delante de la estrella si su proyecto trae desorden a casa
+      const proyecto = taskProjectOf(task);
+      if (proyecto && proyecto.desorden) {
+        desorden = document.createElement("span");
+        desorden.className = "task-desorden";
+        desorden.textContent = "🔥";
+        desorden.title = "Su proyecto implica desorden en casa";
+        desorden.setAttribute("aria-label", desorden.title);
+        desorden.setAttribute("role", "img");
+      }
     }
 
     // En las listas por día se arrastra desde el asa (como las de Agenda)
     if (o.dragHandle) li.appendChild(dayHandleEl());
     if (control) li.appendChild(control);
     li.appendChild(main);
+    if (desorden) li.appendChild(desorden);
     if (trailing) li.appendChild(trailing);
     return li;
   }
@@ -3403,6 +4099,17 @@
       }
 
       li.append(main);
+      // A la derecha del todo, si la rutina trae instrucciones (vacías se
+      // guardan borrando el campo, así que basta con que esté). No es un
+      // botón: el toque abre la rutina, como el resto de la fila.
+      if (item.instructions) {
+        const marca = document.createElement("span");
+        marca.className = "instr-flag";
+        marca.textContent = "📋";
+        marca.setAttribute("aria-label", "Con instrucciones");
+        marca.setAttribute("title", "Tiene instrucciones");
+        li.append(marca);
+      }
       container.appendChild(li);
     });
     if (empty) empty.hidden = planned.length !== 0;
@@ -3526,9 +4233,10 @@
     if (!ctx.listEl) return; // contexto sin vista propia (tareas sin tipo)
     const items = ctx.filter ? ctx.items().filter(ctx.filter) : ctx.items();
     // Pendientes: con plannedRank, las copias de planificadas van primero; luego
-    // las destacadas; luego el resto. Orden estable dentro de cada grupo.
+    // las destacadas (también las que lo están por su proyecto); luego el
+    // resto. Orden estable dentro de cada grupo.
     const rankOf = (t) =>
-      ctx.plannedRank && t.sourcePlannedId ? 0 : t.starred ? 1 : 2;
+      ctx.plannedRank && t.sourcePlannedId ? 0 : tareaDestacada(t) ? 1 : 2;
     const pendingNativas = items
       .map((task, index) => ({ task, index }))
       .filter((e) => !e.task.done)
@@ -3633,21 +4341,27 @@
   function navCounts() {
     const pend = (arr) =>
       arr.filter((t) => !t.done && !isTaskHidden(t)).length;
-    const esperando = (arr) => arr.filter(isTaskWaiting).length;
     return {
       tareas: tasks.filter(
         (t) => !t.sourcePlannedId && !t.done && !isTaskHidden(t)
       ).length,
       compras: pend(compras),
       recados: pend(recados),
-      espera: esperando(tasks) + esperando(recados) + esperando(compras),
+      // Lo mismo que pinta su lista, por el mismo camino: contar por separado
+      // con `isTaskWaiting` se dejaba fuera el filtro de proyecto parado y el
+      // número salía más alto que las tareas visibles.
+      espera:
+        tasks.filter(ctxEspera.filter).length +
+        ctxEspera.extraPending().length,
       // Rutinas: las mismas pendientes que pinta su lista (repeticiones
       // propias + tareas automáticas de otras apps), por eso reusa su contexto.
       repeticiones:
         tasks.filter((t) => !t.done && ctxRepeticiones.filter(t)).length +
         ctxRepeticiones.externalPending().length,
       // Solo los que están en curso: el resto no es trabajo abierto
-      proyectos: proyectos.filter((p) => proyectoEstado(p) === "curso").length,
+      proyectos: proyectos.filter(
+        (p) => proyectoEstado(p) === "curso" && !proyectoEnEspera(p)
+      ).length,
     };
   }
 
@@ -4042,17 +4756,38 @@
     "recados",
     "repeticiones",
     "proyectos",
+    "gtd",
   ];
 
   /* ---------- Secciones (rail, primer nivel) ----------
      Cada vista pertenece a una sección. La barra lateral, la barra inferior y
      el botón ＋ son navegación de "Tareas": en otras secciones se ocultan. */
-  const VIEW_SECTION = { proyectos: "proyectos" }; // el resto: tareas
-  const SECTION_HOME = { tareas: "tareas", proyectos: "proyectos" };
+  const VIEW_SECTION = { proyectos: "proyectos", gtd: "gtd" }; // el resto: tareas
+  const SECTION_HOME = { tareas: "tareas", proyectos: "proyectos", gtd: "gtd" };
   const sectionOfView = (v) => VIEW_SECTION[v] || "tareas";
   // Última vista visitada en cada sección, para volver donde se estaba
-  const lastViewBySection = { tareas: "tareas", proyectos: "proyectos" };
+  const lastViewBySection = {
+    tareas: "tareas",
+    proyectos: "proyectos",
+    gtd: "gtd",
+  };
   const appRail = document.getElementById("app-rail");
+  // Título e icono de la pestaña del navegador en cada sección, para que los
+  // atajos de la pantalla de inicio (#tareas, #proyectos…) se distingan
+  const SECTION_TAB = {
+    tareas: { title: "Tareas", icon: "favicon.svg" },
+    proyectos: { title: "Proyectos", icon: "favicon-proyectos.svg" },
+    gtd: { title: "GTD", icon: "gtd/favicon.svg" },
+  };
+  function applySectionTab(section) {
+    const tab = SECTION_TAB[section] || SECTION_TAB.tareas;
+    document.title = tab.title;
+    ["tab-icon", "tab-touch-icon"].forEach((id) => {
+      const link = document.getElementById(id);
+      if (link && link.getAttribute("href") !== tab.icon)
+        link.setAttribute("href", tab.icon);
+    });
+  }
 
   let currentView = "tareas";
 
@@ -4070,8 +4805,12 @@
     // Sección del rail a la que pertenece la vista
     const section = sectionOfView(view);
     lastViewBySection[section] = view;
+    applySectionTab(section);
     const root = document.getElementById("app-root");
-    if (root) root.classList.toggle("is-otra-seccion", section !== "tareas");
+    if (root) {
+      root.classList.toggle("is-otra-seccion", section !== "tareas");
+      root.classList.toggle("is-seccion-gtd", section === "gtd");
+    }
     if (appRail)
       appRail.querySelectorAll(".rail-item").forEach((b) => {
         const active = b.dataset.section === section;
@@ -4088,7 +4827,8 @@
     });
     // Proyectos ocupa todo el ancho; el resto de vistas van en columna estrecha
     const main = document.querySelector(".app-main");
-    if (main) main.classList.toggle("is-wide", view === "proyectos");
+    if (main)
+      main.classList.toggle("is-wide", view === "proyectos" || view === "gtd");
     if (view === "hoy") renderHoy();
     else if (view === "agenda") renderAgenda();
     else if (view === "tareas") render();
@@ -4097,7 +4837,12 @@
     else if (view === "repeticiones") renderRepeticiones();
     else if (view === "recados") renderRecados();
     else if (view === "compras") renderCompras();
-    else if (view === "proyectos") {
+    else if (view === "gtd") {
+      // GTD no se carga al arrancar: solo la primera vez que se entra
+      const frame = document.getElementById("gtd-frame");
+      if (frame && !frame.getAttribute("src"))
+        frame.setAttribute("src", frame.dataset.src);
+    } else if (view === "proyectos") {
       // Sin id en el hash se entra por el índice; con él, al proyecto
       proyectoOpenId = proyectoId || null;
       clearProyectoSel();
@@ -4460,6 +5205,7 @@
       compras,
       sinTipo,
       proyectos,
+      seccionesCurso,
       planned,
     };
     const data = JSON.stringify(payload, null, 2);
@@ -4492,6 +5238,7 @@
         let inCompras = null;
         let inSinTipo = null;
         let inProyectos = null;
+        let inSecciones = null;
         let inPlanned = null;
         if (Array.isArray(parsed)) {
           inTasks = parsed;
@@ -4505,6 +5252,9 @@
           inSinTipo = Array.isArray(parsed.sinTipo) ? parsed.sinTipo : null;
           inProyectos = Array.isArray(parsed.proyectos)
             ? parsed.proyectos
+            : null;
+          inSecciones = Array.isArray(parsed.seccionesCurso)
+            ? parsed.seccionesCurso
             : null;
           inPlanned = Array.isArray(parsed.planned) ? parsed.planned : null;
         } else {
@@ -4546,6 +5296,11 @@
           migrarProyectos(proyectos); // copias de antes de los estados y los tipos
           saveProyectos();
           renderProyectos();
+        }
+        if (inSecciones) {
+          seccionesCurso = inSecciones.filter((x) => x && x.id);
+          saveSeccionesCurso();
+          renderProyectosIndex();
         }
         if (inPlanned) {
           planned = inPlanned.map(ensureId);
@@ -6466,15 +7221,9 @@
     deleteAgenda(id);
   });
 
-  /* ---------- Proyectos (título + enlace, sin completar) ---------- */
-  // Marca de Notion (el cubo con la "N"). Va en línea y en `currentColor` para
-  // que funcione sin conexión y siga el color del tema.
-  const NOTION_ICON =
-    '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">' +
-    '<path fill="currentColor" d="M4.459 4.208c.746.606 1.026.56 2.428.466l13.215-.793c.28 0 .047-.28-.046-.326L17.86 1.968c-.42-.326-.981-.7-2.054-.607L3.01 2.295c-.466.046-.56.28-.374.466zm.793 3.08v13.904c0 .747.373 1.027 1.214.98l14.523-.84c.841-.046.935-.56.935-1.167V6.354c0-.606-.233-.933-.748-.887l-15.177.887c-.56.047-.747.327-.747.933zm14.337.745c.093.42 0 .84-.42.888l-.7.14v10.264c-.608.327-1.168.514-1.635.514-.748 0-.935-.234-1.495-.933l-4.577-7.186v6.952l1.448.327s0 .84-1.168.84l-3.222.186c-.093-.186 0-.653.327-.746l.84-.233V9.854L7.822 9.76c-.094-.42.14-1.026.793-1.073l3.456-.233 4.764 7.279v-6.44l-1.215-.139c-.093-.514.28-.887.747-.933zM1.936 1.035l13.31-.98c1.634-.14 2.055-.047 3.083.7l4.249 2.986c.7.513.934.653.934 1.213v16.378c0 1.026-.373 1.634-1.68 1.727l-15.458.934c-.98.047-1.448-.093-1.962-.747l-3.129-4.06c-.56-.747-.793-1.306-.793-1.96V2.667c0-.839.374-1.54 1.446-1.632z"/>' +
-    "</svg>";
-
-  // Enlace utilizable: completa el esquema si falta y descarta lo que no sea
+  /* ---------- Proyectos (título, sin completar) ---------- */
+  // El enlace de antes (`url`, ya sin campo; solo lo lee `migrarProyectos`),
+  // utilizable: completa el esquema si falta y descarta lo que no sea
   // http(s) (un href "javascript:" sería ejecutable al pulsarlo).
   function proyectoUrl(item) {
     const raw = (item.url || "").trim();
@@ -6489,12 +7238,15 @@
   // bloquee y sin dejar a mano en espera. `waiting` son justo esas últimas: las
   // que podrían hacerse pero están en espera. Las descartadas quedan fuera de
   // todo, incluido el total: si contasen, el proyecto no llegaría nunca a estar
-  // al día.
+  // al día. `enListas` son las ejecutables que ya están en Tareas, Compras o
+  // Recados (no las sin tipo) y que se ven allí: sin esperar a una fecha ni
+  // apartadas a mano en "En espera".
   function proyectoProgreso(id) {
     let done = 0;
     let total = 0;
     let ready = 0;
     let waiting = 0;
+    let enListas = 0;
     const bloqueadas = proyectoBlockedIds(proyectos.find((p) => p.id === id));
     [tasks, recados, compras, sinTipo].forEach((arr) =>
       arr.forEach((t) => {
@@ -6504,23 +7256,36 @@
         if (t.done) done++;
         else if (bloqueadas.has(t.id)) return; // el diagrama manda: no cuenta
         else if (t.projectState === "espera") waiting++;
-        else ready++;
+        else {
+          ready++;
+          if (arr !== sinTipo && !isTaskWaiting(t)) enListas++;
+        }
       })
     );
-    return { done: done, total: total, ready: ready, waiting: waiting };
+    return {
+      done: done,
+      total: total,
+      ready: ready,
+      waiting: waiting,
+      enListas: enListas,
+    };
   }
 
-  function addProyecto(text, url, category, tipo) {
+  // `extra` (opcional): { plazo, desorden }. Como en los ajustes, el plazo de
+  // por defecto y el desorden apagado no se guardan.
+  function addProyecto(text, category, tipo, extra) {
     const trimmed = text.trim();
     if (!trimmed) return;
+    const x = extra || {};
     const nuevo = {
       id: newId(),
       text: trimmed,
-      url: (url || "").trim(),
       category: category || "",
     };
     // El modal siempre manda uno; la guarda es por si acaso
     if (tipo) nuevo.tipo = tipo;
+    if (x.plazo && x.plazo !== PROYECTO_PLAZO_DEF) nuevo.plazo = x.plazo;
+    if (x.desorden) nuevo.desorden = true;
     proyectos.push(nuevo);
     saveProyectos();
     renderProyectos();
@@ -6593,6 +7358,7 @@
 
   function openProyectoTasks(id) {
     proyectoOpenId = id;
+    proyectoPagina = "tareas";
     comentariosAbiertos.clear(); // los comentarios empiezan plegados
     // Cada proyecto se abre por su diagrama; si lo tiene apagado, por su lista
     const item = proyectos.find((p) => p.id === id);
@@ -6641,6 +7407,22 @@
     const item = getProyectoOpen();
     if (!item || !proyectoTasksList) return;
     proyectoTasksTitle.textContent = item.text;
+    // "Búsquedas": su lista en lugar del diagrama o las listas, y en la
+    // cabecera su "+ Crear" en lugar de los botones de las tareas. En móvil no
+    // hay barra lateral, así que allí siempre es "Tareas".
+    const enBusquedas = proyectoPagina === "busquedas";
+    proyectoBusquedasEl.hidden = !enBusquedas;
+    proyectoBusquedaAddBtn.hidden = !enBusquedas;
+    proyectoTaskAddBtn.hidden = enBusquedas;
+    if (enBusquedas) {
+      proyectoTasksTabs.hidden = true;
+      proyectoTasksList.hidden = true;
+      proyectoTasksCanvas.hidden = true;
+      if (proyectoCommentAddBtn) proyectoCommentAddBtn.hidden = true;
+      if (proyectoTextoAddBtn) proyectoTextoAddBtn.hidden = true;
+      renderProyectoBusquedas();
+      return;
+    }
     const entries = proyectoTasks(item.id);
     // Con el diagrama apagado solo hay lista: ni pestañas que elegir
     const conDiagrama = proyectoConDiagrama(item);
@@ -7310,6 +8092,96 @@
     if (comentariosAbiertos.has(id)) comentariosAbiertos.delete(id);
     else comentariosAbiertos.add(id);
     renderProyectoTasks();
+  }
+
+  /* ---------- Otras aplicaciones: enlaces de un proyecto ----------
+     Enlaces sueltos a otras herramientas (Notion, Figma…), con su logo. Viven
+     en el propio proyecto (`apps`), como las flechas o los comentarios del
+     diagrama, así que se guardan y sincronizan con él.
+
+     Los logos van aquí dentro, como SVG: así se ven sin conexión y sin pedir
+     nada a servidores de fuera. Para añadir otra aplicación basta una entrada
+     más en esta lista. */
+  const APPS_ENLACE = [
+    {
+      id: "notion",
+      name: "Notion",
+      // El cubo con la "N", en `currentColor` (sigue el tema)
+      icon:
+        '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+        '<path fill="currentColor" d="M4.459 4.208c.746.606 1.026.56 2.428.466l13.215-.793c.28 0 .047-.28-.046-.326L17.86 1.968c-.42-.326-.981-.7-2.054-.607L3.01 2.295c-.466.046-.56.28-.374.466zm.793 3.08v13.904c0 .747.373 1.027 1.214.98l14.523-.84c.841-.046.935-.56.935-1.167V6.354c0-.606-.233-.933-.748-.887l-15.177.887c-.56.047-.747.327-.747.933zm14.337.745c.093.42 0 .84-.42.888l-.7.14v10.264c-.608.327-1.168.514-1.635.514-.748 0-.935-.234-1.495-.933l-4.577-7.186v6.952l1.448.327s0 .84-1.168.84l-3.222.186c-.093-.186 0-.653.327-.746l.84-.233V9.854L7.822 9.76c-.094-.42.14-1.026.793-1.073l3.456-.233 4.764 7.279v-6.44l-1.215-.139c-.093-.514.28-.887.747-.933zM1.936 1.035l13.31-.98c1.634-.14 2.055-.047 3.083.7l4.249 2.986c.7.513.934.653.934 1.213v16.378c0 1.026-.373 1.634-1.68 1.727l-15.458.934c-.98.047-1.448-.093-1.962-.747l-3.129-4.06c-.56-.747-.793-1.306-.793-1.96V2.667c0-.839.374-1.54 1.446-1.632z"/>' +
+        "</svg>",
+    },
+    {
+      id: "figma",
+      name: "Figma",
+      // Su marca, con sus cinco colores
+      icon:
+        '<svg viewBox="0 0 38 57" aria-hidden="true" focusable="false">' +
+        '<path fill="#1abcfe" d="M19 28.5a9.5 9.5 0 1 1 19 0 9.5 9.5 0 0 1-19 0z"/>' +
+        '<path fill="#0acf83" d="M0 47.5A9.5 9.5 0 0 1 9.5 38H19v9.5a9.5 9.5 0 0 1-19 0z"/>' +
+        '<path fill="#ff7262" d="M19 0v19h9.5a9.5 9.5 0 0 0 0-19H19z"/>' +
+        '<path fill="#f24e1e" d="M0 9.5A9.5 9.5 0 0 0 9.5 19H19V0H9.5A9.5 9.5 0 0 0 0 9.5z"/>' +
+        '<path fill="#a259ff" d="M0 28.5A9.5 9.5 0 0 0 9.5 38H19V19H9.5A9.5 9.5 0 0 0 0 28.5z"/>' +
+        "</svg>",
+    },
+  ];
+
+  /* Las aplicaciones de la pestaña "Búsquedas" de un proyecto: conversaciones
+     guardadas con un asistente. Mismo formato que APPS_ENLACE. */
+  const APPS_BUSQUEDA = [
+    {
+      id: "chatgpt",
+      name: "ChatGPT",
+      // El nudo de OpenAI, en `currentColor` (sigue el tema)
+      icon:
+        '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+        '<path fill="currentColor" d="M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z"/>' +
+        "</svg>",
+    },
+    {
+      id: "claude",
+      name: "Claude",
+      // La chispa de Claude, en su terracota
+      icon:
+        '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+        '<path fill="#d97757" d="M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-2.266-.122-.571-.121L0 11.784l.055-.352.48-.321.686.06 1.52.103 2.278.158 1.652.097 2.449.255h.389l.055-.157-.134-.098-.103-.097-2.358-1.596-2.552-1.688-1.336-.972-.724-.491-.364-.462-.158-1.008.656-.722.881.06.225.061.893.686 1.908 1.476 2.491 1.833.365.304.145-.103.019-.073-.164-.274-1.355-2.446-1.446-2.49-.644-1.032-.17-.619a2.97 2.97 0 0 1-.104-.729L6.283.134 6.696 0l.996.134.42.364.62 1.414 1.002 2.229 1.555 3.03.456.898.243.832.091.255h.158V9.01l.128-1.706.237-2.095.23-2.695.08-.76.376-.91.747-.492.584.28.48.685-.067.444-.286 1.851-.559 2.903-.364 1.942h.212l.243-.242.985-1.306 1.652-2.064.73-.82.85-.904.547-.431h1.033l.76 1.129-.34 1.166-1.064 1.347-.881 1.142-1.264 1.7-.79 1.36.073.11.188-.02 2.856-.606 1.543-.28 1.841-.315.833.388.091.395-.328.807-1.969.486-2.309.462-3.439.813-.042.03.049.061 1.549.146.662.036h1.622l3.02.225.79.522.474.638-.079.485-1.215.62-1.64-.389-3.829-.91-1.312-.329h-.182v.11l1.093 1.068 2.006 1.81 2.509 2.33.127.578-.322.455-.34-.049-2.205-1.657-.851-.747-1.926-1.62h-.128v.17l.444.649 2.345 3.521.122 1.08-.17.353-.608.213-.668-.122-1.374-1.925-1.415-2.167-1.143-1.943-.14.08-.674 7.254-.316.37-.729.28-.607-.461-.322-.747.322-1.476.389-1.924.315-1.53.286-1.9.17-.632-.012-.042-.14.018-1.434 1.967-2.18 2.945-1.726 1.845-.414.164-.717-.37.067-.662.401-.589 2.388-3.036 1.44-1.882.93-1.086-.006-.158h-.055L4.132 18.56l-1.13.146-.487-.456.061-.746.231-.243 1.908-1.312-.006.006z"/>' +
+        "</svg>",
+    },
+  ];
+
+  // Busca en los dos catálogos: un enlace guarda solo el id de su aplicación
+  function appEnlace(id) {
+    return (
+      APPS_ENLACE.concat(APPS_BUSQUEDA).find((a) => a.id === id) || null
+    );
+  }
+
+  /* Listas de enlaces de un proyecto: `apps` (panel "Otras aplicaciones") y
+     `busquedas` (pestaña "Búsquedas"). Mismo formato: {id, title, url, app}.
+     Viven en el propio proyecto, así que se guardan y sincronizan con él. */
+  function proyectoEnlaces(proyecto, campo) {
+    const raw = proyecto && proyecto[campo];
+    const arr = Array.isArray(raw)
+      ? raw
+      : raw && typeof raw === "object"
+      ? Object.values(raw)
+      : [];
+    return arr.filter((a) => a && a.id);
+  }
+
+  function saveEnlaces(proyecto, campo, lista) {
+    if (lista.length) proyecto[campo] = lista;
+    else delete proyecto[campo];
+    saveProyectos();
+  }
+
+  function proyectoApps(proyecto) {
+    return proyectoEnlaces(proyecto, "apps");
+  }
+
+  function saveApps(proyecto, lista) {
+    saveEnlaces(proyecto, "apps", lista);
   }
 
   /* ---------- Textos sueltos del diagrama ----------
@@ -8122,6 +8994,236 @@
     openComentarioNew(e.clientX - r.left, e.clientY - r.top);
   });
 
+  /* ---------- Panel "Otras aplicaciones" de un proyecto ---------- */
+  const proyectoAppsBtn = document.getElementById("proyecto-apps-btn");
+  const proyectoAppsOverlay = document.getElementById("proyecto-apps-overlay");
+  const proyectoAppsClose = document.getElementById("proyecto-apps-close");
+  const proyectoAppsList = document.getElementById("proyecto-apps-list");
+  const proyectoAppsEmpty = document.getElementById("proyecto-apps-empty");
+  const proyectoAppsNewBtn = document.getElementById("proyecto-apps-new-btn");
+  const proyectoAppsNewOverlay = document.getElementById(
+    "proyecto-apps-new-overlay"
+  );
+  const proyectoAppsCancel = document.getElementById("proyecto-apps-cancel");
+  const proyectoAppsForm = document.getElementById("proyecto-apps-form");
+  const proyectoAppsTitulo = document.getElementById("proyecto-apps-titulo");
+  const proyectoAppsUrl = document.getElementById("proyecto-apps-url");
+  const proyectoAppsApp = document.getElementById("proyecto-apps-app");
+
+  const proyectoAppsNewTitle = document.getElementById(
+    "proyecto-apps-new-title"
+  );
+
+  // Pinta una lista de enlaces en `listEl`: logo de su aplicación, título,
+  // abrir en una pestaña nueva y eliminar. La comparten el panel "Otras
+  // aplicaciones" y la pestaña "Búsquedas" (`campo`: "apps" | "busquedas").
+  function pintarEnlaces(listEl, emptyEl, proyecto, campo, alBorrar) {
+    if (!listEl) return;
+    listEl.innerHTML = "";
+    const lista = proyecto ? proyectoEnlaces(proyecto, campo) : [];
+    lista.forEach((enlace) => {
+      const app = appEnlace(enlace.app);
+      const li = document.createElement("li");
+      li.className = "apps-item";
+
+      // Avatar con el logo de su aplicación (🔗 si no se reconoce)
+      const avatar = document.createElement("span");
+      avatar.className = "apps-avatar";
+      if (app) {
+        avatar.innerHTML = app.icon;
+        avatar.title = app.name;
+      } else {
+        avatar.textContent = "🔗";
+      }
+      li.appendChild(avatar);
+
+      const titulo = document.createElement("span");
+      titulo.className = "apps-title";
+      titulo.textContent = enlace.title;
+      li.appendChild(titulo);
+
+      // Abrir en una pestaña nueva
+      const abrir = document.createElement("a");
+      abrir.className = "apps-open";
+      abrir.href = enlace.url;
+      abrir.target = "_blank";
+      abrir.rel = "noopener noreferrer";
+      abrir.textContent = "↗";
+      const etiqueta =
+        "Abrir " + enlace.title + (app ? " en " + app.name : "") + " en una pestaña nueva";
+      abrir.title = etiqueta;
+      abrir.setAttribute("aria-label", etiqueta);
+      li.appendChild(abrir);
+
+      const borrar = document.createElement("button");
+      borrar.type = "button";
+      borrar.className = "apps-del";
+      borrar.textContent = "🗑";
+      borrar.title = "Eliminar el enlace";
+      borrar.setAttribute("aria-label", "Eliminar el enlace " + enlace.title);
+      borrar.addEventListener("click", () => {
+        if (!confirm('¿Eliminar el enlace "' + enlace.title + '"?')) return;
+        saveEnlaces(
+          proyecto,
+          campo,
+          proyectoEnlaces(proyecto, campo).filter((a) => a.id !== enlace.id)
+        );
+        alBorrar();
+      });
+      li.appendChild(borrar);
+
+      listEl.appendChild(li);
+    });
+    if (emptyEl) emptyEl.hidden = lista.length !== 0;
+  }
+
+  function renderProyectoApps() {
+    pintarEnlaces(
+      proyectoAppsList,
+      proyectoAppsEmpty,
+      getProyectoOpen(),
+      "apps",
+      renderProyectoApps
+    );
+  }
+
+  function openProyectoApps() {
+    if (!getProyectoOpen()) return;
+    renderProyectoApps();
+    proyectoAppsOverlay.hidden = false;
+    document.body.classList.add("no-scroll");
+  }
+
+  function closeProyectoApps() {
+    if (proyectoAppsOverlay.hidden) return;
+    proyectoAppsOverlay.hidden = true;
+    document.body.classList.remove("no-scroll");
+  }
+
+  proyectoAppsBtn.addEventListener("click", openProyectoApps);
+  proyectoAppsClose.addEventListener("click", closeProyectoApps);
+  proyectoAppsOverlay.addEventListener("click", (e) => {
+    if (e.target === proyectoAppsOverlay) closeProyectoApps();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    // Con el modal de creación delante, Escape cierra solo ese
+    if (!proyectoAppsNewOverlay.hidden) return;
+    if (!proyectoAppsOverlay.hidden) closeProyectoApps();
+  });
+
+  /* ---------- Modal de un enlace nuevo ----------
+     El mismo para "Otras aplicaciones" y para "Búsquedas": cambian el título,
+     las aplicaciones que ofrece y la lista donde se guarda. */
+  const DESTINOS_ENLACE = {
+    apps: {
+      titulo: "Nuevo enlace",
+      catalogo: APPS_ENLACE,
+      alGuardar: () => renderProyectoApps(),
+    },
+    busquedas: {
+      titulo: "Nueva búsqueda",
+      catalogo: APPS_BUSQUEDA,
+      alGuardar: () => renderProyectoBusquedas(),
+    },
+  };
+  let enlaceNuevoCampo = "apps"; // a qué lista va el enlace que se crea
+
+  function openProyectoAppNew(campo) {
+    if (!getProyectoOpen()) return;
+    enlaceNuevoCampo = DESTINOS_ENLACE[campo] ? campo : "apps";
+    const destino = DESTINOS_ENLACE[enlaceNuevoCampo];
+    proyectoAppsForm.reset();
+    proyectoAppsNewTitle.textContent = destino.titulo;
+    proyectoAppsApp.innerHTML = "";
+    destino.catalogo.forEach((a) => {
+      const opt = document.createElement("option");
+      opt.value = a.id;
+      opt.textContent = a.name;
+      proyectoAppsApp.appendChild(opt);
+    });
+    proyectoAppsApp.value = destino.catalogo[0].id;
+    proyectoAppsNewOverlay.hidden = false;
+    proyectoAppsTitulo.focus();
+  }
+
+  function closeProyectoAppNew() {
+    if (proyectoAppsNewOverlay.hidden) return;
+    proyectoAppsNewOverlay.hidden = true;
+  }
+
+  proyectoAppsNewBtn.addEventListener("click", () =>
+    openProyectoAppNew("apps")
+  );
+  proyectoAppsCancel.addEventListener("click", closeProyectoAppNew);
+  proyectoAppsNewOverlay.addEventListener("click", (e) => {
+    if (e.target === proyectoAppsNewOverlay) closeProyectoAppNew();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !proyectoAppsNewOverlay.hidden)
+      closeProyectoAppNew();
+  });
+
+  proyectoAppsForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const proyecto = getProyectoOpen();
+    if (!proyecto) return;
+    const titulo = proyectoAppsTitulo.value.trim();
+    if (!titulo) {
+      proyectoAppsTitulo.focus();
+      return;
+    }
+    // Mismo colador que los enlaces de las instrucciones: completa el esquema
+    // si falta y descarta lo que no sea navegable
+    const url = safeHref(proyectoAppsUrl.value);
+    if (!url) {
+      alert("Ese enlace no vale. Tiene que ser una dirección web.");
+      proyectoAppsUrl.focus();
+      return;
+    }
+    const destino = DESTINOS_ENLACE[enlaceNuevoCampo];
+    const app =
+      destino.catalogo.find((a) => a.id === proyectoAppsApp.value) ||
+      destino.catalogo[0];
+    saveEnlaces(
+      proyecto,
+      enlaceNuevoCampo,
+      proyectoEnlaces(proyecto, enlaceNuevoCampo).concat([
+        { id: newId(), title: titulo, url: url, app: app.id },
+      ])
+    );
+    closeProyectoAppNew();
+    destino.alGuardar();
+  });
+
+  /* ---------- Pestaña "Búsquedas" de un proyecto ----------
+     Su otra pestaña de la barra lateral, junto a "Tareas": conversaciones
+     guardadas con ChatGPT o Claude (`busquedas` del proyecto). */
+  const proyectoBusquedasEl = document.getElementById("proyecto-busquedas");
+  const proyectoBusquedasList = document.getElementById(
+    "proyecto-busquedas-list"
+  );
+  const proyectoBusquedasEmpty = document.getElementById(
+    "proyecto-busquedas-empty"
+  );
+  const proyectoBusquedaAddBtn = document.getElementById(
+    "proyecto-busqueda-add-btn"
+  );
+
+  function renderProyectoBusquedas() {
+    pintarEnlaces(
+      proyectoBusquedasList,
+      proyectoBusquedasEmpty,
+      getProyectoOpen(),
+      "busquedas",
+      renderProyectoBusquedas
+    );
+  }
+
+  proyectoBusquedaAddBtn.addEventListener("click", () =>
+    openProyectoAppNew("busquedas")
+  );
+
   /* ---------- Modal del texto suelto (crear, editar y eliminar) ---------- */
   const proyectoTextoAddBtn = document.getElementById("proyecto-texto-add-btn");
   const proyectoTextoOverlay = document.getElementById(
@@ -8300,33 +9402,10 @@
     clearProyectoSel();
   });
 
-  // `conHueco`: reservar el avatar aunque el proyecto no tenga enlace, para que
-  // todas las filas del grupo empiecen igual. En "Sin tipo" no se reserva: allí
-  // solo lleva avatar el que tenga enlace a Notion.
-  function proyectoItemEl(item, conHueco) {
+  function proyectoItemEl(item) {
     const li = document.createElement("li");
     li.className = "proyecto-item";
     li.dataset.id = item.id;
-
-    // Avatar al principio de la fila: el enlace a Notion o, si el proyecto no
-    // tiene, un hueco vacío del mismo tamaño.
-    const url = proyectoUrl(item);
-    if (url) {
-      const link = document.createElement("a");
-      link.className = "proyecto-link";
-      link.href = url;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      link.title = "Abrir en Notion";
-      link.setAttribute("aria-label", "Abrir " + item.text + " en Notion");
-      link.innerHTML = NOTION_ICON;
-      li.appendChild(link);
-    } else if (conHueco) {
-      const hueco = document.createElement("span");
-      hueco.className = "proyecto-avatar-empty";
-      hueco.setAttribute("aria-hidden", "true");
-      li.appendChild(hueco);
-    }
 
     // La fila entera abre la lista de tareas del proyecto
     const main = document.createElement("div");
@@ -8336,34 +9415,154 @@
     text.className = "proyecto-text";
     text.textContent = item.text;
     main.appendChild(text);
-    // 2ª línea: su categoría, en el color que le toca
-    const cat = HOY_CATEGORIES.find((c) => c.id === item.category);
+    // 2ª línea: su categoría, en el color que le toca, detrás su tipo, en un
+    // color neutro (el tipo no tiene color).
+    // Sale solo lo que tenga, separado por "·".
+    const partes = [];
+    // En "Empezados" el progreso va en el byline (texto discreto); en el resto
+    // de pestañas, a la derecha de la fila.
+    const enEmpezados = proyectosConPlazos();
+    // Agrupando por categoría, la categoría ya la dice su bloque: en su lugar
+    // va el estado, en el mismo color neutro que el tipo
+    const porCategoria = proyectosAgrupaPorCategoria();
+    // Agrupando por categoría, el bloque ya dice la categoría padre: en el
+    // byline solo se añade la subcategoría, que es lo que no se ve.
+    const catItem = proyectoCatDe(item.category);
+    const cat = porCategoria ? (catItem && catItem.parent ? catItem : null) : catItem;
+    // Agrupando por categoría va el estado en su lugar... menos en
+    // "Empezados", donde todos son del mismo y no dice nada
+    if (porCategoria && !enEmpezados) {
+      const estadoEl = document.createElement("span");
+      estadoEl.className = "proyecto-estado";
+      estadoEl.textContent = proyectoEstadoNombre(proyectoEstado(item));
+      partes.push(estadoEl);
+    }
     if (cat) {
       const catEl = document.createElement("span");
-      catEl.className = "proyecto-cat cat-" + cat.id;
+      catEl.className = "proyecto-cat";
       catEl.textContent = cat.name;
-      main.appendChild(catEl);
+      // El color es dato de la categoría, no una clase del CSS: una categoría
+      // nueva no tendría regla
+      const colCat = proyectoCatColores(cat.id);
+      if (colCat) catEl.style.color = colCat.text;
+      partes.push(catEl);
+    }
+    // En una pestaña de tipo, el tipo sobra: todos lo son
+    const tipoNombre = proyectosEnTipo()
+      ? ""
+      : proyectoTipoNombre(proyectoTipo(item));
+    if (tipoNombre) {
+      const tipoEl = document.createElement("span");
+      tipoEl.className = "proyecto-tipo";
+      tipoEl.textContent = tipoNombre;
+      partes.push(tipoEl);
+    }
+    // En la pestaña "En espera", al final, el motivo, con el 🕑 delante (como
+    // el de las tareas en espera)
+    if (proyectosSel.eje === "espera" && item.esperaMotivo) {
+      const motivoEl = document.createElement("span");
+      motivoEl.className = "proyecto-estado";
+      motivoEl.textContent = "🕑 " + item.esperaMotivo;
+      partes.push(motivoEl);
+    }
+    // El progreso del proyecto: en "Empezados", texto suelto en el byline
+    const prog = proyectoProgreso(item.id);
+    if (enEmpezados) {
+      const suelto = (texto, title) => {
+        const el = document.createElement("span");
+        el.className = "proyecto-prog";
+        el.textContent = texto;
+        if (title) el.title = title;
+        partes.push(el);
+      };
+      if (prog.total && prog.done === prog.total)
+        suelto("Completado", "Todas sus tareas están completadas");
+      else if (prog.ready)
+        suelto(
+          prog.ready + (prog.ready === 1 ? " accionable" : " accionables"),
+          "Tareas que se pueden hacer ahora"
+        );
+      else if (prog.waiting)
+        suelto(
+          "En espera",
+          "Nada que hacer ahora: sus tareas disponibles están en espera"
+        );
+      suelto(prog.done + "/" + prog.total, "Tareas completadas del total");
+    }
+    if (partes.length) {
+      const byline = document.createElement("span");
+      byline.className = "proyecto-byline";
+      partes.forEach((el, i) => {
+        if (i) {
+          const sep = document.createElement("span");
+          sep.className = "proyecto-byline-sep";
+          sep.textContent = "·";
+          sep.setAttribute("aria-hidden", "true");
+          byline.appendChild(sep);
+        }
+        byline.appendChild(el);
+      });
+      main.appendChild(byline);
     }
     li.appendChild(main);
+
+    // En "Empezados", a la derecha, el desorden que trae a casa
+    if (enEmpezados && item.desorden) {
+      const des = document.createElement("span");
+      des.className = "proyecto-desorden";
+      des.textContent = "🔥 Desorden";
+      des.title = "Este proyecto implica desorden en casa";
+      li.appendChild(des);
+    }
+
+    // Chip "📋 N": de las accionables, cuántas ya están en Tareas / Compras /
+    // Recados
+    const chipEnListas = (dentro) => {
+      const listas = document.createElement("span");
+      listas.className = "proyecto-en-listas";
+      listas.textContent = "📋 " + prog.enListas;
+      listas.title =
+        prog.enListas +
+        (prog.enListas === 1
+          ? " accionable ya está en Tareas, Compras o Recados"
+          : " accionables ya están en Tareas, Compras o Recados");
+      listas.setAttribute("aria-label", listas.title);
+      (dentro || li).appendChild(listas);
+    };
+    // En "Empezados", detrás del desorden, pegada a la estrella. Va en un hueco
+    // de ancho fijo que se reserva aunque no haya chip: así "🔥 Desorden" sale
+    // alineada en todas las filas.
+    if (enEmpezados) {
+      const slotListas = document.createElement("span");
+      slotListas.className = "proyecto-en-listas-slot";
+      if (prog.enListas) chipEnListas(slotListas);
+      li.appendChild(slotListas);
+    }
 
     // Estado del proyecto de un vistazo: terminado, con trabajo disponible, o
     // esperando a algo. Un proyecto sin tareas no dice nada (no está
     // "completado": está vacío).
-    const prog = proyectoProgreso(item.id);
-    if (prog.total && prog.done === prog.total) {
+    if (!enEmpezados && prog.total && prog.done === prog.total) {
       const fin = document.createElement("span");
       fin.className = "proyecto-fin";
       fin.textContent = "✅ Completado";
       fin.title = "Todas sus tareas están completadas";
       li.appendChild(fin);
-    } else if (prog.ready) {
+    } else if (!enEmpezados && prog.ready) {
+      if (prog.enListas) chipEnListas();
       const ready = document.createElement("span");
+      // En los colores de la categoría del proyecto (sin ella, el de acento)
+      const colReady = proyectoCatColores(proyectoCategoria(item));
       ready.className = "proyecto-ready";
+      if (colReady) {
+        ready.style.color = colReady.text;
+        ready.style.background = colReady.bg;
+      }
       ready.textContent =
         prog.ready + (prog.ready === 1 ? " accionable" : " accionables");
       ready.title = "Tareas que se pueden hacer ahora";
       li.appendChild(ready);
-    } else if (prog.waiting) {
+    } else if (!enEmpezados && prog.waiting) {
       const espera = document.createElement("span");
       espera.className = "proyecto-espera";
       espera.textContent = "🕑 En espera";
@@ -8373,15 +9572,73 @@
     }
 
     // Progreso: completadas / total. Va en un hueco de ancho fijo (la pastilla
-    // se ajusta a su texto) para que las de estado alineen entre filas.
-    const slot = document.createElement("span");
-    slot.className = "proyecto-count-slot";
-    const count = document.createElement("span");
-    count.className = "proyecto-count";
-    count.textContent = prog.done + "/" + prog.total;
-    count.title = "Tareas completadas del total";
-    slot.appendChild(count);
-    li.appendChild(slot);
+    // se ajusta a su texto) para que las de estado alineen entre filas. En
+    // "Empezados" esto ya está en el byline.
+    if (!enEmpezados) {
+      const slot = document.createElement("span");
+      slot.className = "proyecto-count-slot";
+      const count = document.createElement("span");
+      count.className = "proyecto-count";
+      count.textContent = prog.done + "/" + prog.total;
+      count.title = "Tareas completadas del total";
+      slot.appendChild(count);
+      li.appendChild(slot);
+    }
+
+    // Ajustes del proyecto, sin tener que entrar en él
+    const ajustes = document.createElement("button");
+    ajustes.type = "button";
+    ajustes.className = "proyecto-ajustes";
+    ajustes.textContent = "⚙️";
+    ajustes.title = "Ajustes del proyecto";
+    ajustes.setAttribute("aria-label", "Ajustes de " + item.text);
+    ajustes.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openProyectoDetail(item.id);
+    });
+    // En "Empezados", delante de sus chips ("🔥 Desorden" y "📋 N"): así
+    // quedan pegadas a la estrella, y el hueco del ⚙️ (oculto hasta pasar por
+    // encima) no las separa
+    const primeraChip = enEmpezados
+      ? li.querySelector(".proyecto-desorden, .proyecto-en-listas-slot")
+      : null;
+    if (primeraChip) li.insertBefore(ajustes, primeraChip);
+    else li.appendChild(ajustes);
+
+    // Destacar: solo en las pestañas que suben los destacados
+    if (proyectosConDestacados()) {
+      if (proyectoDestacado(item)) {
+        li.classList.add("is-destacado");
+        // El fondo, en el tono suave de su categoría, y la estrella, en el
+        // fuerte (sin categoría, los de acento)
+        const colDest = proyectoCatColores(proyectoCategoria(item));
+        if (colDest) {
+          li.style.setProperty("--destacado-bg", colDest.bg);
+          li.style.setProperty("--destacado-star", colDest.text);
+        }
+      }
+      const estrella = document.createElement("button");
+      estrella.type = "button";
+      estrella.className = "star-btn";
+      estrella.textContent = proyectoDestacado(item) ? "★" : "☆";
+      estrella.title = proyectoDestacado(item)
+        ? "Quitar destacado"
+        : "Destacar proyecto";
+      estrella.setAttribute(
+        "aria-label",
+        (proyectoDestacado(item) ? "Quitar destacado de " : "Destacar ") +
+          item.text
+      );
+      estrella.setAttribute(
+        "aria-pressed",
+        proyectoDestacado(item) ? "true" : "false"
+      );
+      estrella.addEventListener("click", (e) => {
+        e.stopPropagation(); // no abre el proyecto
+        toggleProyectoDestacado(item.id);
+      });
+      li.appendChild(estrella);
+    }
 
     return li;
   }
@@ -8390,8 +9647,12 @@
   // tipo"). Se pintan en dos sitios: la barra lateral (escritorio) y la fila de
   // pestañas del índice (móvil). Solo se elige una.
   function proyectosFiltros() {
+    // Los apartados ("En espera") solo cuentan en su pestaña
+    const activos = proyectos.filter((p) => !proyectoEnEspera(p));
     const cuentaEstado = (id) =>
-      proyectos.filter((p) => proyectoEstado(p) === id).length;
+      activos.filter((p) => proyectoEstado(p) === id).length;
+    // Las de tipo, como "Todos", cuentan también los apartados: en su vista
+    // "Por estado" tienen su bloque "En espera"
     const cuentaTipo = (id) =>
       proyectos.filter((p) => proyectoTipo(p) === id).length;
     // El tipo es obligatorio, así que no hay pestaña "Sin tipo"... salvo que
@@ -8406,48 +9667,104 @@
     const huerfanos = cuentaTipo("");
     if (huerfanos)
       tipos.push({ eje: "tipo", id: "", name: "Sin tipo", n: huerfanos });
+    // Cada estado con pestaña propia y, en su sitio, sus duplicadas (con su
+    // mismo recuento). Una duplicada sale aunque su original no tenga pestaña:
+    // "En curso" no la tiene, y su contenido se ve en "Empezados".
+    const estados = [];
+    PROYECTO_ESTADOS.forEach((e) => {
+      if (e.tab !== false)
+        estados.push({
+          eje: "estado",
+          id: e.id,
+          name: e.plural || e.name,
+          n: cuentaEstado(e.id),
+        });
+      PROYECTOS_TAB_DUPLICADAS.filter((dup) => dup.de === e.id).forEach((dup) =>
+        estados.push({
+          eje: "estado",
+          id: dup.id,
+          name: dup.name,
+          n: cuentaEstado(dup.de),
+        })
+      );
+      // Debajo de "Empezados", "En espera" (los apartados a mano) y "Todos"
+      // (como una pestaña de tipo, pero con todos). "Todos" cuenta también los
+      // apartados, que en su vista "Por estado" tienen su bloque.
+      if (e.id === "curso") {
+        estados.push({
+          eje: "espera",
+          id: "espera",
+          name: "En espera",
+          n: proyectos.length - activos.length,
+        });
+        estados.push({
+          eje: "todos",
+          id: "todos",
+          name: "Todos",
+          n: proyectos.length,
+        });
+      }
+    });
     return {
-      estados: PROYECTO_ESTADOS.filter((e) => e.tab !== false).map((e) => ({
-        eje: "estado",
-        id: e.id,
-        name: e.plural || e.name,
-        n: cuentaEstado(e.id),
-      })),
+      estados: estados,
       tipos: tipos,
     };
+  }
+
+  // Los grupos de pestañas, en el orden en que se pintan
+  function proyectosGrupos() {
+    const g = proyectosFiltros();
+    return [g.estados, g.tipos];
+  }
+
+  // Categoría del proyecto ("" = Sin categoría, también si ya no existe)
+  // El bloque en el que cae al agrupar por categoría: su categoría si es de
+  // primer nivel, o la de su padre si está en una subcategoría.
+  function proyectoCatGrupo(p) {
+    const padre = proyectoCatPadreDe(p && p.category);
+    return padre ? padre.id : "";
+  }
+
+  function proyectoCategoria(p) {
+    const c = p && p.category;
+    return proyectoCatDe(c) ? c : "";
   }
 
   // ¿Esa pestaña se sigue ofreciendo?
   function proyectosTabExiste(sel) {
     if (!sel) return false;
     const grupos = proyectosFiltros();
-    const lista = sel.eje === "estado" ? grupos.estados : grupos.tipos;
-    return lista.some((f) => f.id === sel.id);
+    const lista =
+      sel.eje === "estado" || sel.eje === "todos" || sel.eje === "espera"
+        ? grupos.estados
+        : grupos.tipos;
+    return lista.some((f) => f.eje === sel.eje && f.id === sel.id);
   }
 
   // Con un proyecto abierto se resalta la pestaña a la que pertenece, en el eje
   // que esté elegido.
   function proyectosSelVisible() {
     const abierto = getProyectoOpen();
-    if (!abierto) return proyectosSel;
-    return {
-      eje: proyectosSel.eje,
-      id:
-        proyectosSel.eje === "tipo"
-          ? proyectoTipo(abierto)
-          : proyectoEstado(abierto),
-    };
+    if (!abierto || proyectosSel.eje === "todos" || proyectosSel.eje === "espera")
+      return proyectosSel;
+    if (proyectosSel.eje === "tipo")
+      return { eje: "tipo", id: proyectoTipo(abierto) };
+    // En una duplicada se queda resaltada ella misma, no la original, mientras
+    // el proyecto siga siendo de ese estado
+    const estado = proyectoEstado(abierto);
+    if (estado === proyectosEstadoSel()) return proyectosSel;
+    return { eje: "estado", id: estado };
   }
 
   function renderProyectosTabs() {
     const sel = proyectosSelVisible();
     const activa = (f) => f.eje === sel.eje && f.id === sel.id;
-    const grupos = proyectosFiltros();
+    const grupos = proyectosGrupos();
 
     if (proyectosTabsEl) {
       proyectosTabsEl.innerHTML = "";
-      [grupos.estados, grupos.tipos].forEach((grupo, i) => {
-        // Separador entre los dos ejes: la fila es larga y se desplaza
+      grupos.forEach((grupo, i) => {
+        // Separador entre los grupos: la fila es larga y se desplaza
         if (i) {
           const sep = document.createElement("span");
           sep.className = "task-tabs-sep";
@@ -8469,9 +9786,42 @@
       });
     }
 
-    if (proyectosNavItemsEl) {
+    // Dentro de un proyecto, la barra lateral es la suya: arriba, "‹ Proyectos"
+    // para volver al índice (en lugar del título y el ⚙️ de categorías, que
+    // son del índice) y una sola pestaña, Tareas, que es la página del
+    // proyecto.
+    const abierto = !!getProyectoOpen();
+    if (proyectosNavEl) proyectosNavEl.classList.toggle("is-proyecto", abierto);
+    if (proyectosNavItemsEl && abierto) {
       proyectosNavItemsEl.innerHTML = "";
-      [grupos.estados, grupos.tipos].forEach((grupo, i) => {
+      const volver = document.createElement("button");
+      volver.type = "button";
+      volver.className = "detail-close app-nav-back";
+      volver.textContent = "‹ Proyectos";
+      volver.addEventListener("click", closeProyectoTasks);
+      proyectosNavItemsEl.append(volver);
+      // Sus pestañas: "Tareas" (el diagrama y las listas) y "Búsquedas"
+      [
+        { id: "tareas", name: "Tareas" },
+        { id: "busquedas", name: "Búsquedas" },
+      ].forEach((pag) => {
+        const on = proyectoPagina === pag.id;
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "app-nav-item" + (on ? " is-active" : "");
+        if (on) b.setAttribute("aria-current", "page");
+        b.textContent = pag.name;
+        b.addEventListener("click", () => {
+          if (proyectoPagina === pag.id) return;
+          proyectoPagina = pag.id;
+          renderProyectos();
+          window.scrollTo(0, 0);
+        });
+        proyectosNavItemsEl.appendChild(b);
+      });
+    } else if (proyectosNavItemsEl) {
+      proyectosNavItemsEl.innerHTML = "";
+      grupos.forEach((grupo, i) => {
         if (i) {
           const sep = document.createElement("hr");
           sep.className = "app-nav-sep";
@@ -8500,7 +9850,7 @@
   // Elegir pestaña: desde el índice solo cambia de lista; con un proyecto
   // abierto, vuelve al índice y se planta en esa pestaña.
   function setProyectosTab(eje, id) {
-    if (eje !== "estado" && eje !== "tipo") return;
+    if (["estado", "tipo", "todos", "espera"].indexOf(eje) === -1) return;
     const abierto = !!getProyectoOpen();
     if (!abierto && eje === proyectosSel.eje && id === proyectosSel.id) return;
     proyectosSel = { eje: eje, id: id };
@@ -8522,12 +9872,184 @@
     });
   }
 
+  // Pliega o despliega una sección de "En curso" ("" = Sin sección) o una
+  // categoría ("cat:<id>") o un estado ("estado:<id>")
+  function toggleSeccionPlegada(id) {
+    if (seccionesPlegadas.has(id)) seccionesPlegadas.delete(id);
+    else seccionesPlegadas.add(id);
+    if (db)
+      idbSet(IDB_KEY_SECCIONES_PLEGADAS, [...seccionesPlegadas]).catch(() => {});
+    renderProyectosIndex();
+  }
+
+  // Las pestañas de tipo (no el resto "Sin tipo") tienen dos vistas: agrupada
+  // por categoría o por estado
+  /* ---------- Pestañas duplicadas ----------
+     Una pestaña de estado puede ser un duplicado de otra: muestra lo mismo y se
+     comporta igual, solo cambia el nombre. "Empezados" es un duplicado de "En
+     curso", así que las dos filtran por el estado "curso" y agrupan por las
+     mismas secciones; lo que cambies en una se ve en la otra. */
+  const PROYECTOS_TAB_DUPLICADAS = [
+    {
+      id: "empezados",
+      name: "Empezados",
+      de: "curso",
+      destacados: true,
+      plazos: true,
+    },
+  ];
+
+  // El estado por el que filtra la pestaña elegida: el suyo o, si es un
+  // duplicado, el de la pestaña original.
+  function proyectosEstadoSel() {
+    const dup = PROYECTOS_TAB_DUPLICADAS.find((d) => d.id === proyectosSel.id);
+    return dup ? dup.de : proyectosSel.id;
+  }
+
+  // ¿La pestaña elegida es la de "En curso" (o su duplicado)?
+  function proyectosEnCurso() {
+    return proyectosSel.eje === "estado" && proyectosEstadoSel() === "curso";
+  }
+
+  /* ---------- Proyectos destacados ----------
+     Como las tareas destacadas: suben al principio de la lista. Solo en las
+     pestañas que lo ordenan así (hoy, "Empezados"), que son las que enseñan la
+     estrella; en el resto el proyecto se queda donde esté y la marca no se ve,
+     pero se conserva. */
+  function proyectoDestacado(p) {
+    return !!(p && p.starred);
+  }
+
+  // La pestaña elegida se recuerda en este dispositivo, para aterrizar en ella
+  // al recargar. Se guarda desde el render: ahí pasan todos los caminos que la
+  // cambian (elegirla, crear un proyecto, cambiarle el estado o el tipo…).
+  let proyectosTabGuardada = null;
+
+  function guardarProyectosTab() {
+    const clave = proyectosSel.eje + ":" + proyectosSel.id;
+    if (clave === proyectosTabGuardada) return;
+    proyectosTabGuardada = clave;
+    if (db) idbSet(IDB_KEY_PROYECTOS_TAB, clave).catch(() => {});
+  }
+
+  // Al arrancar: la que se dejó, si todavía se ofrece
+  function restaurarProyectosTab(clave) {
+    if (typeof clave !== "string" || !clave) return;
+    const i = clave.indexOf(":");
+    if (i === -1) return;
+    const sel = { eje: clave.slice(0, i), id: clave.slice(i + 1) };
+    proyectosTabGuardada = clave;
+    if (proyectosTabExiste(sel)) proyectosSel = sel;
+  }
+
+  // ¿Esta pestaña sube los destacados (y ofrece la estrella)?
+  function proyectosConDestacados() {
+    const dup = PROYECTOS_TAB_DUPLICADAS.find((d) => d.id === proyectosSel.id);
+    return !!(dup && dup.destacados);
+  }
+
+  function toggleProyectoDestacado(id) {
+    const item = proyectos.find((p) => p.id === id);
+    if (!item) return;
+    if (item.starred) delete item.starred;
+    else item.starred = true;
+    saveProyectos();
+    renderProyectosIndex();
+    renderAllLists(); // sus tareas salen (o dejan de salir) destacadas
+  }
+
+  // El plazo de la pestaña de arriba, con su valor por defecto resuelto
+  function plazoVista() {
+    return proyectosPlazoVista || PROYECTO_PLAZO_DEF;
+  }
+
+  // ¿Esta pestaña se reparte en pestañas de plazo (y filtra por el elegido)?
+  function proyectosConPlazos() {
+    const dup = PROYECTOS_TAB_DUPLICADAS.find((d) => d.id === proyectosSel.id);
+    return !!(dup && dup.plazos);
+  }
+
+  // El nombre de la pestaña elegida, tal como sale en la barra lateral
+  function proyectosTabNombre() {
+    const dup = PROYECTOS_TAB_DUPLICADAS.find((d) => d.id === proyectosSel.id);
+    if (dup) return dup.name;
+    const e = PROYECTO_ESTADOS.find((x) => x.id === proyectosSel.id);
+    return e ? e.plural || e.name : "Proyectos";
+  }
+
+  function proyectosEnTipo() {
+    return proyectosSel.eje === "tipo" && !!proyectoTipoNombre(proyectosSel.id);
+  }
+
+  // Las que ofrecen esas dos vistas: las de tipo y "Todos"
+  function proyectosConVistas() {
+    return proyectosEnTipo() || proyectosSel.eje === "todos";
+  }
+
+  // ¿El índice se agrupa ahora por categoría? En las de tipo y "Todos", si su
+  // vista es esa; en las de plazo ("Empezados"), siempre.
+  function proyectosAgrupaPorCategoria() {
+    return (
+      proyectosConPlazos() ||
+      proyectosSel.eje === "espera" ||
+      (proyectosConVistas() && proyectosTipoVista === "categoria")
+    );
+  }
+
+  // ¿Lleva una primera sección con los destacados, fuera de su categoría?
+  function proyectosSeccionDestacados() {
+    return proyectosConPlazos();
+  }
+
+  // La fila de pestañas de arriba del índice. En las de tipo y en "Todos", las
+  // dos vistas ("Por categoría" / "Por estado"); en la que filtra por plazo
+  // ("Empezados"), los tres plazos. Mismo sitio y mismo estilo.
+  function renderProyectosVista() {
+    if (!proyectosVistaEl) return;
+    const porPlazo = proyectosConPlazos();
+    const visible = porPlazo || proyectosConVistas();
+    proyectosVistaEl.hidden = !visible;
+    proyectosVistaEl.innerHTML = "";
+    if (!visible) return;
+    const opciones = porPlazo
+      ? PROYECTO_PLAZOS.map((x) => ({ id: x.id, name: x.name }))
+      : [
+          { id: "categoria", name: "Por categoría" },
+          { id: "estado", name: "Por estado" },
+        ];
+    const actual = porPlazo ? plazoVista() : proyectosTipoVista;
+    opciones.forEach((o) => {
+      const on = o.id === actual;
+      const tab = document.createElement("button");
+      tab.type = "button";
+      tab.className = "task-tab" + (on ? " is-active" : "");
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-selected", on ? "true" : "false");
+      tab.textContent = o.name;
+      tab.addEventListener("click", () => {
+        if (o.id === actual) return;
+        if (porPlazo) proyectosPlazoVista = o.id;
+        else proyectosTipoVista = o.id;
+        renderProyectosIndex();
+      });
+      proyectosVistaEl.appendChild(tab);
+    });
+  }
+
   // Aviso de que la pestaña elegida no tiene ningún proyecto
   function proyectosVacioTexto() {
+    if (proyectosConPlazos())
+      return (
+        "No hay proyectos de " +
+        (proyectoPlazoNombre(plazoVista()) || "este plazo").toLowerCase() +
+        "."
+      );
     if (proyectosSel.eje === "estado") {
-      const e = PROYECTO_ESTADOS.find((x) => x.id === proyectosSel.id);
+      const e = PROYECTO_ESTADOS.find((x) => x.id === proyectosEstadoSel());
       return e ? e.vacio : "";
     }
+    if (proyectosSel.eje === "todos") return "No hay proyectos.";
+    if (proyectosSel.eje === "espera") return "No hay proyectos en espera.";
     const t = PROYECTO_TIPOS.find((x) => x.id === proyectosSel.id);
     return t ? "No hay proyectos de tipo " + t.name + "." : "";
   }
@@ -8541,14 +10063,52 @@
     // Si la pestaña elegida ya no se ofrece (un estado sin pestaña, o "Sin
     // tipo" cuando ya no queda ninguno), se vuelve a la de siempre.
     if (!proyectosTabExiste(proyectosSel))
-      proyectosSel = { eje: "estado", id: "curso" };
+      proyectosSel = { eje: "estado", id: "empezados" };
+    guardarProyectosTab();
     renderProyectosTabs();
     const porEstado = proyectosSel.eje === "estado";
-    const visibles = proyectos.filter((p) =>
-      porEstado
-        ? proyectoEstado(p) === proyectosSel.id
-        : proyectoTipo(p) === proyectosSel.id
-    );
+    renderProyectosVista();
+    // En una pestaña de tipo (y en "Todos"), la cabecera lleva su nombre en
+    // vez de "Proyectos"
+    if (proyectosTitleEl)
+      proyectosTitleEl.textContent = proyectosEnTipo()
+        ? proyectoTipoNombre(proyectosSel.id)
+        : proyectosSel.eje === "todos"
+        ? "Todos"
+        : proyectosSel.eje === "espera"
+        ? "En espera"
+        : proyectosEnCurso()
+        ? proyectosTabNombre()
+        : "Proyectos";
+    // El eje por el que se agrupa es el que no filtra. Por categoría se agrupa
+    // en "Empezados", en "En espera" y en las de tipo y "Todos" con su vista
+    // así.
+    const agrupaCat = proyectosAgrupaPorCategoria();
+    const ejeBloques = agrupaCat
+      ? "categoria"
+      : porEstado
+      ? "tipo"
+      : "estado";
+    // "En espera": los apartados a mano, de cualquier estado y tipo. En el
+    // resto de pestañas esos no salen, salvo agrupando por estado, donde tienen
+    // su propio bloque "En espera". "Todos", sin filtrar.
+    const enEsperaTab = proyectosSel.eje === "espera";
+    const base =
+      ejeBloques === "estado"
+        ? proyectos.slice()
+        : proyectos.filter((p) => !proyectoEnEspera(p));
+    let visibles = enEsperaTab
+      ? proyectos.filter(proyectoEnEspera)
+      : proyectosSel.eje === "todos"
+      ? base
+      : base.filter((p) =>
+          porEstado
+            ? proyectoEstado(p) === proyectosEstadoSel()
+            : proyectoTipo(p) === proyectosSel.id
+        );
+    // Y, donde hay pestañas de plazo, solo las del plazo elegido
+    if (proyectosConPlazos())
+      visibles = visibles.filter((p) => proyectoPlazo(p) === plazoVista());
 
     // Pestaña vacía: solo su aviso, sin cabeceras de bloques vacíos
     if (proyectosEmpty) {
@@ -8557,8 +10117,6 @@
     }
     if (!visibles.length) return;
 
-    // El eje por el que se agrupa es el que no filtra
-    const ejeBloques = porEstado ? "tipo" : "estado";
     // Agrupando por tipo, el bloque "Sin tipo" solo sale mientras quede algún
     // proyecto de antes de que el tipo fuera obligatorio: es un resto a repartir,
     // no un destino (no se puede soltar ahí), y desaparece al vaciarse.
@@ -8566,26 +10124,81 @@
       porEstado && visibles.some((p) => !proyectoTipo(p))
         ? [{ id: "", name: "Sin tipo" }]
         : [];
-    const bloques = porEstado
+    // La sección de los destacados va primera, y solo si hay alguno: ahí caen
+    // da igual su categoría (las categorías, debajo, solo llevan el resto).
+    const conDest = proyectosSeccionDestacados();
+    const hayDest = conDest && visibles.some(proyectoDestacado);
+    const bloqueDest = hayDest
+      ? [{ id: "destacados", name: "Destacados", destacados: true }]
+      : [];
+    const bloques = agrupaCat
+      ? bloqueDest.concat(
+          proyectoCatsPadre().map((c) => ({ id: c.id, name: c.name })),
+          [{ id: "", name: "Sin categoría" }]
+        )
+      : porEstado
       ? PROYECTO_TIPOS.map((t) => ({ id: t.id, name: t.name })).concat(
           sinTipoPend
         )
-      : PROYECTO_ESTADOS.map((e) => ({ id: e.id, name: e.plural || e.name }));
+      : PROYECTO_ESTADOS.map((e) => ({ id: e.id, name: e.plural || e.name }))
+          // Los apartados a mano, en su bloque, delante de los completados
+          .reduce(
+            (acc, b) =>
+              b.id === "completado"
+                ? acc.concat([{ id: "espera", name: "En espera" }, b])
+                : acc.concat([b]),
+            []
+          );
 
     bloques.forEach((bloque) => {
-      const items = visibles.filter(
-        (p) =>
-          (ejeBloques === "tipo" ? proyectoTipo(p) : proyectoEstado(p)) ===
-          bloque.id
-      );
+      const valorDe =
+        ejeBloques === "categoria"
+          ? proyectoCatGrupo
+          : ejeBloques === "tipo"
+          ? proyectoTipo
+          : proyectoEstadoBloque;
+      // Con sección de destacados, esa se los lleva y las demás solo el resto
+      const items = bloque.destacados
+        ? visibles.filter(proyectoDestacado)
+        : visibles.filter(
+            (p) =>
+              valorDe(p) === bloque.id && !(conDest && proyectoDestacado(p))
+          );
 
       const resto = ejeBloques === "tipo" && bloque.id === "";
       const wrap = document.createElement("section");
       wrap.className = "proyecto-sec";
-      wrap.dataset.eje = ejeBloques;
-      wrap.dataset.valor = bloque.id;
-      // Al resto sin tipo no se puede soltar: el tipo es obligatorio
-      if (resto) wrap.dataset.nodrop = "1";
+      // Los destacados no son una categoría: sin eje, para que arrastrar dentro
+      // solo reordene y no les cambie nada
+      wrap.dataset.eje = bloque.destacados ? "" : ejeBloques;
+      wrap.dataset.valor = bloque.destacados ? "" : bloque.id;
+      // Ni al resto sin tipo ni a los destacados se les suelta nada: el tipo es
+      // obligatorio, y destacar se hace con la estrella
+      if (resto || bloque.destacados) wrap.dataset.nodrop = "1";
+      // Y los destacados tampoco salen de la suya (seguirían saliendo ahí, pero
+      // con la categoría cambiada): dentro, solo se reordenan
+      if (bloque.destacados) wrap.dataset.cerrada = "1";
+      // Agrupando por categoría, ninguna categoría vacía se ve (son muchas), salvo
+      // mientras se arrastra un proyecto, para poder soltarlo en ella
+      if (ejeBloques === "categoria" && !bloque.destacados && !items.length)
+        wrap.classList.add("is-oculta-vacia");
+      // Las categorías y los estados ("Por estado" de Todos y de las de tipo)
+      // se pliegan tocando su cabecera. Comparten el registro de plegadas, con
+      // los prefijos "cat:" y "estado:".
+      const porCat = ejeBloques === "categoria" && !bloque.destacados;
+      const plegable =
+        porCat ||
+        ejeBloques === "estado" ||
+        !!bloque.destacados;
+      const clavePlegada = bloque.destacados
+        ? "destacados"
+        : porCat
+        ? "cat:" + bloque.id
+        : ejeBloques === "estado"
+        ? "estado:" + bloque.id
+        : bloque.id;
+      const plegada = plegable && seccionesPlegadas.has(clavePlegada);
+      if (plegada) wrap.classList.add("is-plegada");
 
       {
         const head = document.createElement("div");
@@ -8596,7 +10209,40 @@
         const n = document.createElement("span");
         n.className = "proyecto-sec-count";
         n.textContent = items.length;
+        // Las plegables (categorías, estados y secciones de "En curso"):
+        // triángulo a la izquierda y el nombre en una chip, de su color en las
+        // categorías y sin relleno en el resto
+        if (plegable) {
+          head.classList.add("is-cat");
+          title.classList.add("proyecto-sec-chip");
+          if (porCat) {
+            const colBloque = proyectoCatColores(bloque.id);
+            if (colBloque) {
+              title.style.color = colBloque.text;
+              title.style.background = colBloque.bg;
+            } else title.classList.add("is-seccion"); // "Sin categoría"
+          } else title.classList.add("is-seccion");
+        }
         head.append(title, n);
+        if (plegable) {
+          const flecha = document.createElement("span");
+          flecha.className = "proyecto-sec-chevron";
+          flecha.textContent = "▼";
+          flecha.setAttribute("aria-hidden", "true");
+          head.prepend(flecha);
+          head.classList.add("is-plegable");
+          head.setAttribute("role", "button");
+          head.tabIndex = 0;
+          head.setAttribute("aria-expanded", plegada ? "false" : "true");
+          const alternar = () => toggleSeccionPlegada(clavePlegada);
+          head.addEventListener("click", alternar);
+          head.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              alternar();
+            }
+          });
+        }
         // Crear un proyecto ya con este tipo puesto. Agrupando por estado no se
         // ofrece: un proyecto nuevo nace siempre "En curso".
         if (ejeBloques === "tipo" && !resto) {
@@ -8613,15 +10259,33 @@
           add.addEventListener("click", () => openProyectoNew(bloque.id));
           head.appendChild(add);
         }
+        // En "Empezados", lo mismo con la categoría de cada bloque ("Sin
+        // categoría" incluida; los destacados no, que no son una categoría).
+        // La cabecera pliega el bloque: el + no tiene que hacerlo.
+        if (porCat && proyectosConPlazos()) {
+          const add = document.createElement("button");
+          add.type = "button";
+          add.className = "proyecto-sec-add";
+          add.textContent = "+";
+          const etiqueta =
+            bloque.id === ""
+              ? "Nuevo proyecto sin categoría"
+              : "Nuevo proyecto de " + bloque.name;
+          add.title = etiqueta;
+          add.setAttribute("aria-label", etiqueta);
+          add.addEventListener("click", (e) => {
+            e.stopPropagation();
+            openProyectoNew(undefined, bloque.id);
+          });
+          add.addEventListener("keydown", (e) => e.stopPropagation());
+          head.appendChild(add);
+        }
         wrap.appendChild(head);
       }
 
       const ul = document.createElement("ul");
       ul.className = "proyecto-list";
-      // El hueco del avatar solo se reserva dentro de un bloque con nombre
-      items.forEach((item) =>
-        ul.appendChild(proyectoItemEl(item, bloque.id !== ""))
-      );
+      items.forEach((item) => ul.appendChild(proyectoItemEl(item)));
       wrap.appendChild(ul);
 
       if (resto) {
@@ -8650,8 +10314,8 @@
      Mismo gesto que el board de tareas: con el dedo hay que mantener pulsado
      (mover sería scroll) y con ratón basta con arrastrar un poco. Al soltar se
      reescribe el array `proyectos` con el orden del DOM y cada uno se queda con
-     el valor del bloque en el que ha caído: su tipo si los bloques son tipos, o
-     su estado si son estados. */
+     el valor del bloque en el que ha caído: su tipo si los bloques son tipos,
+     su estado si son estados, o su sección en la pestaña "En curso". */
   const PRO_MOVE_PX = 8; // con ratón, se arrastra al pasar de este margen
 
   function enableProyectoDrag(container) {
@@ -8661,6 +10325,7 @@
     let pressTimer = null;
     let startX = 0;
     let startY = 0;
+    let origenSec = null; // bloque del que sale el proyecto arrastrado
 
     function cancelPress() {
       clearTimeout(pressTimer);
@@ -8669,7 +10334,9 @@
 
     // Bloque bajo el puntero. Los bloques están siempre apilados, así que
     // manda la y: el que lo contiene o, fuera de todos, el más cercano.
+    // Desde un bloque cerrado (los destacados), siempre el suyo.
     function sectionAt(y) {
+      if (origenSec && origenSec.dataset.cerrada) return origenSec;
       let best = null;
       let bestDist = Infinity;
       container.querySelectorAll(".proyecto-sec").forEach((sec) => {
@@ -8727,14 +10394,31 @@
     function commitOrder() {
       const orden = [];
       container.querySelectorAll(".proyecto-sec").forEach((sec) => {
-        const eje = sec.dataset.eje || "tipo";
+        // Sin eje (la pestaña plana) solo se reordena: no hay bloque al que
+        // pertenecer, así que no se le cambia nada al proyecto
+        const eje = sec.dataset.eje;
         const valor = sec.dataset.valor || "";
         sec.querySelectorAll(".proyecto-item").forEach((li) => {
           const item = proyectos.find((p) => p.id === li.dataset.id);
           if (!item) return;
-          if (eje === "estado") {
+          if (!eje) {
+            orden.push(item);
+            return;
+          }
+          if (eje === "estado" && valor === "espera") {
+            // El bloque "En espera" es el interruptor, no un estado: lo pone
+            // y deja el estado como estaba
+            item.enEspera = true;
+          } else if (eje === "estado") {
+            // Sacarlo de "En espera" le quita la espera (y su motivo)
+            delete item.enEspera;
+            delete item.esperaMotivo;
             if (valor && valor !== "curso") item.status = valor;
             else delete item.status;
+          } else if (eje === "categoria") {
+            // Solo si cambia de bloque: dentro del suyo, reordenar no puede
+            // llevarse por delante la subcategoría que tenga puesta
+            if (proyectoCatGrupo(item) !== valor) item.category = valor;
           } else if (valor) item.tipo = valor;
           else delete item.tipo;
           orden.push(item);
@@ -8765,6 +10449,7 @@
           container.removeEventListener("click", consumeClick, true);
         }, 350);
         dragEl = null;
+        origenSec = null;
         if (moved) {
           commitOrder();
           renderProyectosIndex(); // repinta contadores y bloques vacíos
@@ -8779,10 +10464,11 @@
 
     container.addEventListener("pointerdown", (e) => {
       if (e.button && e.button !== 0) return; // solo botón principal
-      if (e.target.closest(".proyecto-link")) return; // el avatar es un enlace
+      if (e.target.closest(".proyecto-ajustes")) return; // abre los ajustes
       const li = e.target.closest(".proyecto-item");
       if (!li) return;
       dragEl = li;
+      origenSec = li.closest(".proyecto-sec");
       startX = e.clientX;
       startY = e.clientY;
       cancelPress();
@@ -8835,18 +10521,258 @@
 
   enableProyectoDrag(proyectosListEl);
 
+  /* ---------- Categorías de los proyectos (botón ⚙️ de su barra) ----------
+     Se crean, renombran, recolorean y eliminan aquí. Son solo de los
+     proyectos: las de Hoy, tareas y rutinas siguen siendo las fijas. */
+  const proCatsBtn = document.getElementById("pro-cats-btn");
+  const proCatsOverlay = document.getElementById("pro-cats-overlay");
+  const proCatsList = document.getElementById("pro-cats-list");
+  const proCatsEmpty = document.getElementById("pro-cats-empty");
+  const proCatsForm = document.getElementById("pro-cats-form");
+  const proCatsNew = document.getElementById("pro-cats-new");
+  // Bloque cuyo campo "Nueva subcategoría" recupera el cursor tras repintar
+  let proCatsFoco = "";
+  const proCatsClose = document.getElementById("pro-cats-close");
+
+  function proyectoCatsChanged() {
+    saveProyectoCategorias();
+    renderProyectoCatsEditor(true);
+    renderProyectos();
+    renderAllLists(); // su color sale en el byline de sus tareas
+  }
+
+  // Eliminar una categoría se lleva también sus subcategorías; los proyectos
+  // que apunten a cualquiera de ellas quedan sin categoría.
+  function borrarCat(cat, esHija) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "secciones-btn is-danger";
+    b.textContent = "🗑";
+    const que = esHija ? "la subcategoría " : "la categoría ";
+    b.title = "Eliminar " + que + cat.name;
+    b.setAttribute("aria-label", "Eliminar " + que + cat.name);
+    b.addEventListener("click", () => {
+      const hijas = esHija ? [] : proyectoCatsHijas(cat.id);
+      const fuera = [cat.id].concat(hijas.map((h) => h.id));
+      const n = proyectos.filter((p) => fuera.indexOf(p.category) !== -1).length;
+      let aviso = "¿Eliminar " + que + '"' + cat.name + '"?';
+      if (hijas.length)
+        aviso +=
+          " Se eliminan también sus " + hijas.length + " subcategoría(s).";
+      if (n) aviso += " Sus " + n + " proyecto(s) quedan sin categoría.";
+      if (!confirm(aviso)) return;
+      proyectoCategorias = proyectoCategorias.filter(
+        (c) => fuera.indexOf(c.id) === -1
+      );
+      // Que no quede ningún proyecto apuntando a algo que ya no está
+      proyectos.forEach((p) => {
+        if (fuera.indexOf(p.category) !== -1) delete p.category;
+      });
+      saveProyectos();
+      proyectoCatsChanged();
+    });
+    return b;
+  }
+
+  // El campo del nombre de una categoría o subcategoría, en los colores de su
+  // categoría (la subcategoría, en los de la suya)
+  function campoNombreCat(cat) {
+    const name = document.createElement("input");
+    name.type = "text";
+    name.className = "task-input secciones-name";
+    name.maxLength = 80;
+    name.value = cat.name;
+    name.setAttribute(
+      "aria-label",
+      cat.parent ? "Nombre de la subcategoría" : "Nombre de la categoría"
+    );
+    const col = proyectoCatColores(cat.id);
+    if (col) {
+      name.style.background = col.bg;
+      name.style.color = col.text;
+    }
+    name.addEventListener("change", () => {
+      const v = name.value.trim();
+      if (!v) {
+        name.value = cat.name;
+        return;
+      }
+      if (v === cat.name) return;
+      cat.name = v;
+      proyectoCatsChanged();
+    });
+    name.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        name.blur();
+      }
+    });
+    return name;
+  }
+
+  // El color, solo en la categoría: la subcategoría hereda el suyo. Cada
+  // opción en su propio tono.
+  function selectorColorCat(cat) {
+    const color = document.createElement("select");
+    color.className = "date-mode pro-cats-color";
+    color.setAttribute("aria-label", "Color de " + cat.name);
+    CAT_PALETA.forEach((c) => {
+      const opt = document.createElement("option");
+      opt.value = c.id;
+      opt.textContent = c.name;
+      opt.style.color = c.text;
+      color.appendChild(opt);
+    });
+    color.value = cat.color || CAT_PALETA[0].id;
+    pintarSelectElegido(color);
+    color.addEventListener("change", () => {
+      cat.color = color.value;
+      proyectoCatsChanged();
+    });
+    return color;
+  }
+
+  // El formulario de subcategorías que lleva dentro cada categoría
+  function formSubcat(padre) {
+    const f = document.createElement("form");
+    f.className = "pro-cat-sub";
+    f.autocomplete = "off";
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "task-input";
+    input.maxLength = 80;
+    input.placeholder = "Nueva subcategoría…";
+    input.setAttribute("aria-label", "Nueva subcategoría en " + padre.name);
+    const btn = document.createElement("button");
+    btn.type = "submit";
+    btn.className = "secciones-add-btn";
+    btn.textContent = "Añadir";
+    f.append(input, btn);
+    f.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const nombre = input.value.trim();
+      if (!nombre) return;
+      // Sin color: hereda el de su categoría
+      proyectoCategorias.push({ id: newId(), name: nombre, parent: padre.id });
+      input.value = "";
+      proCatsFoco = padre.id; // que el cursor se quede aquí tras repintar
+      proyectoCatsChanged();
+    });
+    return f;
+  }
+
+  // Un bloque por categoría: su cabecera (nombre, color, eliminar), sus
+  // subcategorías y el formulario para añadir otra.
+  // `force` es un cambio hecho aquí, que se pinta siempre; el que llega de la
+  // nube espera si se está escribiendo un nombre (perdería el cursor).
+  function renderProyectoCatsEditor(force) {
+    if (!proCatsList || proCatsOverlay.hidden) return;
+    const enFoco = document.activeElement;
+    if (
+      !force &&
+      enFoco &&
+      proCatsList.contains(enFoco) &&
+      enFoco.tagName === "INPUT"
+    )
+      return;
+    proCatsList.innerHTML = "";
+    const padres = proyectoCatsPadre();
+    proCatsEmpty.hidden = padres.length !== 0;
+    let aFoco = null;
+    padres.forEach((padre) => {
+      const li = document.createElement("li");
+      li.className = "pro-cat-bloque";
+
+      const head = document.createElement("div");
+      head.className = "pro-cat-head";
+      head.append(
+        campoNombreCat(padre),
+        selectorColorCat(padre),
+        borrarCat(padre, false)
+      );
+      li.appendChild(head);
+
+      const hijas = proyectoCatsHijas(padre.id);
+      if (hijas.length) {
+        const ul = document.createElement("ul");
+        ul.className = "pro-cat-hijas";
+        hijas.forEach((hija) => {
+          const fila = document.createElement("li");
+          fila.className = "pro-cat-hija";
+          fila.append(campoNombreCat(hija), borrarCat(hija, true));
+          ul.appendChild(fila);
+        });
+        li.appendChild(ul);
+      }
+
+      const f = formSubcat(padre);
+      li.appendChild(f);
+      if (proCatsFoco === padre.id) aFoco = f.querySelector("input");
+
+      proCatsList.appendChild(li);
+    });
+    proCatsFoco = "";
+    if (aFoco) aFoco.focus();
+  }
+
+  function openProyectoCats() {
+    proCatsOverlay.hidden = false;
+    proCatsNew.value = "";
+    renderProyectoCatsEditor();
+    proCatsNew.focus();
+  }
+
+  function closeProyectoCats() {
+    if (proCatsOverlay.hidden) return;
+    proCatsOverlay.hidden = true;
+  }
+
+  if (proCatsBtn) proCatsBtn.addEventListener("click", openProyectoCats);
+  proCatsClose.addEventListener("click", closeProyectoCats);
+  proCatsOverlay.addEventListener("click", (e) => {
+    if (e.target === proCatsOverlay) closeProyectoCats();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !proCatsOverlay.hidden) closeProyectoCats();
+  });
+
+  proCatsForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const nombre = proCatsNew.value.trim();
+    if (!nombre) return;
+    // El primer color de la paleta que no esté en uso (y si están todos, el
+    // siguiente en la rueda)
+    const usados = proyectoCategorias.map((c) => c.color);
+    const libre =
+      CAT_PALETA.find((c) => usados.indexOf(c.id) === -1) ||
+      CAT_PALETA[proyectoCategorias.length % CAT_PALETA.length];
+    proyectoCategorias.push({ id: newId(), name: nombre, color: libre.id });
+    proCatsNew.value = "";
+    proyectoCatsChanged();
+    proCatsNew.focus();
+  });
+
   /* ---------- Nuevo proyecto (botón + de la cabecera o de un tipo) ---------- */
   const proyectoNewOverlay = document.getElementById("proyecto-new-overlay");
   const proyectoNewForm = document.getElementById("proyecto-new-form");
   const proyectoNewName = document.getElementById("proyecto-new-name");
-  const proyectoNewUrl = document.getElementById("proyecto-new-url");
   const proyectoNewCancel = document.getElementById("proyecto-new-cancel");
   const proyectoNewCat = document.getElementById("proyecto-new-cat");
+  const proyectoNewSubcat = document.getElementById("proyecto-new-subcat");
+  const proyectoNewSubcatWrap = document.getElementById(
+    "proyecto-new-subcat-wrap"
+  );
   const proyectoNewTipo = document.getElementById("proyecto-new-tipo");
-  fillCategorySelect(proyectoNewCat);
+  const proyectoNewPlazo = document.getElementById("proyecto-new-plazo");
+  const proyectoNewDesorden = document.getElementById("proyecto-new-desorden");
+  // Como en los ajustes: con su círculo de color delante de cada opción
+  colorSelect(proyectoNewCat);
+  colorSelect(proyectoNewSubcat);
+  let proyectoNewPlazoSel = PROYECTO_PLAZO_DEF; // la pastilla elegida
 
   // El tipo es obligatorio: no hay opción vacía, así que un proyecto nuevo
   // siempre nace con uno (el primero, si no se entra por el "+" de un tipo).
+  // Los tipos no tienen color.
   function fillTipoSelect(sel) {
     sel.innerHTML = "";
     PROYECTO_TIPOS.forEach((t) => {
@@ -8858,13 +10784,46 @@
   }
 
   // `tipo` (opcional): con qué tipo viene prerrellenado el formulario
-  function openProyectoNew(tipo) {
+  // `cat` (opcional): con qué categoría (de primer nivel) viene prerrellenado
+  function openProyectoNew(tipo, cat) {
     proyectoNewForm.reset();
     fillTipoSelect(proyectoNewTipo);
-    proyectoNewTipo.value = tipo || PROYECTO_TIPOS[0].id;
+    // Sin tipo de entrada, "Quiero" (el de siempre, aunque ya no sea el primero)
+    proyectoNewTipo.value = tipo || "quiero";
+    // Las categorías de los proyectos, que se editan: al día cada vez
+    fillProyectoCatSelect(proyectoNewCat);
+    proyectoNewCat.value = proyectoCatDe(cat) ? cat : "";
+    pintarSelectElegido(proyectoNewCat);
+    fillSubcatSelect(
+      proyectoNewSubcat,
+      proyectoNewSubcatWrap,
+      proyectoNewCat.value,
+      ""
+    );
+    // En "Empezados", el plazo que se está viendo, para que el proyecto salga
+    // ahí mismo; en el resto, el de por defecto
+    proyectoNewPlazoSel = proyectosConPlazos() ? plazoVista() : PROYECTO_PLAZO_DEF;
+    pintarPlazoTabs(proyectoNewPlazo, proyectoNewPlazoSel);
     proyectoNewOverlay.hidden = false;
     proyectoNewName.focus();
   }
+
+  // Otra categoría: sus subcategorías son otras, así que se empieza sin una
+  proyectoNewCat.addEventListener("change", () =>
+    fillSubcatSelect(
+      proyectoNewSubcat,
+      proyectoNewSubcatWrap,
+      proyectoNewCat.value,
+      ""
+    )
+  );
+
+  proyectoNewPlazo.addEventListener("click", (e) => {
+    const b = e.target.closest(".task-tab");
+    if (!b) return;
+    proyectoNewPlazoSel = b.dataset.plazo;
+    pintarPlazoTabs(proyectoNewPlazo, proyectoNewPlazoSel);
+  });
 
   function closeProyectoNew() {
     if (proyectoNewOverlay.hidden) return;
@@ -8888,15 +10847,21 @@
       return;
     }
     // Nace "En curso": si la pestaña de ahora no lo va a mostrar, se cambia a
-    // la de "En curso" para no perderlo de vista.
+    // "Empezados" (donde se ven los en curso) para no perderlo de vista.
+    // "Todos" los enseña todos: ahí no hace falta moverse.
     const tipoNuevo = proyectoNewTipo.value;
-    if (!(proyectosSel.eje === "tipo" && proyectosSel.id === tipoNuevo))
-      proyectosSel = { eje: "estado", id: "curso" };
+    const loVe =
+      proyectosSel.eje === "todos" ||
+      (proyectosSel.eje === "tipo" && proyectosSel.id === tipoNuevo);
+    if (!loVe) proyectosSel = { eje: "estado", id: "empezados" };
+    // Y en "Empezados", que filtra por plazo, se pasa al suyo
+    if (proyectosConPlazos()) proyectosPlazoVista = proyectoNewPlazoSel;
     addProyecto(
       name,
-      proyectoNewUrl.value,
-      proyectoNewCat.value,
-      proyectoNewTipo.value
+      // La hoja: la subcategoría si se eligió una y, si no, la categoría
+      proyectoNewSubcat.value || proyectoNewCat.value,
+      proyectoNewTipo.value,
+      { plazo: proyectoNewPlazoSel, desorden: proyectoNewDesorden.checked }
     );
     closeProyectoNew();
   });
@@ -8907,25 +10872,75 @@
   );
   const proyectoDetailClose = document.getElementById("proyecto-detail-close");
   const proyectoDetailTitle = document.getElementById("proyecto-detail-title");
-  const proyectoDetailUrl = document.getElementById("proyecto-detail-url");
   const proyectoDetailDelete = document.getElementById(
     "proyecto-detail-delete"
   );
   const proyectoDetailCat = document.getElementById("proyecto-detail-cat");
+  const proyectoDetailSubcat = document.getElementById(
+    "proyecto-detail-subcat"
+  );
+  const proyectoDetailSubcatWrap = document.getElementById(
+    "proyecto-detail-subcat-wrap"
+  );
+  // Con su círculo de color delante de cada opción
+  colorSelect(proyectoDetailCat);
+  colorSelect(proyectoDetailSubcat);
   const proyectoDetailDiagram = document.getElementById(
     "proyecto-detail-diagram"
   );
+  const proyectoDetailPlazo = document.getElementById("proyecto-detail-plazo");
+  const proyectoDetailDesorden = document.getElementById(
+    "proyecto-detail-desorden"
+  );
+  const proyectoDetailEspera = document.getElementById("proyecto-detail-espera");
+  const proyectoDetailEsperaMotivo = document.getElementById(
+    "proyecto-detail-espera-motivo"
+  );
+  const proyectoDetailEsperaMotivoWrap = document.getElementById(
+    "proyecto-detail-espera-motivo-wrap"
+  );
+
+  // El interruptor "En espera" y, con él puesto, su motivo
+  function renderProyectoEspera(item) {
+    proyectoDetailEspera.checked = proyectoEnEspera(item);
+    proyectoDetailEsperaMotivoWrap.hidden = !proyectoDetailEspera.checked;
+    // Sin pisar lo que se está escribiendo (se guarda recortado)
+    const motivo = (item && item.esperaMotivo) || "";
+    if (proyectoDetailEsperaMotivo.value.trim() !== motivo)
+      proyectoDetailEsperaMotivo.value = motivo;
+  }
   const proyectoDetailStatus = document.getElementById(
     "proyecto-detail-status"
   );
   const proyectoDetailTipo = document.getElementById("proyecto-detail-tipo");
-  fillCategorySelect(proyectoDetailCat);
   PROYECTO_ESTADOS.forEach((estado) => {
     const opt = document.createElement("option");
     opt.value = estado.id;
     opt.textContent = estado.name;
     proyectoDetailStatus.appendChild(opt);
   });
+  // Las tres pastillas del plazo, con la del proyecto abierto activa
+  function renderProyectoPlazo(item) {
+    pintarPlazoTabs(proyectoDetailPlazo, proyectoPlazo(item));
+  }
+
+  // Las tres pastillas del plazo en `cont`, con `actual` activa. Las comparten
+  // los ajustes de un proyecto y el modal de crear uno.
+  function pintarPlazoTabs(cont, actual) {
+    if (!cont) return;
+    cont.innerHTML = "";
+    PROYECTO_PLAZOS.forEach((plazo) => {
+      const on = plazo.id === actual;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "task-tab" + (on ? " is-active" : "");
+      b.dataset.plazo = plazo.id;
+      b.textContent = plazo.name;
+      b.setAttribute("role", "radio");
+      b.setAttribute("aria-checked", on ? "true" : "false");
+      cont.appendChild(b);
+    });
+  }
   let proyectoDetailId = null;
 
   function getProyectoDetailItem() {
@@ -8934,14 +10949,70 @@
       : null;
   }
 
+  /* El campo Categoría ofrece las de primer nivel; debajo, si la elegida tiene
+     subcategorías, aparece el campo Subcategoría con las suyas. El proyecto
+     guarda en `category` la hoja: el id de la subcategoría si está en una, y
+     si no, el de la categoría. */
+
+  // Las subcategorías de la categoría elegida. Sin ninguna, el campo no sale.
+  function fillProyectoSubcatSelect(idPadre, elegido) {
+    fillSubcatSelect(
+      proyectoDetailSubcat,
+      proyectoDetailSubcatWrap,
+      idPadre,
+      elegido
+    );
+  }
+
+  // Lo mismo para cualquier par campo + envoltorio (también el modal de crear)
+  function fillSubcatSelect(select, wrap, idPadre, elegido) {
+    const hijas = idPadre ? proyectoCatsHijas(idPadre) : [];
+    wrap.hidden = !hijas.length;
+    select.innerHTML = "";
+    if (!hijas.length) {
+      select.value = "";
+      return;
+    }
+    const none = document.createElement("option");
+    none.value = "";
+    none.textContent = "Sin subcategoría";
+    select.appendChild(none);
+    // Todas en el color de su categoría, que es el que heredan
+    const col = proyectoCatColores(idPadre);
+    hijas.forEach((h) => {
+      const opt = document.createElement("option");
+      opt.value = h.id;
+      opt.textContent = h.name;
+      if (col) {
+        opt.style.color = col.text;
+        opt.dataset.punto = col.text;
+      }
+      select.appendChild(opt);
+    });
+    select.value = elegido || "";
+    pintarSelectElegido(select);
+  }
+
+  // Coloca los dos campos a partir de la hoja guardada en el proyecto
+  function renderProyectoCatFields(cual) {
+    const cat = proyectoCatDe(cual);
+    const padre = cat ? (cat.parent ? cat.parent : cat.id) : "";
+    proyectoDetailCat.value = padre;
+    pintarSelectElegido(proyectoDetailCat);
+    fillProyectoSubcatSelect(padre, cat && cat.parent ? cat.id : "");
+  }
+
   function openProyectoDetail(id) {
     const item = proyectos.find((p) => p.id === id);
     if (!item) return;
     proyectoDetailId = id;
     proyectoDetailTitle.value = item.text;
-    proyectoDetailUrl.value = item.url || "";
-    proyectoDetailCat.value = item.category || "";
+    fillProyectoCatSelect(proyectoDetailCat); // la lista se edita: al día
+    renderProyectoCatFields(item.category);
     proyectoDetailStatus.value = proyectoEstado(item);
+    renderProyectoPlazo(item);
+    proyectoDetailDesorden.checked = !!item.desorden;
+    renderProyectoEspera(item);
     // El tipo es obligatorio, así que no hay opción vacía. Se añade solo si este
     // proyecto todavía no tiene (los de antes): así el selector no aparenta un
     // tipo que no está puesto, pero una vez elegido ya no se puede volver atrás.
@@ -8953,6 +11024,7 @@
       proyectoDetailTipo.insertBefore(aun, proyectoDetailTipo.firstChild);
     }
     proyectoDetailTipo.value = proyectoTipo(item);
+    pintarSelectElegido(proyectoDetailTipo);
     proyectoDetailDiagram.checked = proyectoConDiagrama(item);
     proyectoDetailOverlay.hidden = false;
     document.body.classList.add("no-scroll");
@@ -9001,22 +11073,30 @@
     }
   });
 
-  proyectoDetailUrl.addEventListener("blur", () => {
-    const item = getProyectoDetailItem();
-    if (!item) return;
-    item.url = proyectoDetailUrl.value.trim();
-    saveProyectos();
-    renderProyectos();
-  });
-
   proyectoDetailCat.addEventListener("change", () => {
     const item = getProyectoDetailItem();
     if (!item) return;
     item.category = proyectoDetailCat.value;
+    pintarSelectElegido(proyectoDetailCat);
+    // Otra categoría: sus subcategorías son otras, así que se empieza sin una
+    fillProyectoSubcatSelect(item.category, "");
+    guardarProyectoCat();
+  });
+
+  // La subcategoría, o la categoría a secas si se quita
+  proyectoDetailSubcat.addEventListener("change", () => {
+    const item = getProyectoDetailItem();
+    if (!item) return;
+    item.category = proyectoDetailSubcat.value || proyectoDetailCat.value;
+    pintarSelectElegido(proyectoDetailSubcat);
+    guardarProyectoCat();
+  });
+
+  function guardarProyectoCat() {
     saveProyectos();
     renderProyectos();
     renderAllLists(); // el color va en el byline de sus tareas
-  });
+  }
 
   // Tipo (obligatorio): elegir uno quita la opción "Sin tipo" de los de antes
   proyectoDetailTipo.addEventListener("change", () => {
@@ -9027,6 +11107,7 @@
     item.tipo = valor;
     const aun = proyectoDetailTipo.querySelector('option[value=""]');
     if (aun) aun.remove();
+    pintarSelectElegido(proyectoDetailTipo);
     // Si el índice está filtrando por tipo, se sigue al proyecto a su nueva
     // pestaña. Filtrando por estado no hace falta: no se mueve de sitio.
     if (proyectosSel.eje === "tipo")
@@ -9073,6 +11154,60 @@
   // Estado: mueve el proyecto a otra pestaña del índice. "En curso" es lo
   // normal y no se guarda. Al volver al índice se ve la pestaña de su estado
   // nuevo, para no perderle la pista.
+  // Desorden en casa: marca el proyecto con su chip en el listado
+  // En espera: el proyecto sale de su pestaña y se va a "En espera" (y sus
+  // tareas, de las listas) hasta que se desmarque
+  proyectoDetailEspera.addEventListener("change", () => {
+    const item = getProyectoDetailItem();
+    if (!item) return;
+    if (proyectoDetailEspera.checked) item.enEspera = true;
+    else {
+      delete item.enEspera;
+      // El motivo es de esta espera: no debe reaparecer en la siguiente
+      delete item.esperaMotivo;
+    }
+    saveProyectos();
+    renderProyectoEspera(item);
+    renderProyectos();
+    renderAllLists();
+    if (proyectoDetailEspera.checked) proyectoDetailEsperaMotivo.focus();
+  });
+
+  proyectoDetailEsperaMotivo.addEventListener("input", () => {
+    const item = getProyectoDetailItem();
+    if (!item) return;
+    const motivo = proyectoDetailEsperaMotivo.value.trim();
+    if (motivo) item.esperaMotivo = motivo;
+    else delete item.esperaMotivo;
+    saveProyectos();
+    renderProyectosIndex(); // sale en su byline
+  });
+
+  proyectoDetailDesorden.addEventListener("change", () => {
+    const item = getProyectoDetailItem();
+    if (!item) return;
+    if (proyectoDetailDesorden.checked) item.desorden = true;
+    else delete item.desorden;
+    saveProyectos();
+    renderProyectos();
+    renderAllLists(); // el 🔥 de sus tareas
+  });
+
+  // Plazo: el de por defecto ("Corto plazo") no se guarda
+  proyectoDetailPlazo.addEventListener("click", (e) => {
+    const b = e.target.closest(".task-tab");
+    if (!b) return;
+    const item = getProyectoDetailItem();
+    if (!item) return;
+    const valor = b.dataset.plazo;
+    if (valor === proyectoPlazo(item)) return;
+    if (valor === PROYECTO_PLAZO_DEF) delete item.plazo;
+    else item.plazo = valor;
+    saveProyectos();
+    renderProyectoPlazo(item);
+    renderProyectos();
+  });
+
   proyectoDetailStatus.addEventListener("change", () => {
     const item = getProyectoDetailItem();
     if (!item) return;
@@ -9081,7 +11216,7 @@
     else item.status = valor;
     // Si el índice está filtrando por estado, se sigue al proyecto para no
     // perderlo de vista: a la pestaña de su estado nuevo si la tiene y, si no
-    // (aparcado / abandonado / completado), a la de su tipo, donde sí sale.
+    // (sin empezar / en espera / completado), a la de su tipo, donde sí sale.
     if (proyectosSel.eje === "estado") {
       const nuevo = { eje: "estado", id: proyectoEstado(item) };
       proyectosSel = proyectosTabExiste(nuevo)
@@ -9158,6 +11293,28 @@
 
     // Las secciones las sustituyó el tipo: se limpia lo que quedara guardado
     if (db) idbSet(IDB_KEY_PRO_SECCIONES, null).catch(() => {});
+
+    let localSecciones = [];
+    if (db) localSecciones = await idbGet(IDB_KEY_SECCIONES_CURSO);
+    seccionesCurso = Array.isArray(localSecciones) ? localSecciones : [];
+
+    // Las categorías de los proyectos: lo guardado o, la primera vez, las de
+    // siempre (así aparecen ya creadas las que se venían usando)
+    let localCats = [];
+    if (db) localCats = await idbGet(IDB_KEY_PRO_CATEGORIAS);
+    proyectoCategorias =
+      Array.isArray(localCats) && localCats.length
+        ? localCats.filter((c) => c && c.id)
+        : PRO_CATEGORIAS_DEF.map((c) => ({ ...c }));
+
+    let localPlegadas = [];
+    if (db) localPlegadas = await idbGet(IDB_KEY_SECCIONES_PLEGADAS);
+    seccionesPlegadas = new Set(
+      Array.isArray(localPlegadas) ? localPlegadas : []
+    );
+
+    // La pestaña de Proyectos en la que se dejó la app
+    if (db) restaurarProyectosTab(await idbGet(IDB_KEY_PROYECTOS_TAB));
 
     let localFijadas = [];
     if (db) localFijadas = await idbGet(IDB_KEY_HOY_FIJADAS);
@@ -9402,7 +11559,7 @@
         showError("Al leer la nube: " + (err && err.message ? err.message : err))
     );
 
-    // Listener: proyectos (título + enlace)
+    // Listener: proyectos (título, enlaces en `apps`)
     let firstPro = true;
     const refPro = fdb.ref(FB_ROOT + "/" + FB_KEY_PROYECTOS);
     refPro.on(
@@ -9425,6 +11582,60 @@
         clearError();
         renderProyectos();
         renderAllLists(); // sus nombres salen en el byline de las tareas
+      },
+      (err) =>
+        showError("Al leer la nube: " + (err && err.message ? err.message : err))
+    );
+
+    // Listener: secciones de la antigua pestaña "En curso" de Proyectos. Ya no
+    // se ven ni se editan, pero sus datos se conservan (y van en la copia).
+    let firstSec = true;
+    const refSec = fdb.ref(FB_ROOT + "/" + FB_KEY_SECCIONES_CURSO);
+    refSec.on(
+      "value",
+      (snap) => {
+        const raw = snap.val();
+        const remote = Array.isArray(raw)
+          ? raw
+          : raw
+          ? Object.values(raw)
+          : [];
+        if (firstSec && remote.length === 0 && seccionesCurso.length > 0) {
+          firstSec = false;
+          refSec.set(seccionesCurso).catch(() => {});
+          return;
+        }
+        firstSec = false;
+        seccionesCurso = remote.filter((s) => s && s.id);
+        if (db) idbSet(IDB_KEY_SECCIONES_CURSO, seccionesCurso).catch(() => {});
+      },
+      (err) =>
+        showError("Al leer la nube: " + (err && err.message ? err.message : err))
+    );
+
+    // Listener: categorías de los proyectos
+    let firstCat = true;
+    const refCat = fdb.ref(FB_ROOT + "/" + FB_KEY_PRO_CATEGORIAS);
+    refCat.on(
+      "value",
+      (snap) => {
+        const raw = snap.val();
+        const remote = (
+          Array.isArray(raw) ? raw : raw ? Object.values(raw) : []
+        ).filter((c) => c && c.id);
+        // Nube vacía: se sube lo que haya aquí (la primera vez, la semilla)
+        if (firstCat && !remote.length && proyectoCategorias.length) {
+          firstCat = false;
+          refCat.set(proyectoCategorias).catch(() => {});
+          return;
+        }
+        firstCat = false;
+        proyectoCategorias = remote;
+        if (db)
+          idbSet(IDB_KEY_PRO_CATEGORIAS, proyectoCategorias).catch(() => {});
+        renderProyectos();
+        renderProyectoCatsEditor();
+        renderAllLists(); // su color sale en el byline de sus tareas
       },
       (err) =>
         showError("Al leer la nube: " + (err && err.message ? err.message : err))
@@ -9598,6 +11809,11 @@
       (snap) => {
         const raw = snap.val();
         atDetailRaw = Array.isArray(raw) ? raw : raw ? Object.values(raw) : [];
+        atDetailKeys = Array.isArray(raw)
+          ? raw.map((_, i) => String(i))
+          : raw
+          ? Object.keys(raw)
+          : [];
         if (plannedTab === "semana") renderPlannedWeek();
         renderAgenda(); // los días futuros enseñan estas plantillas
       },

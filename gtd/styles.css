@@ -1,0 +1,1349 @@
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+:root {
+  --sidebar-width: 220px;
+  --color-bg: #f5f5f0;
+  --color-sidebar-bg: #1e1e2e;
+  --color-sidebar-text: #cdd6f4;
+  --color-sidebar-muted: #6c7086;
+  --color-nav-hover: #313244;
+  --color-nav-active: #45475a;
+  --color-accent: #89b4fa;
+  /* Barra lateral en claro, como la de Tareas/Proyectos de Recordatorios */
+  --nav-light-bg: #ffffff;
+  --nav-light-text: #6b7280;
+  --nav-light-title: #1f2937;
+  --nav-light-border: #e5e7eb;
+  --nav-light-active: #7d50ba;
+  --nav-light-active-bg: #f2ecfa;
+  --color-content-bg: #ffffff;
+  --color-text: #1e1e2e;
+  --color-text-muted: #6c7086;
+  --radius: 8px;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+body {
+  font-family: var(--font);
+  background: var(--color-bg);
+  color: var(--color-text);
+  height: 100vh;
+  overflow: hidden;
+}
+
+.layout {
+  display: flex;
+  height: 100vh;
+}
+
+/* Sidebar */
+.sidebar {
+  width: var(--sidebar-width);
+  background: var(--nav-light-bg);
+  border-right: 1px solid var(--nav-light-border);
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+
+.sidebar-header {
+  padding: 28px 20px 20px;
+  border-bottom: 1px solid var(--nav-light-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.app-title {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--nav-light-title);
+}
+
+.nav-list {
+  list-style: none;
+  padding: 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nav-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: none;
+  background: transparent;
+  color: var(--nav-light-text);
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 14px;
+  text-align: left;
+  transition: background 0.15s;
+}
+
+.nav-btn:hover {
+  color: var(--nav-light-active);
+}
+
+.nav-btn.active {
+  background: var(--nav-light-active-bg);
+  color: var(--nav-light-active);
+}
+
+.nav-section-title {
+  padding: 6px 12px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--nav-light-text);
+  opacity: 0.8;
+}
+
+.nav-separator {
+  height: 1px;
+  background: var(--nav-light-border);
+  margin: 8px 12px;
+}
+
+.nav-icon {
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.nav-label {
+  font-weight: 500;
+}
+
+/* Content */
+.content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 36px 40px;
+  position: relative;
+}
+
+/* Settings gear button (sidebar header) */
+.settings-btn {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--nav-light-title);
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.15s;
+}
+
+.settings-btn:hover {
+  background: var(--nav-light-active-bg);
+  transform: rotate(30deg);
+}
+
+.section {
+  display: none;
+}
+
+.section.active {
+  display: block;
+}
+
+.section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 24px;
+}
+
+.section-title {
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+/* Subtítulo de subsección (p. ej. «Planes de proyectos») */
+.section-subtitle {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+/* Espacio entre el título de la sección y una subsección/tabla que le siga */
+.section-title + .section-header {
+  margin-top: 24px;
+}
+
+/* Separación de la tabla de «Planes de proyectos» respecto a la de tipos */
+#planes-container {
+  margin-bottom: 36px;
+}
+
+/* Mismo espacio entre las subsecciones «Digitales» y «Físicas» de Bandejas */
+#bandejas-container {
+  margin-bottom: 36px;
+}
+
+/* Separación entre la tabla de tipos y «Materiales de proyectos físicos» */
+#proyectos-container {
+  margin-bottom: 36px;
+}
+
+/* Ubicaciones: acciones de la cabecera de cada sección y separación */
+.ubi-section-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ubi-section-table {
+  margin-bottom: 36px;
+  overflow-x: auto;
+}
+
+/* Tablas de Dispositivos/Espacios con columnas por área GTD: ancho mínimo,
+   1ª columna «Ubicación» fija a 200px y el resto repartido por igual. */
+.ubi-section-table .apps-table {
+  min-width: 1000px;
+  table-layout: fixed;
+}
+
+.ubi-section-table .apps-table th:first-child,
+.ubi-section-table .apps-table td:first-child {
+  width: 200px;
+}
+
+/* Add button */
+.btn-add {
+  padding: 8px 16px;
+  background: var(--color-accent);
+  color: var(--color-sidebar-bg);
+  border: none;
+  border-radius: var(--radius);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+
+.btn-add:hover {
+  opacity: 0.85;
+}
+
+/* Botón «Editar»: mismo aspecto que los chips de app (fondo blanco, borde gris) */
+.btn-edit {
+  padding: 8px 16px;
+  background: #ffffff;
+  color: var(--color-text);
+  border: 1px solid #e5e5e0;
+  border-radius: var(--radius);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+  transition: box-shadow 0.15s, border-color 0.15s;
+}
+
+.btn-edit:hover {
+  box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+}
+
+/* Apps: tabla */
+.apps-empty {
+  font-size: 14px;
+  color: var(--color-text-muted);
+  padding: 8px 0;
+}
+
+/* La tabla de Aplicaciones tiene muchas columnas: scroll horizontal si no cabe. */
+.apps-grid {
+  overflow-x: auto;
+}
+
+.apps-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: #ffffff;
+  border: 1px solid #e5e5e0;
+  border-radius: var(--radius);
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+}
+
+.apps-grid .apps-table {
+  min-width: 1000px;
+  table-layout: fixed;
+}
+
+/* Columna «Aplicación» fija a 200px; el resto reparten el espacio por igual. */
+.apps-grid .apps-table th:first-child,
+.apps-grid .apps-table td:first-child {
+  width: 200px;
+}
+
+.apps-table th {
+  text-align: left;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+  padding: 12px 16px;
+  background: #fafaf7;
+  border-bottom: 1px solid #e5e5e0;
+}
+
+.apps-table td {
+  padding: 12px 16px;
+  border-bottom: 1px solid #f0f0ea;
+  vertical-align: middle;
+}
+
+.apps-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.app-row {
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.app-row:hover {
+  background: #f7f9ff;
+}
+
+/* En modo lectura, las filas no son interactivas. */
+.apps-table.readonly .app-row {
+  cursor: default;
+}
+
+.apps-table.readonly .app-row:hover {
+  background: transparent;
+}
+
+.app-cell {
+  min-width: 160px;
+}
+
+/* Tabla «Por aplicación»: columna Aplicación de ancho fijo */
+.bandejas-table .app-cell {
+  width: 200px;
+}
+
+.app-cell-inner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.app-row:hover .drag-handle {
+  color: var(--color-text-muted);
+}
+
+.app-row.dragging {
+  opacity: 0.5;
+  background: #f7f9ff;
+}
+
+.app-cell-icon {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  border-radius: 9px;
+  flex-shrink: 0;
+}
+
+.app-cell-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-text);
+  word-break: break-word;
+}
+
+.cell-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cell-empty {
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+
+.app-card-cat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px 2px 7px;
+  border-radius: 999px;
+  border: 1px solid #e5e5e0;
+  border-left: 3px solid var(--cat-color, #6c7086);
+  font-size: 12px;
+  color: var(--color-text);
+}
+
+.app-card-cat-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--cat-color, #6c7086);
+  flex-shrink: 0;
+}
+
+.app-card-type {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid #e5e5e0;
+  background: #f5f5f0;
+  font-size: 12px;
+  color: var(--color-text);
+}
+
+/* Texto del elemento (columna Ubicación): nombre + byline con su sección. */
+.app-cell-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.app-cell-sub {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+/* Barra de herramientas de las tablas (selector de vista + botón Editar) */
+.table-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+/* Separación entre el título de la sección y la barra de tabs */
+.section-title + .table-toolbar {
+  margin-top: 24px;
+}
+
+.table-toolbar .view-toggle {
+  margin-bottom: 0;
+}
+
+/* Barra con un solo control (p. ej. el botón «Editar»): alineado a la derecha. */
+.table-toolbar-right {
+  justify-content: flex-end;
+}
+
+/* Selector de vista (control segmentado) */
+.view-toggle {
+  display: inline-flex;
+  padding: 3px;
+  background: #ededea;
+  border: 1px solid #e5e5e0;
+  border-radius: 999px;
+  margin-bottom: 22px;
+}
+
+/* Toggle de vista alineado dentro de un encabezado de sección (sin margen). */
+.section-header .view-toggle {
+  margin-bottom: 0;
+}
+
+/* Separación entre las secciones de la vista «Por ubicación». */
+#bandejas-ubicacion-container .bandejas-table,
+#proyectos-ubicacion-container .bandejas-table,
+#incubadora-ubicacion-container .bandejas-table,
+#archivador-ubicacion-container .bandejas-table {
+  margin-bottom: 36px;
+}
+
+/* Ocultar el contenedor de la tab no activa. */
+#bandejas-por-tipo.hidden,
+#bandejas-por-ubicacion.hidden,
+#proyectos-por-tipo.hidden,
+#proyectos-por-ubicacion.hidden,
+#incubadora-por-tipo.hidden,
+#incubadora-por-ubicacion.hidden,
+#archivador-por-tipo.hidden,
+#archivador-por-ubicacion.hidden {
+  display: none;
+}
+
+.view-btn {
+  padding: 6px 16px;
+  border: none;
+  background: transparent;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+}
+
+.view-btn.active {
+  background: #ffffff;
+  color: var(--color-text);
+  box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+}
+
+.view-btn:not(.active):hover {
+  color: var(--color-text);
+}
+
+/* Separación entre las secciones Digitales y Físicas (Incubadora y Archivador) */
+#incubadora-container,
+#archivador-container {
+  margin-bottom: 36px;
+}
+
+/* Pestaña Tipos: tabla ancha con scroll horizontal si no cabe */
+.tipos-container {
+  overflow-x: auto;
+}
+
+.tipos-container .bandejas-table {
+  min-width: 820px;
+}
+
+/* Digitales/Físicos: columna «Tipo» fija a 200px y el resto repartido por igual. */
+#tipos-container .bandejas-table,
+#fisicos-general-container .bandejas-table {
+  table-layout: fixed;
+}
+
+#tipos-container .bandejas-table th:first-child,
+#tipos-container .bandejas-table td:first-child,
+#fisicos-general-container .bandejas-table th:first-child,
+#fisicos-general-container .bandejas-table td:first-child {
+  width: 200px;
+}
+
+/* Bandejas de entrada: tabla (Tipo · Aplicaciones) */
+.bandejas-empty {
+  font-size: 14px;
+  color: var(--color-text-muted);
+  padding: 8px 0;
+}
+
+.bandejas-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: #ffffff;
+  border: 1px solid #e5e5e0;
+  border-radius: var(--radius);
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+}
+
+.bandejas-table th {
+  text-align: left;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+  padding: 12px 16px;
+  background: #fafaf7;
+  border-bottom: 1px solid #e5e5e0;
+}
+
+.bandejas-table td {
+  padding: 12px 16px;
+  border-bottom: 1px solid #f0f0ea;
+  vertical-align: top;
+}
+
+.bandejas-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.bandejas-table td.bandeja-type-cell {
+  width: 200px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text);
+  word-break: break-word;
+}
+
+/* Padding vertical de 20px en las filas de las tablas de las pestañas. */
+#bandejas .bandejas-table td,
+#incubadora .bandejas-table td,
+#proyectos .bandejas-table td,
+#archivador .bandejas-table td,
+#tipos .bandejas-table td,
+#fisicos-general .bandejas-table td,
+#tareas .bandejas-table td,
+#tareas-general .bandejas-table td {
+  padding-top: 20px;
+  padding-bottom: 20px;
+}
+
+.bandeja-type-inner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Celda «Tipo» editable (vista general en modo edición): cursor y fondo sutil
+   al pasar por encima para indicar que la fila se puede editar. El hover sobre
+   la celda «Tipo» resalta toda la fila (las demás celdas son sus hermanas
+   siguientes, ya que «Tipo» es la primera columna). */
+.type-cell-editable {
+  cursor: pointer;
+}
+
+.type-cell-editable,
+.type-cell-editable ~ td {
+  transition: background 0.15s;
+}
+
+.type-cell-editable:hover,
+.type-cell-editable:hover ~ td {
+  background: #f7f9ff;
+}
+
+.drag-handle {
+  color: var(--color-sidebar-muted);
+  cursor: grab;
+  font-size: 14px;
+  line-height: 1;
+  user-select: none;
+}
+
+.bandeja-row:hover .drag-handle {
+  color: var(--color-text-muted);
+}
+
+.bandeja-row.dragging {
+  opacity: 0.5;
+  background: #f7f9ff;
+}
+
+.bandeja-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.bandeja-cell-apps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* Columna «Ubicaciones» de Bandejas: grupos Aplicaciones/Dispositivos/Espacios */
+.bandeja-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.bandeja-group-label {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+  margin-bottom: 8px;
+}
+
+/* Vista general (Digitales/Físicos/Tareas): el espacio entre el título del
+   grupo (p. ej. «Aplicaciones») y sus chips debe ser exactamente el
+   margin-bottom de la etiqueta (8px), sin sumarle el gap del contenedor. */
+#tipos .bandeja-cell,
+#fisicos-general .bandeja-cell,
+#tareas-general .bandeja-cell {
+  gap: 0;
+}
+
+#tipos .btn-add-ghost,
+#fisicos-general .btn-add-ghost,
+#tareas-general .btn-add-ghost {
+  margin-top: 12px;
+}
+
+.bandeja-date-cell {
+  width: 250px;
+  font-size: 14px;
+}
+
+/* El hueco entre fecha y chip lo define la fecha (para que, sin fecha, la chip
+   quede pegada al borde izquierdo, alineada con el título de columna). */
+.bandeja-date-value {
+  margin-right: 10px;
+}
+
+.bandeja-date-input {
+  width: auto;
+  min-width: 150px;
+}
+
+/* Chip «Más antigua» en la celda de fecha con la limpieza más antigua */
+.date-oldest-chip {
+  display: inline-block;
+  padding: 2px 10px;
+  background: #ebe0fb;
+  color: #5b2a8a;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.btn-add-ghost {
+  padding: 5px 8px;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.btn-add-ghost:hover {
+  background: #f5f5f0;
+  color: var(--color-text);
+}
+
+.bandeja-app {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px 8px 10px;
+  background: #ffffff;
+  border: 1px solid #e5e5e0;
+  border-radius: var(--radius);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+}
+
+.bandeja-app[draggable="true"] {
+  cursor: grab;
+}
+
+.bandeja-app.chip-dragging {
+  opacity: 0.5;
+}
+
+.bandeja-app-icon {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  border-radius: 7px;
+  flex-shrink: 0;
+}
+
+.bandeja-app-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-text);
+  word-break: break-word;
+}
+
+/* Subetiqueta del chip (p. ej. la sección de una ubicación) */
+.bandeja-app-sub {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.bandeja-app-sub::before {
+  content: '·';
+  margin-right: 6px;
+}
+
+.bandeja-app-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-left: 2px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s, color 0.15s;
+}
+
+.bandeja-app-remove:hover {
+  background: #fdeef2;
+  color: #e64980;
+}
+
+/* Categories: un grupo (grid) por color, apilados verticalmente */
+.cats-container {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.cats-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cat-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  background: #ffffff;
+  border: 1px solid #e5e5e0;
+  border-left: 4px solid var(--cat-color, #6c7086);
+  border-radius: var(--radius);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+  cursor: pointer;
+  transition: box-shadow 0.15s, transform 0.1s;
+}
+
+.cat-card:hover {
+  box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+  transform: translateY(-1px);
+}
+
+.cat-card-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--cat-color, #6c7086);
+  flex-shrink: 0;
+}
+
+.cat-card-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-text);
+  word-break: break-word;
+}
+
+.cat-card-apps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-left: auto;
+  padding-left: 12px;
+}
+
+.cat-card-app {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 5px;
+  border: 1px solid #e5e5e0;
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--color-text);
+  font-size: 13px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.cat-card-app[href]:hover {
+  border-color: var(--color-accent);
+  background: #eef3ff;
+}
+
+.cat-card-app.no-url {
+  cursor: default;
+  color: var(--color-text-muted);
+}
+
+.cat-card-app-icon {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  border-radius: 5px;
+  flex-shrink: 0;
+}
+
+/* App picker (category modal) */
+.app-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 180px;
+  overflow-y: auto;
+  border: 1px solid #d1d5db;
+  border-radius: var(--radius);
+  padding: 8px;
+}
+
+.app-picker-empty {
+  font-size: 13px;
+  color: var(--color-text-muted);
+  text-align: center;
+  padding: 8px;
+}
+
+.app-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border-radius: var(--radius);
+  border: 1px solid transparent;
+  transition: background 0.15s;
+}
+
+.app-pick.selected {
+  background: #eef3ff;
+  border-color: var(--color-accent);
+}
+
+.app-pick-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.app-pick:not(.selected) .app-pick-head:hover {
+  background: #f5f5f0;
+  border-radius: var(--radius);
+}
+
+.app-pick-url {
+  display: none;
+  padding: 7px 10px;
+  border: 1px solid #d1d5db;
+  border-radius: var(--radius);
+  font-size: 13px;
+  color: var(--color-text);
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+.app-pick-url:focus {
+  border-color: var(--color-accent);
+}
+
+.app-pick.selected .app-pick-url {
+  display: block;
+}
+
+.app-pick-icon {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.cat-pick-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--cat-color, #6c7086);
+  flex-shrink: 0;
+}
+
+.app-pick-name {
+  font-size: 14px;
+  color: var(--color-text);
+  flex: 1;
+  word-break: break-word;
+}
+
+/* Subetiqueta en el picker (sección de una ubicación) */
+.app-pick-sub {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  margin-right: 6px;
+}
+
+.app-pick-check {
+  font-size: 14px;
+  color: var(--color-accent);
+  visibility: hidden;
+}
+
+.app-pick.selected .app-pick-check {
+  visibility: visible;
+}
+
+/* Color picker */
+.color-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.color-swatch {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.1s;
+}
+
+.color-swatch:hover {
+  transform: scale(1.1);
+}
+
+.color-swatch.selected {
+  border-color: var(--color-text);
+  box-shadow: 0 0 0 2px #ffffff inset;
+}
+
+.color-grid.color-error {
+  outline: 1px solid #f38ba8;
+  outline-offset: 4px;
+  border-radius: var(--radius);
+}
+
+/* Modal */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+.modal-overlay.hidden {
+  display: none;
+}
+
+.modal {
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 28px;
+  width: 380px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.18);
+}
+
+.modal-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.form-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+
+.form-input {
+  padding: 9px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: var(--radius);
+  font-size: 14px;
+  color: var(--color-text);
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+.form-input:focus {
+  border-color: var(--color-accent);
+}
+
+.input-error {
+  border-color: #f38ba8 !important;
+}
+
+.upload-error {
+  border-color: #f38ba8 !important;
+}
+
+.upload-area {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed #d1d5db;
+  border-radius: var(--radius);
+  padding: 20px;
+  cursor: pointer;
+  transition: border-color 0.15s;
+  min-height: 100px;
+}
+
+.upload-area:hover {
+  border-color: var(--color-accent);
+}
+
+.upload-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.upload-icon {
+  font-size: 28px;
+}
+
+.upload-preview {
+  max-width: 80px;
+  max-height: 80px;
+  object-fit: contain;
+  border-radius: 10px;
+}
+
+.upload-preview.hidden {
+  display: none;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.btn-delete {
+  padding: 8px 16px;
+  background: transparent;
+  border: 1px solid #f38ba8;
+  border-radius: var(--radius);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  color: #e64980;
+  margin-right: auto;
+  transition: background 0.15s;
+}
+
+.btn-delete:hover {
+  background: #fdeef2;
+}
+
+.btn-delete.hidden {
+  display: none;
+}
+
+.btn-cancel {
+  padding: 8px 16px;
+  background: transparent;
+  border: 1px solid #d1d5db;
+  border-radius: var(--radius);
+  font-size: 14px;
+  cursor: pointer;
+  color: var(--color-text-muted);
+  transition: background 0.15s;
+}
+
+.btn-cancel:hover {
+  background: #f5f5f0;
+}
+
+.btn-save {
+  padding: 8px 16px;
+  background: var(--color-accent);
+  color: var(--color-sidebar-bg);
+  border: none;
+  border-radius: var(--radius);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+
+.btn-save:hover {
+  opacity: 0.85;
+}
+
+/* Settings / Tipos */
+.modal-overlay.stacked {
+  z-index: 200;
+}
+
+.settings-modal {
+  width: 560px;
+  max-width: calc(100vw - 32px);
+}
+
+.settings-layout {
+  display: flex;
+  gap: 20px;
+  min-height: 240px;
+}
+
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 130px;
+  flex-shrink: 0;
+  padding-right: 16px;
+  border-right: 1px solid #e5e5e0;
+}
+
+.settings-nav-btn {
+  text-align: left;
+  padding: 8px 12px;
+  border: none;
+  background: transparent;
+  border-radius: var(--radius);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.settings-nav-btn:hover {
+  background: #f5f5f0;
+  color: var(--color-text);
+}
+
+.settings-nav-btn.active {
+  background: #eef3ff;
+  color: var(--color-text);
+}
+
+.settings-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-panel {
+  display: none;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.settings-panel.active {
+  display: flex;
+}
+
+.settings-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* Panel «Datos» de Ajustes */
+.settings-hint {
+  margin: 8px 0 16px;
+  font-size: 13px;
+  color: var(--color-text-muted);
+  line-height: 1.4;
+}
+
+.datos-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.btn-add-sm {
+  padding: 5px 12px;
+  background: var(--color-accent);
+  color: var(--color-sidebar-bg);
+  border: none;
+  border-radius: var(--radius);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+
+.btn-add-sm:hover {
+  opacity: 0.85;
+}
+
+.type-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.type-list-empty {
+  font-size: 13px;
+  color: var(--color-text-muted);
+  text-align: center;
+  padding: 12px 8px;
+}
+
+.type-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: #ffffff;
+  border: 1px solid #e5e5e0;
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: box-shadow 0.15s, transform 0.1s;
+}
+
+.type-row:hover {
+  box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+  transform: translateY(-1px);
+}
+
+.type-row-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-text);
+  word-break: break-word;
+}
+
+.type-row-edit {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.type-row:hover .drag-handle {
+  color: var(--color-text-muted);
+}
+
+.type-row.dragging {
+  opacity: 0.5;
+  background: #f7f9ff;
+}
