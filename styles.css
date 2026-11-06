@@ -128,9 +128,10 @@ body {
 }
 
 /* Cada sección tiene su propia barra lateral: solo se ve la de la activa */
+/* (GTD no lleva ninguna) */
 .app.is-otra-seccion #app-nav,
-.app:not(.is-otra-seccion) #proyectos-nav,
-.app.is-seccion-gtd #proyectos-nav {
+.app:not(.is-seccion-proyectos) #proyectos-nav,
+.app:not(.is-seccion-rutinas) #rutinas-nav {
   display: none !important;
 }
 
@@ -155,8 +156,9 @@ body {
   gap: 4px;
 }
 
-/* Dentro de un proyecto la barra es la suya: sin el título "Proyectos" ni el
-   ⚙️ de categorías, que son del índice. Arriba va "‹ Proyectos". */
+/* Dentro de un proyecto (o de un objetivo) la barra es la suya: sin el título
+   "Proyectos" ni el ⚙️ de categorías, que son del índice. Arriba va
+   "‹ Proyectos" (o "‹ Objetivos"). */
 #proyectos-nav.is-proyecto .app-nav-head {
   display: none;
 }
@@ -167,6 +169,38 @@ body {
   align-self: flex-start;
   margin-bottom: 8px;
   padding: 12px 14px 12px 10px; /* a la altura del título que sustituye */
+}
+
+/* En la de un objetivo, "‹ Objetivos" comparte fila con sus ajustes (⚙️),
+   arriba a la derecha */
+#proyectos-nav .app-nav-backrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+#proyectos-nav .app-nav-backrow .app-nav-back {
+  align-self: center;
+  margin-bottom: 0;
+}
+
+/* Título de la pestaña en la cabecera de un objetivo: solo en escritorio (en
+   móvil la cabecera lleva el nombre del objetivo) */
+#objetivo-pagina-title {
+  display: none;
+}
+
+/* Nombre del objetivo abierto, debajo de "‹ Objetivos" (en escritorio, en
+   lugar del título de la cabecera de su página) */
+#proyectos-nav .app-nav-titulo {
+  margin: -4px 0 8px;
+  padding: 0 14px; /* alineado con el texto de las entradas del menú */
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text);
+  word-break: break-word;
 }
 
 /* --- Navegación principal --- */
@@ -208,6 +242,13 @@ body {
 .menu-item .nav-count {
   color: var(--primary);
   background: var(--star-bg);
+}
+
+/* Contador en rojo (el de la pestaña "Tengo" de Proyectos), también en la
+   pestaña activa */
+.app-nav-item .nav-count.is-rojo {
+  color: var(--danger);
+  background: rgba(239, 68, 68, 0.12);
 }
 
 /* Sobre la barra blanca, la vista activa se marca en el color de acento */
@@ -487,6 +528,11 @@ body {
   gap: 10px;
 }
 
+/* Inbox va primero y a todo el ancho: con él son cinco y no cuadran de dos en dos */
+.fab-choice[data-create="inbox"] {
+  grid-column: 1 / -1;
+}
+
 .fab-choice {
   display: flex;
   flex-direction: column;
@@ -638,8 +684,12 @@ body {
     padding: 0;
   }
 
-  /* Los estados de los proyectos viven en su barra lateral */
-  #proyectos-tabs {
+  /* Los estados de los proyectos viven en su barra lateral, y las pestañas
+     de Rutinas, en la suya */
+  #proyectos-tabs,
+  .task-tabs.rutinas-tabs {
+    /* Dos clases: con una sola empataba con `.task-tabs`, que va después en
+       el archivo y la volvía a mostrar */
     display: none;
   }
 
@@ -833,10 +883,49 @@ body {
   font-weight: 700;
 }
 
-/* Subpágina de Rutinas (⚙️ → Planificadas): la sección que se trae ya lleva su
-   propia cabecera, así que esta solo sostiene el "‹ Rutinas" y va sin aire. */
-#repeticiones-config > .app-header {
-  padding: 0 0 4px;
+/* Nombre del proyecto en su página: se edita en su sitio, con la misma pinta
+   de campo al enfocarlo que el título de una tarea (.detail-title). */
+.proyecto-tasks-title {
+  min-width: 0;
+  word-break: break-word;
+  border-radius: 6px;
+  padding: 2px 6px;
+  margin: -2px -6px;
+  cursor: text;
+}
+
+/* Byline bajo el nombre (tipo · estado): el del índice, algo más grande */
+.proyecto-tasks-byline {
+  margin-top: 4px;
+  font-size: 0.85rem;
+}
+
+.proyecto-tasks-byline[hidden] {
+  display: none;
+}
+
+/* Un objetivo del byline: texto que lleva a su página */
+.proyecto-byline-link {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 2px;
+}
+
+.proyecto-byline-link:hover {
+  color: var(--primary);
+  text-decoration-color: currentColor;
+}
+
+.proyecto-tasks-title:focus {
+  outline: none;
+  background: var(--card);
+  box-shadow: 0 0 0 2px var(--primary);
 }
 
 .subtitle {
@@ -1046,6 +1135,17 @@ body {
   background: var(--card);
   color: var(--text);
   box-shadow: var(--shadow);
+}
+
+/* Nombre de los modales "Nueva tarea": textarea que crece con el texto
+   (autoGrow), así se ve siempre entero. */
+.task-input-multi {
+  display: block;
+  width: 100%;
+  resize: none;
+  overflow: hidden;
+  font-family: inherit;
+  line-height: 1.4;
 }
 
 .task-input:focus {
@@ -1948,6 +2048,82 @@ body {
   background: var(--star-bg);
 }
 
+/* Filtro por proyecto de Tareas / Compras / Recados: el embudo abre un menú
+   pequeño debajo. Con un filtro puesto, el botón se queda marcado. */
+.filtro-proyecto {
+  position: relative;
+}
+
+.filtro-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.filtro-btn.is-filtrando {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: var(--star-bg);
+}
+
+.filtro-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  padding: 6px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+
+.filtro-menu[hidden] {
+  display: none;
+}
+
+
+.filtro-opcion {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  font-family: inherit;
+  font-size: 0.95rem;
+  text-align: left;
+  white-space: nowrap;
+  color: var(--text);
+  background: none;
+  border: 0;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+/* La marca de la elegida; las otras guardan su hueco para que no bailen */
+.filtro-opcion::before {
+  content: "✓";
+  width: 1em;
+  color: var(--primary);
+  visibility: hidden;
+}
+
+.filtro-opcion[aria-checked="true"] {
+  font-weight: 600;
+}
+
+.filtro-opcion[aria-checked="true"]::before {
+  visibility: visible;
+}
+
+@media (hover: hover) {
+  .filtro-opcion:hover {
+    background: var(--bg);
+  }
+}
+
 /* Ajustes de un proyecto: aire entre campos. Cada etiqueta abre un campo
    nuevo, así que el espacio se pone delante de ella (la primera, pegada al
    título, no lo necesita). */
@@ -1978,6 +2154,81 @@ body {
   padding: 12px;
   font-size: 0.95rem;
   font-weight: 600;
+}
+
+/* Campo Objetivos de los ajustes de un proyecto: una chip por objetivo, con
+   su × para sacarlo, y debajo el selector para añadirlo a otro */
+.proyecto-objetivos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.proyecto-objetivos[hidden] {
+  display: none;
+}
+
+.proyecto-objetivo-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  padding: 4px 4px 4px 10px;
+  font-size: 0.9rem;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.proyecto-objetivo-chip-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Asignado pero aún no colocado en el diagrama: borde punteado y la marca
+   "Pendiente" */
+.proyecto-objetivo-chip.is-pendiente {
+  border-style: dashed;
+}
+
+.proyecto-objetivo-chip-pend {
+  flex: none;
+  margin-left: 6px;
+  font-size: 0.8rem;
+  color: var(--text-soft);
+}
+
+/* Explicación de la ventana "Pendientes" de un objetivo */
+.objetivo-pend-intro {
+  margin: 0 0 10px;
+  font-size: 0.9rem;
+  color: var(--text-soft);
+}
+
+.proyecto-objetivo-chip-quitar {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  font-family: inherit;
+  font-size: 1.05rem;
+  line-height: 1;
+  color: var(--text-soft);
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .proyecto-objetivo-chip-quitar:hover {
+    color: var(--text);
+    background: var(--border);
+  }
 }
 
 /* Toggle dentro del modal de ajustes de un proyecto: se separa del campo de
@@ -2056,6 +2307,23 @@ textarea.proyecto-detail-name {
 
 .header-new-btn:active {
   transform: scale(0.96);
+}
+
+/* Variante secundaria (p. ej. "Pendientes" de un objetivo): en blanco, con
+   el texto en el color de acento */
+.header-new-btn.is-secundario {
+  color: var(--primary);
+  background: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: none;
+}
+
+.header-new-btn.is-secundario:hover {
+  background: var(--bg);
+}
+
+.header-new-btn[hidden] {
+  display: none;
 }
 
 /* Separador entre los dos ejes de la fila de pestañas de Proyectos (estados y
@@ -2204,10 +2472,38 @@ textarea.proyecto-detail-name {
     flex: none;
   }
 
-  /* "‹ Proyectos" va arriba de la barra lateral del proyecto: en la cabecera
-     de la página solo hace falta en móvil, que no tiene barra */
-  #proyecto-tasks-back {
+  /* "‹ Proyectos" va arriba de la barra lateral del proyecto (y "‹ Objetivos"
+     en la del objetivo): en la cabecera de la página solo hace falta en
+     móvil, que no tiene barra */
+  #proyecto-tasks-back,
+  #objetivo-back {
     display: none;
+  }
+
+  /* El nombre del objetivo también va en la barra, debajo de "‹ Objetivos":
+     en la cabecera, el de la pestaña ("Proyectos"; en Notas, ninguno) y los
+     botones, a la derecha */
+  #objetivo-detail-title,
+  #objetivo-settings-btn {
+    display: none;
+  }
+
+  #objetivo-pagina-title:not([hidden]) {
+    display: block;
+  }
+
+  #objetivo-detail .header-actions {
+    margin-left: auto;
+  }
+
+  /* En la pestaña Proyectos (la del diagrama), el título y los botones se
+     quedan arriba al hacer scroll en la página. Por encima de lo del lienzo
+     y por debajo del rail y los menús. */
+  #objetivo-detail:has(> #objetivo-marco:not([hidden])) > .app-header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: var(--bg);
   }
 
   /* Una columna por estado. Son 5, o 4 si el proyecto no usa diagrama (ahí no
@@ -2286,6 +2582,16 @@ textarea.proyecto-detail-name {
   display: none;
 }
 
+/* Tope invisible que sostiene lo que medía el lienzo al repintarlo, para que
+   no encoja ni mueva el scroll (`conservarScrollLienzo`) */
+.lienzo-tope {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  visibility: hidden;
+  pointer-events: none;
+}
+
 .proyecto-canvas {
   position: relative;
   min-height: 60vh;
@@ -2352,6 +2658,12 @@ textarea.proyecto-detail-name {
 .postit-link:hover {
   color: var(--primary);
   background: var(--star-bg);
+}
+
+/* En el diagrama de un objetivo: el ⚙️ de los ajustes, debajo de la × */
+.postit-ajustes {
+  top: 30px;
+  font-size: 0.8rem;
 }
 
 /* Trazando una flecha: se elige el destino tocando otro post-it */
@@ -2492,6 +2804,14 @@ textarea.proyecto-detail-name {
   user-select: none;
 }
 
+/* Body text: el segundo tipo de texto, más pequeño y sin negrita (el de
+   arriba es el Heading, el de siempre) */
+.proyecto-texto.is-body {
+  font-size: 0.85rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
 .proyecto-texto:hover {
   background: var(--star-bg);
   color: var(--text);
@@ -2502,6 +2822,24 @@ textarea.proyecto-detail-name {
   cursor: grabbing;
   background: var(--star-bg);
   color: var(--text);
+}
+
+/* Texto nuevo pegado al cursor hasta que se toca el lienzo (diagrama de un
+   objetivo). Va en el body, fijo, con el zoom del lienzo; no estorba al
+   puntero. */
+.proyecto-texto.texto-fantasma {
+  position: fixed;
+  z-index: 1000;
+  transform-origin: 0 0;
+  pointer-events: none;
+  opacity: 0.7;
+  color: var(--text);
+  background: var(--star-bg);
+}
+
+body.is-colocando-texto .proyecto-canvas,
+body.is-colocando-texto .proyecto-canvas * {
+  cursor: crosshair !important;
 }
 
 /* En móvil el diagrama solo se consulta: el rótulo no se agarra */
@@ -2626,6 +2964,18 @@ textarea.proyecto-detail-name {
   box-shadow: 0 4px 12px rgba(125, 80, 186, 0.25);
 }
 
+/* Textos y comentarios también se marcan: el mismo contorno que un post-it
+   (en el comentario, alrededor de su icono, que es lo que se ve plegado) */
+.proyecto-texto.is-selected,
+.comentario.is-selected .comentario-chip {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.proyecto-texto.is-selected {
+  background: var(--star-bg);
+}
+
 /* Rectángulo que se dibuja sobre el fondo para encerrar varios post-it */
 .proyecto-marquee {
   position: absolute;
@@ -2675,6 +3025,32 @@ textarea.proyecto-detail-name {
 
 .header-add-btn:active {
   transform: scale(0.94);
+}
+
+/* "Agrupar por:" de la pestaña "Todos" de Proyectos, a la izquierda del + */
+.proyectos-agrupar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.proyectos-agrupar[hidden] {
+  display: none;
+}
+
+.proyectos-agrupar-label {
+  font-size: 0.9rem;
+  color: var(--text-soft);
+  white-space: nowrap;
+}
+
+.proyectos-agrupar select.date-mode {
+  width: auto;
+  height: 40px;
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: 0.95rem;
+  cursor: pointer;
 }
 
 /* Índice de Proyectos, agrupado por el tipo de cada uno (más "Sin tipo" al
@@ -3023,6 +3399,45 @@ textarea.proyecto-detail-name {
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
 }
 
+/* En todas las pestañas de Proyectos (también las cards de la de Objetivos):
+   sin sombra y con un borde suave (#A1A0A0 al 20%). Al arrastrar conserva la
+   suya, para que se vea que se ha levantado. */
+#proyectos-index .proyecto-item,
+#proyectos-index .objetivo-item {
+  border-color: rgba(161, 160, 160, 0.2);
+}
+
+#proyectos-index .proyecto-item:not(.dragging),
+#proyectos-index .objetivo-item {
+  box-shadow: none;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+/* Al pasar el ratón, la card sube un poco y toma una sombra suave. Solo con
+   ratón (en táctil el hover se quedaría pegado) y nunca mientras se arrastra. */
+@media (hover: hover) {
+  #proyectos-index .proyecto-item:not(.dragging):hover,
+  #proyectos-index .objetivo-item:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  }
+
+  /* Mientras se arrastra otra, las de debajo del puntero no reaccionan */
+  #proyectos-index
+    #proyectos-list.is-dragging
+    .proyecto-item:not(.dragging):hover {
+    transform: none;
+    box-shadow: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #proyectos-index .proyecto-item:not(.dragging):hover,
+  #proyectos-index .objetivo-item:hover {
+    transform: none;
+  }
+}
+
 .proyecto-main {
   flex: 1;
   min-width: 0;
@@ -3063,6 +3478,215 @@ textarea.proyecto-detail-name {
   font-size: 1rem;
   color: var(--text);
   word-break: break-word;
+}
+
+/* Objetivos (pestaña "Objetivos" de Proyectos): la fila de un proyecto, sin
+   arrastre; tocarla abre el objetivo */
+.objetivo-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+}
+
+.objetivo-item .proyecto-text {
+  white-space: pre-wrap;
+}
+
+/* Chip "✅ N/M" (proyectos completados), a la derecha del todo */
+.objetivo-item .proyecto-en-listas {
+  margin-left: auto;
+}
+
+/* La estrella, a la derecha del todo (detrás de la chip, si la hay) */
+.objetivo-item .star-btn {
+  margin-left: auto;
+}
+
+.objetivo-item .proyecto-en-listas + .star-btn {
+  margin-left: 0;
+}
+
+/* Objetivo destacado: el fondo y la estrella de una tarea destacada */
+.objetivo-item.is-destacado {
+  background: var(--star-bg);
+}
+
+.objetivo-item.is-destacado .star-btn {
+  color: var(--star);
+}
+
+.proyecto-sec.is-plegada .objetivo-item {
+  display: none;
+}
+
+/* "+ Nueva sección", debajo de la última */
+.objetivo-sec-new {
+  align-self: flex-start;
+  padding: 8px 14px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  color: var(--text-soft);
+  background: transparent;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.objetivo-sec-new:hover {
+  color: var(--primary);
+  border-color: var(--primary);
+}
+
+/* Página de un objetivo: su lienzo es el del diagrama de un proyecto
+   (`.proyecto-canvas`), con proyectos por post-it. Vacío, una pista en el
+   centro que no estorba al doble clic del fondo. */
+/* Zoom del diagrama de un objetivo (`aplicarZoomObjetivo`): el lienzo se
+   escala (`transform`, en línea) dentro de su marco, que toma el alto que
+   ocupa ya escalado. El borde y las esquinas se agrandan en proporción, para
+   que se vean igual que al 100 %. */
+.lienzo-marco {
+  position: relative;
+  overflow: hidden;
+}
+
+.lienzo-marco[hidden] {
+  display: none;
+}
+
+#objetivo-canvas {
+  transform-origin: 0 0;
+  border-width: calc(1px / var(--zoom, 1));
+  border-radius: calc(14px / var(--zoom, 1));
+}
+
+/* Controles del zoom, en la cabecera: una pastilla con − / % / + / Ver todo */
+.lienzo-zoom {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: stretch;
+  height: 40px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.lienzo-zoom[hidden] {
+  display: none;
+}
+
+.lienzo-zoom button {
+  min-width: 34px;
+  padding: 0 8px;
+  font-size: 1.05rem;
+  line-height: 1;
+  color: var(--text);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.lienzo-zoom button + button {
+  border-left: 1px solid var(--border);
+}
+
+.lienzo-zoom .lienzo-zoom-nivel {
+  min-width: 54px;
+  font-size: 0.8rem;
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.lienzo-zoom button:hover:not(:disabled) {
+  background: var(--star-bg);
+}
+
+.lienzo-zoom button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.objetivo-canvas-vacio {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  padding: 0 24px;
+  transform: translateY(-50%);
+  text-align: center;
+  font-size: 0.9rem;
+  color: var(--text-soft);
+  pointer-events: none;
+}
+
+/* Modal "Añadir proyecto": buscador y la lista de los que aún no están */
+.objetivo-pick-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  max-height: min(50vh, 420px);
+  overflow-y: auto;
+}
+
+.objetivo-pick-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 8px;
+  font-family: inherit;
+  font-size: 0.95rem;
+  text-align: left;
+  color: var(--text);
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.objetivo-pick-item:hover,
+.objetivo-pick-item:focus-visible {
+  background: var(--star-bg);
+}
+
+/* Círculo del color de su categoría; sin categoría, vacío y punteado */
+.objetivo-pick-punto {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.objetivo-pick-punto.is-vacio {
+  border: 1px dashed var(--text-soft);
+}
+
+.objetivo-pick-nombre {
+  flex: 1 1 auto;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.objetivo-pick-estado {
+  flex: 0 0 auto;
+  font-size: 0.75rem;
+  color: var(--text-soft);
+}
+
+.objetivo-pick-empty {
+  margin: 14px 0 0;
+  font-size: 0.9rem;
+  color: var(--text-soft);
+}
+
+.objetivo-pick-empty[hidden] {
+  display: none;
 }
 
 /* Proyecto destacado (solo en las pestañas que los suben al principio): se
@@ -3367,6 +3991,11 @@ textarea.proyecto-detail-name {
   display: none;
 }
 
+/* La de proyectos (`.proyecto-list`) no se esconde sola: es flex */
+.proyecto-list.done-list[hidden] {
+  display: none;
+}
+
 /* --- Pie --- */
 .app-footer {
   display: flex;
@@ -3580,6 +4209,30 @@ textarea.proyecto-detail-name {
   margin: 2px 0;
 }
 
+/* Sublistas (sangría del Plan de proyecto): pegadas a su paso, y las
+   numeradas cambian de numeración en cada nivel (1. → a. → i.). Las de puntos
+   ya lo hacen solas (● → ○ → ■). */
+.detail-instr li > ul,
+.detail-instr li > ol,
+.detail-instr ul > ul,
+.detail-instr ol > ol,
+.detail-instr ul > ol,
+.detail-instr ol > ul,
+.detail-instr-read li > ul,
+.detail-instr-read li > ol {
+  margin: 2px 0;
+}
+
+.detail-instr ol ol,
+.detail-instr-read ol ol {
+  list-style-type: lower-alpha;
+}
+
+.detail-instr ol ol ol,
+.detail-instr-read ol ol ol {
+  list-style-type: lower-roman;
+}
+
 .detail-instr p,
 .detail-instr-read p {
   margin: 4px 0;
@@ -3789,6 +4442,21 @@ textarea.proyecto-detail-name {
   display: none;
 }
 
+/* Pestaña "Plan de proyecto": el editor ocupa todo el ancho de la página y,
+   de alto, lo que queda de pantalla bajo la cabecera (y crece si hace falta) */
+.proyecto-plan {
+  margin-top: 8px;
+}
+
+.proyecto-plan[hidden] {
+  display: none;
+}
+
+.proyecto-plan-editor {
+  min-height: calc(100vh - 220px);
+  min-height: calc(100dvh - 220px);
+}
+
 /* Resumen de veces completada por semana */
 .hoy-stats-title {
   font-size: 1.15rem;
@@ -3979,6 +4647,42 @@ select.date-mode,
 
 .color-select-opcion[aria-selected="true"] {
   font-weight: 600;
+}
+
+/* Buscador de la lista (`colorSelect(select, { buscar })`): arriba y fijo al
+   hacer scroll. El `top` negativo tapa el padding de la lista, para que las
+   opciones no asomen por encima al desplazarse. */
+.color-select-buscar {
+  position: sticky;
+  top: -6px;
+  z-index: 1;
+  margin: -6px -6px 4px;
+  padding: 6px;
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+}
+
+.color-select-buscador {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  font-size: 1rem; /* 16px: menos y el iPhone hace zoom al enfocarlo */
+  font-family: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+
+.color-select-buscador:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+
+.color-select-vacio {
+  padding: 9px 10px;
+  font-size: 0.9rem;
+  color: var(--text-soft);
 }
 
 @media (hover: hover) {
