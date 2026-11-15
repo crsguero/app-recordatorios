@@ -1,8 +1,6 @@
 (function () {
   "use strict";
 
-  const form = document.getElementById("task-form");
-  const input = document.getElementById("task-input");
   const list = document.getElementById("task-list");
   const emptyState = document.getElementById("empty-state");
   const doneSection = document.getElementById("done-section");
@@ -12,8 +10,6 @@
   const summary = document.getElementById("summary");
 
   // Vista Recados (segunda lista, misma funcionalidad sin planificadas auto)
-  const recadosForm = document.getElementById("recados-form");
-  const recadosInput = document.getElementById("recados-input");
   const recadosList = document.getElementById("recados-list");
   const recadosEmpty = document.getElementById("recados-empty");
   const recadosDoneSection = document.getElementById("recados-done-section");
@@ -23,8 +19,6 @@
   const recadosSummary = document.getElementById("recados-summary");
 
   // Vista Compras (cuarta lista, igual que Recados)
-  const comprasForm = document.getElementById("compras-form");
-  const comprasInput = document.getElementById("compras-input");
   const comprasList = document.getElementById("compras-list");
   const comprasEmpty = document.getElementById("compras-empty");
   const comprasDoneSection = document.getElementById("compras-done-section");
@@ -34,8 +28,6 @@
   const comprasSummary = document.getElementById("compras-summary");
 
   // Vistas Digital y Desarrollos (listas como Compras, entre Tareas y Compras)
-  const digitalForm = document.getElementById("digital-form");
-  const digitalInput = document.getElementById("digital-input");
   const digitalList = document.getElementById("digital-list");
   const digitalEmpty = document.getElementById("digital-empty");
   const digitalDoneSection = document.getElementById("digital-done-section");
@@ -44,8 +36,6 @@
   const digitalClearDone = document.getElementById("digital-clear-done");
   const digitalSummary = document.getElementById("digital-summary");
 
-  const desarrollosForm = document.getElementById("desarrollos-form");
-  const desarrollosInput = document.getElementById("desarrollos-input");
   const desarrollosList = document.getElementById("desarrollos-list");
   const desarrollosEmpty = document.getElementById("desarrollos-empty");
   const desarrollosDoneSection = document.getElementById(
@@ -138,7 +128,8 @@
   }
   let proyectoPagina = proyectoPaginaInicial();
   // Lo mismo en la página de un objetivo: "notas" | "proyectos" (su
-  // diagrama) | "lista" (sus proyectos, como "Todos"). Se abre por las Notas;
+  // diagrama) | "lista" (sus proyectos, como "Todos") | "tareas" (las de sus
+  // proyectos). Se abre por las Notas;
   // en móvil, por los Proyectos.
   function objetivoPaginaInicial() {
     return window.matchMedia("(max-width: 767px)").matches
@@ -232,19 +223,320 @@
   // Es un botón con menú, pero por dentro va como las tabs de "Destacadas":
   // `tabsEl` es el menú y cada opción lleva su `data-tab`.
   // Cuenta como "con" solo si el proyecto aún existe, igual que el byline.
+  // Debajo, proyectos concretos, varios a la vez: con alguno marcado,
+  // `tabFilter` es "proyectos" y los ids van en `proyectosElegidos`. Cada
+  // opción lleva `data-tab` "p:<id>" (lo que cuenta su número). Las pinta
+  // `pintarFiltroProyectos` en `proyectosEl`, en cada `renderList`.
+  // Órdenes de las cinco listas (botón Ordenar). "def" es el de siempre; los
+  // demás se aplican sobre las pendientes ya filtradas, sin perder ese orden
+  // entre empates (sort estable). `chip`: lo que dice su chip.
+  const ORDENES_LISTA = [
+    { id: "def", label: "Por defecto" },
+    {
+      id: "piensos",
+      label: "Más pensamientos primero",
+      chip: "Más 🤔 primero",
+      cmp: (a, b) => (b.pensamientos || 0) - (a.pensamientos || 0),
+    },
+  ];
+
   function proyectoTabs(filtroId, plural, vacio) {
     const filtro = document.getElementById(filtroId);
+    const menu = filtro.querySelector(".filtro-menu");
+    const elegidos = new Set();
+    // Objetivos concretos (varios a la vez), encima de los proyectos: salen
+    // las tareas de los proyectos asignados a alguno de ellos. Va aparte del
+    // `tabFilter` y se suma a él. Ver `pintarFiltroObjetivos`.
+    const objetivosElegidos = new Set();
+    const objetivosEl = document.createElement("div");
+    objetivosEl.className = "filtro-proyectos filtro-objetivos";
+    objetivosEl.hidden = true;
+    menu.appendChild(objetivosEl);
+    const proyectosEl = document.createElement("div");
+    proyectosEl.className = "filtro-proyectos";
+    proyectosEl.hidden = true;
+    menu.appendChild(proyectosEl);
+    // "Limpiar filtros": arriba del menú, solo con un filtro puesto
+    const limpiarEl = document.createElement("button");
+    limpiarEl.type = "button";
+    limpiarEl.className = "filtro-limpiar";
+    limpiarEl.textContent = "Limpiar filtros";
+    limpiarEl.hidden = true;
+    menu.prepend(limpiarEl);
+    // Chips del filtro puesto, debajo del subtítulo de la cabecera: el
+    // número de resultados y una chip por filtro, con su × para quitarlo
+    const chipsEl = document.createElement("div");
+    chipsEl.className = "filtro-chips";
+    chipsEl.hidden = true;
+    // Buscador: la lupa, a la izquierda del embudo, abre un campo debajo del
+    // subtítulo (encima de las chips). Ver `conectarBuscador`.
+    const buscarBtn = document.createElement("button");
+    buscarBtn.type = "button";
+    buscarBtn.className = "header-icon-btn filtro-btn lista-buscar-btn";
+    buscarBtn.setAttribute("aria-label", "Buscar " + plural);
+    buscarBtn.setAttribute("aria-expanded", "false");
+    buscarBtn.title = "Buscar " + plural;
+    buscarBtn.innerHTML =
+      '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">' +
+      '<circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/>' +
+      '<path d="M16 16l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>' +
+      "</svg>";
+    filtro.parentNode.insertBefore(buscarBtn, filtro);
+    const buscarWrap = document.createElement("div");
+    buscarWrap.className = "lista-buscar";
+    buscarWrap.hidden = true;
+    const buscarInput = document.createElement("input");
+    buscarInput.type = "search";
+    buscarInput.className = "lista-buscar-input";
+    buscarInput.placeholder = "Buscar " + plural + "…";
+    buscarInput.setAttribute("aria-label", "Buscar " + plural);
+    buscarInput.autocomplete = "off";
+    buscarWrap.appendChild(buscarInput);
+    const header = filtro.closest(".app-header");
+    header.appendChild(buscarWrap);
+    header.appendChild(chipsEl);
+    // Ordenar: a la derecha del embudo, con el mismo tipo de menú. Por
+    // defecto o "Más pensamientos primero" (`ctx.orden`, en memoria).
+    const ordenWrap = document.createElement("div");
+    ordenWrap.className = "filtro-proyecto lista-orden";
+    const ordenBtn = document.createElement("button");
+    ordenBtn.type = "button";
+    ordenBtn.className = "header-icon-btn filtro-btn";
+    ordenBtn.setAttribute("aria-haspopup", "true");
+    ordenBtn.setAttribute("aria-expanded", "false");
+    ordenBtn.setAttribute("aria-label", "Ordenar " + plural);
+    ordenBtn.title = "Ordenar " + plural;
+    ordenBtn.innerHTML =
+      '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">' +
+      '<path d="M7 4v16M7 20l-3.5-3.5M7 20l3.5-3.5M17 20V4M17 4l-3.5 3.5M17 4l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+      "</svg>";
+    const ordenMenu = document.createElement("div");
+    ordenMenu.className = "filtro-menu";
+    ordenMenu.setAttribute("role", "menu");
+    ordenMenu.hidden = true;
+    ORDENES_LISTA.forEach((op) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "filtro-opcion";
+      b.dataset.orden = op.id;
+      b.setAttribute("role", "menuitemradio");
+      b.textContent = op.label;
+      ordenMenu.appendChild(b);
+    });
+    ordenWrap.append(ordenBtn, ordenMenu);
+    filtro.parentNode.insertBefore(ordenWrap, filtro.nextSibling);
+    // ＋ de la cabecera, a la derecha de todo: atajo del ＋ flotante con el
+    // tipo de esta lista ya elegido (el id del filtro es "<tipo>-filtro",
+    // que es la clave de esa lista en el ＋)
+    const tipoFab = filtroId.replace(/-filtro$/, "");
+    const crearBtn = document.createElement("button");
+    crearBtn.type = "button";
+    crearBtn.className = "header-add-btn lista-crear-btn";
+    crearBtn.textContent = "+";
+    crearBtn.setAttribute("aria-label", "Crear en esta lista");
+    crearBtn.title = "Crear en esta lista";
+    crearBtn.addEventListener("click", () => openFabCon(tipoFab));
+    filtro.parentNode.appendChild(crearBtn);
     return {
-      tabsEl: filtro.querySelector(".filtro-menu"),
+      ordenBtn,
+      ordenMenu,
+      orden: "def",
+      tabsEl: menu,
       filtroBtn: filtro.querySelector(".filtro-btn"),
+      proyectosEl,
+      objetivosEl,
+      objetivosElegidos,
+      limpiarEl,
+      chipsEl,
+      buscarBtn,
+      buscarWrap,
+      buscarInput,
+      busqueda: "",
+      plural,
+      // Las cinco listas con filtro son las que llevan el 🤔 de pensamientos
+      itemOpts: { piensos: true },
+      proyectosElegidos: elegidos,
       tabFilter: "all",
-      tabMatch: (t, v) => (v === "con") === !!taskProjectOf(t),
+      tabMatch: (t, v) => {
+        const p = taskProjectOf(t);
+        if (v === "proyectos") return !!p && elegidos.has(p.id);
+        if (v.startsWith("p:")) return !!p && p.id === v.slice(2);
+        if (v.startsWith("o:")) return tareaEnObjetivos(t, [v.slice(2)]);
+        return (v === "con") === !!p;
+      },
       emptyTexts: {
+        objetivos: "No hay " + plural + " de los proyectos de estos objetivos.",
+        buscar: "No hay " + plural + " que coincidan con la búsqueda.",
         all: vacio,
         sin: "No hay " + plural + " sin proyecto.",
         con: "No hay " + plural + " de ningún proyecto.",
+        proyecto: "No hay " + plural + " de este proyecto.",
+        proyectos: "No hay " + plural + " de estos proyectos.",
       },
     };
+  }
+
+  // Las opciones de proyecto del filtro: los que tienen alguna pendiente en
+  // la lista (más los elegidos, aunque se hayan quedado sin ninguna), por
+  // nombre.
+  function pintarFiltroProyectos(ctx, pendingAll) {
+    const ids = new Set(ctx.proyectosElegidos);
+    pendingAll.forEach((t) => {
+      const p = taskProjectOf(t);
+      if (p) ids.add(p.id);
+    });
+    const lista = proyectos
+      .filter((p) => ids.has(p.id))
+      .sort((a, b) => (a.text || "").localeCompare(b.text || "", "es"));
+    const el = ctx.proyectosEl;
+    // Se repinta con el menú abierto al marcar uno: conservar el scroll
+    const scroll = el.scrollTop;
+    el.innerHTML = "";
+    el.hidden = lista.length === 0;
+    if (!lista.length) return;
+    const titulo = document.createElement("div");
+    titulo.className = "filtro-titulo";
+    titulo.textContent = "Proyecto";
+    el.appendChild(titulo);
+    lista.forEach((p) => {
+      const op = document.createElement("button");
+      op.type = "button";
+      op.className = "filtro-opcion";
+      op.dataset.tab = "p:" + p.id;
+      op.dataset.label = p.text || "Sin nombre";
+      op.setAttribute("role", "menuitemcheckbox");
+      op.title = op.dataset.label;
+      // El círculo, en el color de su categoría (vacío si no tiene)
+      const punto = document.createElement("span");
+      punto.className = "filtro-punto";
+      const col = proyectoCatColores(p.category);
+      if (col) punto.style.background = col.text;
+      else punto.classList.add("is-vacio");
+      const texto = document.createElement("span");
+      texto.className = "filtro-texto";
+      op.append(punto, texto);
+      el.appendChild(op);
+    });
+    el.scrollTop = scroll;
+  }
+
+  // ¿Es la tarea de un proyecto asignado (diagrama o pendientes) a alguno de
+  // estos objetivos?
+  function tareaEnObjetivos(t, ids) {
+    const p = taskProjectOf(t);
+    if (!p) return false;
+    return objetivos.some(
+      (o) => ids.indexOf(o.id) !== -1 && objetivoTieneProyecto(o, p.id)
+    );
+  }
+
+  // Las opciones de objetivo del filtro: los que tienen alguna pendiente en
+  // la lista (por sus proyectos), más los elegidos, en el orden de la
+  // pestaña Objetivos. Cada una lleva `data-tab` "o:<id>".
+  function pintarFiltroObjetivos(ctx, pendingAll) {
+    const elegidos = ctx.objetivosElegidos;
+    const conTareas = new Set();
+    pendingAll.forEach((t) => {
+      const p = taskProjectOf(t);
+      if (!p) return;
+      objetivos.forEach((o) => {
+        if (objetivoTieneProyecto(o, p.id)) conTareas.add(o.id);
+      });
+    });
+    const lista = objetivosEnOrden().filter(
+      (o) => conTareas.has(o.id) || elegidos.has(o.id)
+    );
+    const el = ctx.objetivosEl;
+    const scroll = el.scrollTop;
+    el.innerHTML = "";
+    el.hidden = lista.length === 0;
+    if (!lista.length) return;
+    const titulo = document.createElement("div");
+    titulo.className = "filtro-titulo";
+    titulo.textContent = "Objetivo";
+    el.appendChild(titulo);
+    lista.forEach((o) => {
+      const op = document.createElement("button");
+      op.type = "button";
+      op.className = "filtro-opcion";
+      op.dataset.tab = "o:" + o.id;
+      op.dataset.label = "🎯 " + (o.text || "Sin nombre");
+      op.setAttribute("role", "menuitemcheckbox");
+      op.title = op.dataset.label;
+      el.appendChild(op);
+    });
+    el.scrollTop = scroll;
+  }
+
+  // Las chips del filtro puesto (en la cabecera de la lista): primero cuántas
+  // pendientes quedan de cuántas, luego una chip por filtro ("Sin proyecto",
+  // "Con proyecto" o cada proyecto elegido, con el círculo de su categoría)
+  // con una × que lo quita, y con más de una, "Limpiar todo". Sin filtro, nada.
+  // Con una búsqueda escrita, va también su chip ("🔍 texto"), la primera.
+  function pintarChipsFiltro(ctx, tabValue, n, total) {
+    const el = ctx.chipsEl;
+    el.innerHTML = "";
+    const busqueda = (ctx.busqueda || "").trim();
+    // El orden elegido (si no es el de por defecto) también lleva su chip
+    const orden = ORDENES_LISTA.find((op) => op.id === ctx.orden && op.cmp);
+    const objElegidos = ctx.objetivosElegidos;
+    el.hidden =
+      tabValue === "all" && !busqueda && !orden && !(objElegidos && objElegidos.size);
+    if (ctx.buscarBtn) ctx.buscarBtn.classList.toggle("is-filtrando", !!busqueda);
+    if (el.hidden) return;
+    const cuenta = document.createElement("span");
+    cuenta.className = "filtro-chips-cuenta";
+    cuenta.textContent =
+      n + " de " + total + " " + (total === 1 ? ctx.plural.replace(/s$/, "") : ctx.plural);
+    el.appendChild(cuenta);
+    const chip = (quitar, texto, color) => {
+      const c = document.createElement("span");
+      c.className = "filtro-chip";
+      if (color !== undefined) {
+        const punto = document.createElement("span");
+        punto.className = "filtro-punto";
+        if (color) punto.style.background = color;
+        else punto.classList.add("is-vacio");
+        c.appendChild(punto);
+      }
+      const t = document.createElement("span");
+      t.className = "filtro-chip-texto";
+      t.textContent = texto;
+      t.title = texto;
+      const x = document.createElement("button");
+      x.type = "button";
+      x.className = "filtro-chip-quitar";
+      x.dataset.quitar = quitar;
+      x.setAttribute("aria-label", "Quitar filtro " + texto);
+      x.textContent = "×";
+      c.append(t, x);
+      el.appendChild(c);
+    };
+    if (busqueda) chip("buscar", "🔍 " + busqueda);
+    if (orden) chip("orden", "↓ " + orden.chip);
+    if (objElegidos && objElegidos.size)
+      objetivosEnOrden()
+        .filter((o) => objElegidos.has(o.id))
+        .forEach((o) => chip("o:" + o.id, "🎯 " + (o.text || "Sin nombre")));
+    if (tabValue === "sin") chip("sin", "Sin proyecto");
+    else if (tabValue === "con") chip("con", "Con proyecto");
+    else if (tabValue === "proyectos") {
+      proyectos
+        .filter((p) => ctx.proyectosElegidos.has(p.id))
+        .sort((a, b) => (a.text || "").localeCompare(b.text || "", "es"))
+        .forEach((p) => {
+          const col = proyectoCatColores(p.category);
+          chip("p:" + p.id, p.text || "Sin nombre", col ? col.text : null);
+        });
+    }
+    if (el.querySelectorAll(".filtro-chip").length > 1) {
+      const todo = document.createElement("button");
+      todo.type = "button";
+      todo.className = "filtro-chips-limpiar";
+      todo.dataset.quitar = "all";
+      todo.textContent = "Limpiar todo";
+      el.appendChild(todo);
+    }
   }
 
   // Tareas y Rutinas comparten el mismo array `tasks`; se distinguen por filtro:
@@ -264,7 +556,7 @@
     summaryEl: summary,
     doneVisible: false,
     plannedRank: false,
-    ...proyectoTabs("tareas-filtro", "tareas", "No hay tareas aquí. ¡Añade una arriba! 🎉"),
+    ...proyectoTabs("tareas-filtro", "tareas", "No hay tareas aquí. ¡Añade una con el +! 🎉"),
   };
   const ctxRutinas = {
     noun: "tarea",
@@ -353,7 +645,7 @@
     summaryEl: recadosSummary,
     doneVisible: false,
     plannedRank: false,
-    ...proyectoTabs("recados-filtro", "recados", "No hay recados aquí. ¡Añade uno arriba! 🎉"),
+    ...proyectoTabs("recados-filtro", "recados", "No hay recados aquí. ¡Añade uno con el +! 🎉"),
   };
   const ctxCompras = {
     noun: "compra",
@@ -369,7 +661,7 @@
     summaryEl: comprasSummary,
     doneVisible: false,
     plannedRank: false,
-    ...proyectoTabs("compras-filtro", "compras", "No hay compras aquí. ¡Añade una arriba! 🎉"),
+    ...proyectoTabs("compras-filtro", "compras", "No hay compras aquí. ¡Añade una con el +! 🎉"),
   };
   // Digital y Desarrollos: dos listas más, iguales que Compras
   const ctxDigital = {
@@ -386,7 +678,7 @@
     summaryEl: digitalSummary,
     doneVisible: false,
     plannedRank: false,
-    ...proyectoTabs("digital-filtro", "tareas", "No hay tareas aquí. ¡Añade una arriba! 🎉"),
+    ...proyectoTabs("digital-filtro", "tareas", "No hay tareas aquí. ¡Añade una con el +! 🎉"),
   };
   const ctxDesarrollos = {
     noun: "desarrollo",
@@ -402,7 +694,7 @@
     summaryEl: desarrollosSummary,
     doneVisible: false,
     plannedRank: false,
-    ...proyectoTabs("desarrollos-filtro", "desarrollos", "No hay desarrollos aquí. ¡Añade uno arriba! 🎉"),
+    ...proyectoTabs("desarrollos-filtro", "desarrollos", "No hay desarrollos aquí. ¡Añade uno con el +! 🎉"),
   };
   // Inbox: tareas sin tipo, a la espera de que se les elija uno (el campo
   // Tipo del panel las mueve a su lista). Se ven todas, tengan la fecha que
@@ -421,6 +713,8 @@
     summaryEl: inboxSummary,
     doneVisible: false,
     plannedRank: false,
+    // Las que traen algo en Notas lo avisan en la fila
+    itemOpts: { showNota: true },
   };
   // "En espera": lo que espera a que llegue su fecha, venga de donde venga.
   // Las nativas salen de `tasks` y las otras dos listas entran por
@@ -546,6 +840,15 @@
   const FB_KEY_SECCIONES_CURSO = "seccionesCurso";
   // recordatorios/proyectoCategorias = las categorías de los proyectos
   const FB_KEY_PRO_CATEGORIAS = "proyectoCategorias";
+  // recordatorios/tiempoLibreWidgets = los widgets del panel "Tiempo libre"
+  const FB_KEY_TL_WIDGETS = "tiempoLibreWidgets";
+  const IDB_KEY_TL_WIDGETS = "tiempoLibreWidgets";
+  // recordatorios/tiempoLibreSecciones = las secciones de ese panel
+  const FB_KEY_TL_SECCIONES = "tiempoLibreSecciones";
+  const IDB_KEY_TL_SECCIONES = "tiempoLibreSecciones";
+  // recordatorios/ordenListas = orden de las cinco listas en la navegación
+  const FB_KEY_ORDEN_LISTAS = "ordenListas";
+  const IDB_KEY_ORDEN_LISTAS = "ordenListas";
   // recordatorios/objetivos y recordatorios/objetivoSecciones = la pestaña
   // "Objetivos" de Proyectos (ver "Objetivos")
   const FB_KEY_OBJETIVOS = "objetivos";
@@ -631,6 +934,9 @@
   const IDB_KEY_SECCIONES_PLEGADAS = "seccionesCursoPlegadas";
   // La pestaña elegida en Proyectos: solo de este dispositivo, no se sincroniza
   const IDB_KEY_PROYECTOS_TAB = "proyectosTab";
+  // El "Agrupar por:" de la pestaña Tareas de un objetivo, igual: de este
+  // dispositivo
+  const IDB_KEY_OBJ_TAREAS_AGRUPAR = "objetivoTareasAgrupar";
   const IDB_KEY_HOY = "hoy";
   const IDB_KEY_HOY_FIJADAS = "hoyFijadas";
   const IDB_KEY_AGENDA = "agenda";
@@ -662,6 +968,16 @@
   // pantalla que las use: solo se conservan (nube, IndexedDB y copia).
   let seccionesCurso = [];
   let seccionesPlegadas = new Set(); // ver IDB_KEY_SECCIONES_PLEGADAS
+  // Widgets de "Tiempo libre": {id, lista}, en el orden en que se ven
+  let tiempoLibreWidgets = [];
+  let tiempoLibreSecciones = []; // {id, name}, en su orden
+  // Chip "‹ Volver a Tiempo libre": la lista que se abrió desde un widget
+  // (mientras se siga en ella se ve el chip) y su temporizador
+  let tlVolverVista = null;
+  let tlVolverTimer = null;
+  // Orden de las cinco listas en la barra lateral y el menú de móvil: ids de
+  // vista. Vacío = el de siempre (el del HTML).
+  let ordenListas = [];
   // Pestaña "Objetivos" de Proyectos: objetivos {id, text, seccion} y sus
   // secciones {id, name}. El orden de cada array es el de la pantalla; un
   // objetivo sin `seccion` (o con una que ya no existe) va a "Sin sección".
@@ -987,6 +1303,42 @@
     }
   }
 
+  function saveTiempoLibre() {
+    if (db) idbSet(IDB_KEY_TL_WIDGETS, tiempoLibreWidgets).catch(() => {});
+    if (fbReady) {
+      fdb
+        .ref(FB_ROOT + "/" + FB_KEY_TL_WIDGETS)
+        .set(tiempoLibreWidgets.length ? tiempoLibreWidgets : null)
+        .catch((e) =>
+          showError("Al sincronizar: " + (e && e.message ? e.message : e))
+        );
+    }
+  }
+
+  function saveTlSecciones() {
+    if (db) idbSet(IDB_KEY_TL_SECCIONES, tiempoLibreSecciones).catch(() => {});
+    if (fbReady) {
+      fdb
+        .ref(FB_ROOT + "/" + FB_KEY_TL_SECCIONES)
+        .set(tiempoLibreSecciones.length ? tiempoLibreSecciones : null)
+        .catch((e) =>
+          showError("Al sincronizar: " + (e && e.message ? e.message : e))
+        );
+    }
+  }
+
+  function saveOrdenListas() {
+    if (db) idbSet(IDB_KEY_ORDEN_LISTAS, ordenListas).catch(() => {});
+    if (fbReady) {
+      fdb
+        .ref(FB_ROOT + "/" + FB_KEY_ORDEN_LISTAS)
+        .set(ordenListas.length ? ordenListas : null)
+        .catch((e) =>
+          showError("Al sincronizar: " + (e && e.message ? e.message : e))
+        );
+    }
+  }
+
   function saveSeccionesCurso() {
     if (db) idbSet(IDB_KEY_SECCIONES_CURSO, seccionesCurso).catch(() => {});
     if (fbReady) {
@@ -999,7 +1351,16 @@
     }
   }
 
+  // Las cinco listas dependen de los objetivos por su filtro (opciones y,
+  // con alguno elegido, lo que enseñan): se repintan cuando cambian
+  function repintarListasPorObjetivos() {
+    [ctxTareas, ctxDigital, ctxDesarrollos, ctxCompras, ctxRecados].forEach(
+      (ctx) => ctx && ctx.objetivosElegidos && renderList(ctx)
+    );
+  }
+
   function saveObjetivos() {
+    repintarListasPorObjetivos();
     if (db) idbSet(IDB_KEY_OBJETIVOS, objetivos).catch(() => {});
     if (fbReady) {
       fdb
@@ -1478,6 +1839,7 @@
     }
     e.ctx.save();
     renderAllLists();
+    avisarSiUltimaTarea(task); // ¿era la última de su proyecto?
   }
 
   function toggleStar(id) {
@@ -1486,6 +1848,37 @@
     e.item.starred = !e.item.starred;
     e.ctx.save();
     renderAllLists();
+  }
+
+  // 🤔 Pensamientos de una tarea: suma (o resta, con `delta` -1, desde el
+  // panel) y guarda. Al sumar, el botón de la fila da un saltito y suelta un
+  // "+1", como los aplausos de Medium (tras repintar: se busca el nuevo).
+  function sumarPensamiento(id, delta) {
+    const e = findTaskEntry(id);
+    if (!e) return;
+    const d = delta || 1;
+    const n = Math.max(0, (e.item.pensamientos || 0) + d);
+    if (n) e.item.pensamientos = n;
+    else delete e.item.pensamientos;
+    e.ctx.save();
+    renderAllLists();
+    if (openTaskId === id) renderDetailPiensos(e.item);
+    if (d < 0) return;
+    document
+      .querySelectorAll('.piensos-btn[data-id="' + id + '"]')
+      .forEach((b) => {
+        if (!b.offsetParent) return; // solo los que se ven
+        b.classList.add("is-salto");
+        const mas = document.createElement("span");
+        mas.className = "piensos-mas";
+        mas.textContent = "+1";
+        mas.setAttribute("aria-hidden", "true");
+        b.appendChild(mas);
+        setTimeout(() => {
+          b.classList.remove("is-salto");
+          mas.remove();
+        }, 700);
+      });
   }
 
   // Rutina de la que salió esta copia (null si no lo es, o si ya no existe)
@@ -1800,8 +2193,28 @@
       auto: !!(t && t.seriesId),
       // `date` es la fecha sin formatear: `subtitle` la pinta como "Hoy" o
       // "Ayer" y cambia sola de un día para otro, así que no sirve de clave.
-      _at: { index: index, date: (t && t.addedDate) || "" },
+      // `seriesId`: su plantilla, que es donde vive su "Añadir a Hoy" (atAutoHoy)
+      _at: {
+        index: index,
+        date: (t && t.addedDate) || "",
+        seriesId: (t && t.seriesId) || "",
+      },
     };
+  }
+  /* ---------- "Añadir a Hoy" de App tareas ----------
+     Su toggle vive en la PLANTILLA (`detail-tasks`, `addToHoy`), no en la
+     tarea: App tareas no lo copia a las que crea. Se lee en vivo por el
+     `seriesId` de la tarea, así que quitarlo allí la saca de Hoy al momento.
+     Una tarea escrita a mano en App tareas (sin plantilla) no lo tiene. */
+  function atAutoHoy(task) {
+    const sid = task && task._at && task._at.seriesId;
+    if (!sid) return false;
+    const p = atDetailRaw.find((x) => x && x.id === sid);
+    return !!(p && p.addToHoy);
+  }
+  // ¿Va sola a "Durante el día" porque lo dice su app (lactancia o App tareas)?
+  function externAutoHoy(task) {
+    return lactAutoHoy(task) || atAutoHoy(task);
   }
   // Fecha que la tarea tiene puesta en App tareas (`addedDate`, ISO). Se pinta
   // con nuestro formato: hoy / mañana / ayer / 5 sept 2026. Sin fecha, nada.
@@ -3345,6 +3758,7 @@
     detailAddHoy.checked = isHoyFijada(task) || lactAutoHoy(task);
     renderDetailPostpone(task);
     detailEsperaWrap.hidden = true; // no es nuestra: no se puede apartar
+    document.getElementById("detail-piensos-wrap").hidden = true;
     detailTypeWrap.hidden = true; // no se puede mover de lista
     detailNote.hidden = true; // sin nota
     if (detailNoteLabel) detailNoteLabel.hidden = true;
@@ -3377,10 +3791,12 @@
     const notas = atNotas(task);
     renderDetailInstr("notas", notas.html, notas.task);
     if (detailNewOcc) detailNewOcc.hidden = true; // no es una rutina nuestra
-    detailAddHoyWrap.hidden = !hoyExternKey(task);
-    detailAddHoy.checked = isHoyFijada(task);
+    // Donde ya lo manda su plantilla de App tareas, se oculta: se decide allí.
+    detailAddHoyWrap.hidden = !hoyExternKey(task) || atAutoHoy(task);
+    detailAddHoy.checked = isHoyFijada(task) || atAutoHoy(task);
     renderDetailPostpone(task);
     detailEsperaWrap.hidden = true; // no es nuestra: no se puede apartar
+    document.getElementById("detail-piensos-wrap").hidden = true;
     detailTypeWrap.hidden = true; // no se puede mover de lista
     detailNote.hidden = true; // sin nota
     if (detailNoteLabel) detailNoteLabel.hidden = true;
@@ -3495,7 +3911,25 @@
       optSinTipo.hidden = !(task && task.projectId) && type !== "sinTipo";
     if (type) detailType.value = type;
     renderDetailEspera(type, task);
+    renderDetailPiensos(task);
   }
+
+  // 🤔 Pensamientos en el panel: solo en las cinco listas (las mismas que
+  // "En espera"), con − y + para ajustar
+  function renderDetailPiensos(task) {
+    const wrap = document.getElementById("detail-piensos-wrap");
+    if (!wrap) return;
+    wrap.hidden = TIPOS_CON_ESPERA.indexOf(detailTypeOf()) === -1;
+    const n = (task && task.pensamientos) || 0;
+    document.getElementById("detail-piensos-num").textContent = "🤔 " + n;
+    document.getElementById("detail-piensos-menos").disabled = n === 0;
+  }
+  document.getElementById("detail-piensos-mas").addEventListener("click", () => {
+    if (openTaskId !== null) sumarPensamiento(openTaskId, 1);
+  });
+  document.getElementById("detail-piensos-menos").addEventListener("click", () => {
+    if (openTaskId !== null) sumarPensamiento(openTaskId, -1);
+  });
 
 
   function renderDetailEspera(type, task) {
@@ -3678,6 +4112,68 @@
     if (proyectoEstado(p) !== "completado") delete p.completedAt;
     else if (antes !== "completado" || !p.completedAt)
       p.completedAt = todayISO();
+  }
+
+  /* ---------- Aviso de la última tarea de un proyecto ----------
+     Al completar una tarea de un proyecto que aún no está Completado, si ya
+     no le queda ninguna por hacer (todas completadas o descartadas: ni
+     bloqueadas, ni sin empezar, ni en proceso, ni en espera), se ofrece
+     completar el proyecto, ir a él o descartar el aviso. */
+  const ultimaTareaOverlay = document.getElementById("ultima-tarea-overlay");
+  const ultimaTareaProyecto = document.getElementById("ultima-tarea-proyecto");
+  let ultimaTareaProyectoId = null;
+
+  function avisarSiUltimaTarea(task) {
+    if (!task || !task.done || !task.projectId || !ultimaTareaOverlay) return;
+    const p = proyectos.find((x) => x.id === task.projectId);
+    if (!p || proyectoEstado(p) === "completado") return;
+    const quedan = proyectoTasks(p.id).some(
+      (e) => !e.task.done && e.task.projectState !== "descartada"
+    );
+    if (quedan) return;
+    ultimaTareaProyectoId = p.id;
+    ultimaTareaProyecto.textContent = p.text;
+    ultimaTareaOverlay.hidden = false;
+    document.getElementById("ultima-tarea-completar").focus();
+  }
+
+  function cerrarUltimaTarea() {
+    ultimaTareaOverlay.hidden = true;
+    ultimaTareaProyectoId = null;
+  }
+
+  if (ultimaTareaOverlay) {
+    document
+      .getElementById("ultima-tarea-completar")
+      .addEventListener("click", () => {
+        const p = proyectos.find((x) => x.id === ultimaTareaProyectoId);
+        cerrarUltimaTarea();
+        if (!p) return;
+        setProyectoEstado(p, "completado");
+        saveProyectos();
+        renderProyectos();
+        renderAllLists();
+      });
+    document.getElementById("ultima-tarea-ir").addEventListener("click", () => {
+      const id = ultimaTareaProyectoId;
+      cerrarUltimaTarea();
+      if (!id || !proyectos.some((x) => x.id === id)) return;
+      // Con el panel de la tarea abierto, se cierra antes de salir
+      if (!overlay.hidden) closeDetail();
+      goToProyecto(id);
+    });
+    document
+      .getElementById("ultima-tarea-descartar")
+      .addEventListener("click", cerrarUltimaTarea);
+    ultimaTareaOverlay.addEventListener("click", (e) => {
+      if (e.target === ultimaTareaOverlay) cerrarUltimaTarea();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !ultimaTareaOverlay.hidden) {
+        e.stopImmediatePropagation(); // no cierra también el panel de debajo
+        cerrarUltimaTarea();
+      }
+    });
   }
 
   // El estado tal como se lee en un byline: el completado, con su fecha
@@ -3964,14 +4460,36 @@
     detailTitle.classList.toggle("is-done", task.done);
     renderDetailState(task);
     renderAllLists();
+    if (valor === "completada") avisarSiUltimaTarea(task);
   });
 
   detailProject.addEventListener("change", () => {
     const task = getOpenTask();
     if (!task) return;
+    const antes = task.projectId;
     if (detailProject.value) task.projectId = detailProject.value;
     else delete task.projectId;
     saveOpenTask();
+    // Un proyecto que no está Empezado (o está apartado) esconde sus tareas
+    // de las listas: se avisa, para que no parezca que la tarea se ha perdido.
+    // No en las sin tipo ni en el Inbox, que no dependen de eso para verse.
+    const tipo = detailTypeOf();
+    if (
+      task.projectId &&
+      task.projectId !== antes &&
+      tipo !== "sinTipo" &&
+      tipo !== "inbox" &&
+      isTaskProyectoParado(task)
+    ) {
+      const p = taskProjectOf(task);
+      const motivo = proyectoEnEspera(p)
+        ? "está En espera"
+        : "está " + proyectoEstadoNombre(proyectoEstado(p)).toLowerCase();
+      alert(
+        "El proyecto «" + p.text + "» " + motivo + ": mientras no esté Empezado, " +
+          "la tarea no saldrá en las listas. La verás en la pestaña Tareas del proyecto."
+      );
+    }
     // Una tarea sin tipo solo se ve dentro de su proyecto: si se queda sin él,
     // vuelve a Tareas para no desaparecer de la app.
     if (!task.projectId && detailTypeOf() === "sinTipo") {
@@ -4235,10 +4753,11 @@
 
   // ¿Esta tarea está puesta en "Durante el día" (Hoy)? Las nuestras lo llevan
   // en `hoyDia`; las de otras apps no admiten campos propios y su fijado vive
-  // en `hoyFijadas` (o lo dice su plantilla, en lactancia). Ver hoyPinnedTasks.
+  // en `hoyFijadas` (o lo dice su plantilla, en lactancia y App tareas). Ver
+  // hoyPinnedTasks.
   function isEnHoy(task) {
     if (!task) return false;
-    if (task._lact || task._at) return isHoyFijada(task) || lactAutoHoy(task);
+    if (task._lact || task._at) return isHoyFijada(task) || externAutoHoy(task);
     return !!task.hoyDia;
   }
 
@@ -4258,7 +4777,9 @@
     // Agenda o el tablero del proyecto, no
     const porProyecto =
       !o.hideStar && !task.starred && tareaDestacadaPorProyecto(task);
-    const destacada = !!task.starred || porProyecto;
+    // `sinDestacado`: ni estrella ni fondo de destacada (la pestaña Tareas de
+    // un objetivo)
+    const destacada = !o.sinDestacado && (!!task.starred || porProyecto);
     const li = document.createElement("li");
     li.className =
       "task-item" +
@@ -4358,6 +4879,11 @@
 
     main.appendChild(span);
 
+    // "Notas" en el byline si tiene algo escrito en Notas (`showNota`, de
+    // momento solo el Inbox). Va dentro de `main`, así que tocarlo abre el
+    // panel como el resto de la fila.
+    const tieneNota = !!(o.showNota && task.note && task.note.trim());
+
     // 2ª línea: distintivo de Hoy, procedencia (Tareas / Recados), proyecto
     // asignado y fecha; los tres últimos separados por " · ".
     const dateText =
@@ -4369,7 +4895,7 @@
     const enHoy = !task.done && !o.hideHoy && isEnHoy(task);
     // Motivo de la espera: solo en la pestaña "En espera" (`showMotivo`)
     const motivo = o.showMotivo && task.enEspera ? task.esperaMotivo || "" : "";
-    if (enHoy || origin || project || dateText || motivo) {
+    if (enHoy || origin || project || dateText || motivo || tieneNota) {
       const dateLine = document.createElement("span");
       dateLine.className = "task-date";
       // Línea en curso (puede pasar a una segunda, ver `splitDateLine`)
@@ -4443,6 +4969,20 @@
         // Con el 🕑, como las que esperan por fecha ("A partir de …")
         line.appendChild(document.createTextNode("🕑 " + motivo));
       }
+      if (tieneNota) {
+        // Al final de la línea: un icono de nota en trazo y la palabra
+        addSep();
+        const notaEl = document.createElement("span");
+        notaEl.className = "task-nota";
+        notaEl.title = "Tiene notas";
+        notaEl.innerHTML =
+          '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">' +
+          '<path d="M6 3h9l4 4v14H6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>' +
+          '<path d="M15 3v4h4M9 12h7M9 16h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+          "</svg>";
+        notaEl.appendChild(document.createTextNode("Notas"));
+        line.appendChild(notaEl);
+      }
       main.appendChild(line);
     }
 
@@ -4487,10 +5027,39 @@
       }
     }
 
+    // 🤔 Pensamientos (`piensos`, las cinco listas): cada toque suma uno, como
+    // los aplausos de Medium. Solo en las pendientes. A 0 (`is-cero`) solo se
+    // ve al pasar el ratón por la fila; sin ratón, no sale (se añade el
+    // primero desde el panel).
+    let piensosBtn = null;
+    if (o.piensos && !task.done && !esAutomatica) {
+      const n = task.pensamientos || 0;
+      piensosBtn = document.createElement("button");
+      piensosBtn.type = "button";
+      piensosBtn.className = "piensos-btn" + (n ? "" : " is-cero");
+      piensosBtn.dataset.id = task.id;
+      piensosBtn.title = n
+        ? n + (n === 1 ? " pensamiento" : " pensamientos") + " · Añadir otro"
+        : "Añadir un pensamiento";
+      piensosBtn.setAttribute("aria-label", piensosBtn.title);
+      const emoji = document.createElement("span");
+      emoji.className = "piensos-emoji";
+      emoji.textContent = "🤔";
+      piensosBtn.appendChild(emoji);
+      if (n) {
+        const num = document.createElement("span");
+        num.className = "piensos-num";
+        num.textContent = n;
+        piensosBtn.appendChild(num);
+      }
+      piensosBtn.addEventListener("click", () => sumarPensamiento(task.id));
+    }
+
     // En las listas por día se arrastra desde el asa (como las de Agenda)
     if (o.dragHandle) li.appendChild(dayHandleEl());
     if (control) li.appendChild(control);
     li.appendChild(main);
+    if (piensosBtn) li.appendChild(piensosBtn);
     if (desorden) li.appendChild(desorden);
     if (trailing) li.appendChild(trailing);
     return li;
@@ -4675,8 +5244,10 @@
     }
   }
 
-  function renderList(ctx) {
-    if (!ctx.listEl) return; // contexto sin vista propia (tareas sin tipo)
+  // Las pendientes de una lista, en el orden en que las pinta (sin el filtro
+  // por proyecto de la cabecera). Lo comparten la lista y sus widgets de
+  // "Tiempo libre", para que los dos enseñen lo mismo y en el mismo orden.
+  function pendientesDeLista(ctx) {
     const items = ctx.filter ? ctx.items().filter(ctx.filter) : ctx.items();
     // Pendientes: con plannedRank, las copias de planificadas van primero; luego
     // las destacadas (también las que lo están por su proyecto); luego el
@@ -4695,24 +5266,58 @@
       .map((e) => e.task);
     // Tareas externas (App lactancia), agrupadas al principio de la lista.
     const extPending = ctx.externalPending ? ctx.externalPending() : [];
-    const extDone = ctx.externalDone ? ctx.externalDone() : [];
     // Items de otra lista que se muestran aquí (recados destacados), al final.
     const extraPending = ctx.extraPending ? ctx.extraPending() : [];
     // Orden propio de la lista, si lo tiene (En espera: por fecha). Si no, el
     // de siempre: externas, nativas y al final las prestadas de otra lista.
     const pendingJuntas = extPending.concat(pendingNativas, extraPending);
-    const pendingAll = ctx.sortPending
-      ? ctx.sortPending(pendingJuntas)
-      : pendingJuntas;
+    return ctx.sortPending ? ctx.sortPending(pendingJuntas) : pendingJuntas;
+  }
+
+  function renderList(ctx) {
+    if (!ctx.listEl) return; // contexto sin vista propia (tareas sin tipo)
+    const items = ctx.filter ? ctx.items().filter(ctx.filter) : ctx.items();
+    const pendingAll = pendientesDeLista(ctx);
+    // Completadas de otras apps (App lactancia), que van con las propias
+    const extDone = ctx.externalDone ? ctx.externalDone() : [];
     // Tabs: filtran la lista de pendientes. El resumen y las completadas
     // siguen contando la lista entera.
+    // Los proyectos elegidos que ya no existen se caen del filtro; sin
+    // ninguno, vuelve a "Todo"
+    const elegidos = ctx.proyectosElegidos;
+    if (elegidos) {
+      elegidos.forEach((id) => {
+        if (!proyectos.some((p) => p.id === id)) elegidos.delete(id);
+      });
+      if (ctx.tabFilter === "proyectos" && !elegidos.size) ctx.tabFilter = "all";
+    }
+    // Lo mismo con los objetivos elegidos que ya no existen
+    const objElegidos = ctx.objetivosElegidos;
+    if (objElegidos)
+      objElegidos.forEach((id) => {
+        if (!objetivos.some((o) => o.id === id)) objElegidos.delete(id);
+      });
+    const conObjetivos = !!(objElegidos && objElegidos.size);
     const tabValue = ctx.tabFilter || "all";
     const porTab = (arr, v) =>
       ctx.tabMatch && v !== "all" ? arr.filter((t) => ctx.tabMatch(t, v)) : arr;
-    const pending = porTab(pendingAll, tabValue);
+    // Filtro por objetivo: se suma al de proyecto
+    const porObjetivo = (arr) =>
+      conObjetivos ? arr.filter((t) => tareaEnObjetivos(t, [...objElegidos])) : arr;
+    // Búsqueda (las cinco listas): por el título y las notas, sin mayúsculas
+    // ni tildes. Se suma al filtro por proyecto y, a diferencia de él,
+    // filtra también las completadas.
+    const q = textoBuscable((ctx.busqueda || "").trim());
+    const coincide = (t) =>
+      !q || textoBuscable(t.text).includes(q) || textoBuscable(t.note).includes(q);
+    let pending = porObjetivo(porTab(pendingAll, tabValue)).filter(coincide);
+    // Orden elegido con el botón Ordenar (solo las pendientes)
+    const orden = ORDENES_LISTA.find((op) => op.id === ctx.orden);
+    if (orden && orden.cmp) pending = pending.slice().sort(orden.cmp);
     // Completadas: por fecha de completado, la más reciente primero.
     const done = items
       .filter((t) => t.done)
+      .filter(coincide)
       .concat(extDone)
       .slice()
       .sort((a, b) => {
@@ -4735,26 +5340,56 @@
     );
 
     ctx.emptyEl.hidden = pending.length !== 0;
-    if (ctx.emptyTexts && ctx.emptyTexts[tabValue])
-      ctx.emptyEl.textContent = ctx.emptyTexts[tabValue];
+    const claveVacio = q
+      ? "buscar"
+      : tabValue === "proyectos" && elegidos.size === 1
+      ? "proyecto"
+      : tabValue === "all" && conObjetivos
+      ? "objetivos"
+      : tabValue;
+    if (ctx.emptyTexts && ctx.emptyTexts[claveVacio])
+      ctx.emptyEl.textContent = ctx.emptyTexts[claveVacio];
 
     // Estado y contador de cada tab (sobre las pendientes, sin filtrar). En
     // un filtro con menú, las opciones se marcan con `aria-checked` y el
     // botón se queda resaltado mientras no esté en "Todo".
     if (ctx.tabsEl) {
+      if (ctx.objetivosEl) pintarFiltroObjetivos(ctx, pendingAll);
+      if (ctx.proyectosEl) pintarFiltroProyectos(ctx, pendingAll);
       ctx.tabsEl.querySelectorAll("[data-tab]").forEach((tab) => {
         const v = tab.dataset.tab;
         const n = porTab(pendingAll, v).length;
-        tab.textContent = tab.dataset.label + (n ? " (" + n + ")" : "");
-        const active = v === tabValue;
+        // Las de proyecto llevan delante su círculo: el texto va aparte
+        (tab.querySelector(".filtro-texto") || tab).textContent =
+          tab.dataset.label + (n ? " (" + n + ")" : "");
+        // Las de proyecto se marcan por separado (pueden ser varias)
+        const active = v.startsWith("p:")
+          ? tabValue === "proyectos" && elegidos.has(v.slice(2))
+          : v.startsWith("o:")
+          ? objElegidos.has(v.slice(2))
+          : v === tabValue;
         tab.classList.toggle("is-active", active);
+        const rol = tab.getAttribute("role") || "";
         tab.setAttribute(
-          tab.getAttribute("role") === "menuitemradio" ? "aria-checked" : "aria-selected",
+          rol.startsWith("menuitem") ? "aria-checked" : "aria-selected",
           active ? "true" : "false"
         );
       });
       if (ctx.filtroBtn)
-        ctx.filtroBtn.classList.toggle("is-filtrando", tabValue !== "all");
+        ctx.filtroBtn.classList.toggle("is-filtrando", tabValue !== "all" || conObjetivos);
+      if (ctx.limpiarEl) ctx.limpiarEl.hidden = tabValue === "all" && !conObjetivos;
+      if (ctx.ordenMenu) {
+        const actual = orden ? orden.id : "def";
+        ctx.ordenMenu.querySelectorAll("[data-orden]").forEach((op) =>
+          op.setAttribute(
+            "aria-checked",
+            op.dataset.orden === actual ? "true" : "false"
+          )
+        );
+        ctx.ordenBtn.classList.toggle("is-filtrando", actual !== "def");
+      }
+      if (ctx.chipsEl)
+        pintarChipsFiltro(ctx, tabValue, pending.length, pendingAll.length);
     }
 
     if (done.length === 0) ctx.doneVisible = false;
@@ -4783,6 +5418,9 @@
     }
 
     updateNavCounts();
+    // Cualquier cambio en una lista se ve también en su widget
+    renderTiempoLibre();
+    renderCompletados(); // y en los recuentos por día
   }
 
   /* ---------- Contadores de la navegación ----------
@@ -4902,6 +5540,1099 @@
     renderList(ctxInbox);
   }
 
+  /* ---------- "Completados": cuántas se completaron cada día ----------
+     Cuenta las tareas completadas de las cinco listas (Tareas, Digital,
+     Desarrollos, Compras y Recados) por su `completedAt`. Sin el Inbox, sin
+     las copias de rutinas (viven en `tasks` pero no son de la lista Tareas) y
+     sin las "sin tipo". Solo salen los días con alguna, del más reciente al
+     más antiguo, de 30 en 30 ("Mostrar más días"). */
+  const COMP_LISTAS = [
+    { id: "tareas", name: "Tareas", items: () => tasks.filter((t) => !t.sourcePlannedId) },
+    { id: "digital", name: "Digital", items: () => digital },
+    { id: "desarrollos", name: "Desarrollos", items: () => desarrollos },
+    { id: "compras", name: "Compras", items: () => compras },
+    { id: "recados", name: "Recados", items: () => recados },
+  ];
+  // Semana que se ve: 0 = la de ahora, 1 = la pasada… (en memoria)
+  let compSemana = 0;
+  const DIAS_SEMANA_CORTOS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+
+  // { iso: { total, porLista: { id: n }, tareas: [{ t, lista }] } }
+  function completadosPorDia() {
+    const out = {};
+    COMP_LISTAS.forEach((l) => {
+      l.items().forEach((t) => {
+        if (!t.done || !t.completedAt) return;
+        const d = (out[t.completedAt] = out[t.completedAt] || {
+          total: 0,
+          porLista: {},
+          tareas: [],
+        });
+        d.total++;
+        d.porLista[l.id] = (d.porLista[l.id] || 0) + 1;
+        d.tareas.push({ t, lista: l });
+      });
+    });
+    return out;
+  }
+
+  /* Modal con las tareas exactas de un día (botón "Ver" de cada fila). Solo
+     lectura: el texto, y debajo su lista y su proyecto. Va por listas, en el
+     orden de `COMP_LISTAS`. Se repinta si cambian los datos estando abierto
+     (y se cierra si el día se queda sin ninguna). */
+  const compDiaOverlay = document.getElementById("comp-dia-overlay");
+  let compDiaAbierto = null; // ISO del día que enseña el modal
+
+  function openCompDia(iso) {
+    if (!compDiaOverlay) return;
+    compDiaAbierto = iso;
+    compDiaOverlay.hidden = false;
+    renderCompDia();
+  }
+
+  function closeCompDia() {
+    if (!compDiaOverlay || compDiaOverlay.hidden) return;
+    compDiaOverlay.hidden = true;
+    compDiaAbierto = null;
+  }
+
+  function renderCompDia() {
+    if (!compDiaOverlay || compDiaOverlay.hidden || !compDiaAbierto) return;
+    const d = completadosPorDia()[compDiaAbierto];
+    if (!d) {
+      closeCompDia();
+      return;
+    }
+    const titulo = document.getElementById("comp-dia-title");
+    const etiqueta = compEtiquetaDia(compDiaAbierto);
+    titulo.textContent =
+      (etiqueta === "Hoy" || etiqueta === "Ayer" ? etiqueta : formatDate(compDiaAbierto)) +
+      " · " +
+      d.total +
+      (d.total === 1 ? " completada" : " completadas");
+    const ul = document.getElementById("comp-dia-list");
+    ul.innerHTML = "";
+    d.tareas.forEach(({ t, lista }) => {
+      const li = document.createElement("li");
+      li.className = "comp-dia-item";
+      const ico = document.createElement("span");
+      ico.className = "comp-dia-check";
+      ico.textContent = "✓";
+      ico.setAttribute("aria-hidden", "true");
+      const cuerpo = document.createElement("div");
+      cuerpo.className = "comp-dia-cuerpo";
+      const texto = document.createElement("span");
+      texto.className = "comp-dia-texto";
+      texto.textContent = t.text || "(sin título)";
+      const byline = document.createElement("span");
+      byline.className = "comp-dia-byline";
+      const p = taskProjectOf(t);
+      byline.textContent = lista.name + (p ? " · " + p.text : "");
+      cuerpo.append(texto, byline);
+      li.append(ico, cuerpo);
+      ul.appendChild(li);
+    });
+  }
+
+  if (compDiaOverlay) {
+    compDiaOverlay.addEventListener("click", (e) => {
+      if (e.target === compDiaOverlay) closeCompDia();
+    });
+    const cerrar = document.getElementById("comp-dia-close");
+    if (cerrar) cerrar.addEventListener("click", closeCompDia);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !compDiaOverlay.hidden) closeCompDia();
+    });
+  }
+
+  // "Hoy" / "Ayer" / "mié 4 nov" (y el año si no es el actual)
+  function compEtiquetaDia(iso) {
+    const rel = formatDateRel(iso);
+    if (rel === "hoy") return "Hoy";
+    if (rel === "ayer") return "Ayer";
+    const p = iso.split("-").map(Number);
+    const dow = new Date(p[0], p[1] - 1, p[2]).getDay();
+    const anio = String(p[0]) === todayISO().slice(0, 4) ? "" : " " + p[0];
+    return DIAS_SEMANA_CORTOS[dow] + " " + p[2] + " " + mesCorto(iso) + anio;
+  }
+
+  // Lunes de la semana de una fecha ISO
+  const lunesDe = (iso) => addDaysISO(iso, 1 - dowOf(iso));
+
+  // "9–15 nov" / "27 oct – 2 nov" (y el año si no es el actual)
+  function compRangoSemana(lunes) {
+    const dom = addDaysISO(lunes, 6);
+    const [y1, , d1] = lunes.split("-").map(Number);
+    const [y2, , d2] = dom.split("-").map(Number);
+    const anio = String(y2) === todayISO().slice(0, 4) ? "" : " " + y2;
+    if (y1 !== y2)
+      return d1 + " " + mesCorto(lunes) + " " + y1 + " – " + d2 + " " + mesCorto(dom) + anio;
+    if (mesCorto(lunes) === mesCorto(dom))
+      return d1 + "–" + d2 + " " + mesCorto(dom) + anio;
+    return d1 + " " + mesCorto(lunes) + " – " + d2 + " " + mesCorto(dom) + anio;
+  }
+
+  function compDiaEl(iso, d, hoy) {
+    const li = document.createElement("li");
+    li.className =
+      "comp-dia" + (iso === hoy ? " is-hoy" : "") + (d ? "" : " is-vacio");
+
+    const info = document.createElement("div");
+    info.className = "comp-info";
+    const fecha = document.createElement("span");
+    fecha.className = "comp-fecha";
+    fecha.textContent = compEtiquetaDia(iso);
+    info.appendChild(fecha);
+    if (d) {
+      const desglose = document.createElement("span");
+      desglose.className = "comp-desglose";
+      desglose.textContent = COMP_LISTAS.filter((l) => d.porLista[l.id])
+        .map((l) => l.name + " " + d.porLista[l.id])
+        .join(" · ");
+      info.appendChild(desglose);
+    }
+
+    const num = document.createElement("span");
+    num.className = "comp-num";
+    num.textContent = d ? d.total : 0;
+    li.append(info, num);
+
+    // Las tareas exactas de ese día, en un modal (sin ninguna, no hay botón,
+    // pero se guarda el hueco para que los números sigan alineados)
+    const ver = document.createElement("button");
+    ver.type = "button";
+    ver.className = "comp-ver";
+    ver.textContent = "Ver";
+    if (d) {
+      ver.setAttribute("aria-label", "Ver las completadas de " + compEtiquetaDia(iso));
+      ver.addEventListener("click", () => openCompDia(iso));
+    } else {
+      ver.style.visibility = "hidden";
+      ver.tabIndex = -1;
+      ver.setAttribute("aria-hidden", "true");
+    }
+    li.appendChild(ver);
+    return li;
+  }
+
+  function renderCompletados() {
+    const view = document.getElementById("view-completados");
+    const lista = document.getElementById("comp-dias");
+    // Solo con la vista delante: renderList lo llama a cada cambio
+    if (!view || !lista || view.hidden) return;
+    renderCompDia(); // el modal, si está abierto, sigue a los datos
+    const porDia = completadosPorDia();
+    const dias = Object.keys(porDia).sort();
+    const hoy = todayISO();
+    const lunesHoy = lunesDe(hoy);
+    const lunes = addDaysISO(lunesHoy, -7 * compSemana);
+    const domingo = addDaysISO(lunes, 6);
+    const hayAlguna = dias.length > 0;
+
+    const empty = document.getElementById("comp-empty");
+    if (empty) empty.hidden = hayAlguna;
+    const pager = document.getElementById("comp-semana");
+    if (pager) pager.hidden = !hayAlguna;
+
+    // Paginador: ‹ semana anterior (si hay algo más antiguo) · › siguiente
+    // (hasta la de ahora)
+    const etiqueta = document.getElementById("comp-semana-label");
+    if (etiqueta)
+      etiqueta.textContent =
+        (compSemana === 0
+          ? "Esta semana · "
+          : compSemana === 1
+          ? "Semana pasada · "
+          : "") + compRangoSemana(lunes);
+    const prev = document.getElementById("comp-semana-prev");
+    const next = document.getElementById("comp-semana-next");
+    if (prev) prev.disabled = !hayAlguna || dias[0] >= lunes;
+    if (next) next.disabled = compSemana === 0;
+
+    // Resumen: las de la semana que se ve
+    const total = dias
+      .filter((d) => d >= lunes && d <= domingo)
+      .reduce((s, d) => s + porDia[d].total, 0);
+    const summary = document.getElementById("comp-summary");
+    if (summary)
+      summary.textContent = !hayAlguna
+        ? ""
+        : total === 1
+        ? "1 completada esta semana"
+        : total + " completadas esta semana";
+
+    // Los siete días (sin los que aún no han llegado), del más reciente al
+    // más antiguo; los que no tienen ninguna, con un 0 y apagados
+    lista.innerHTML = "";
+    if (!hayAlguna) return;
+    for (let i = 6; i >= 0; i--) {
+      const iso = addDaysISO(lunes, i);
+      if (iso > hoy) continue;
+      lista.appendChild(compDiaEl(iso, porDia[iso], hoy));
+    }
+  }
+
+  {
+    const prev = document.getElementById("comp-semana-prev");
+    const next = document.getElementById("comp-semana-next");
+    if (prev)
+      prev.addEventListener("click", () => {
+        compSemana++;
+        renderCompletados();
+      });
+    if (next)
+      next.addEventListener("click", () => {
+        if (compSemana > 0) compSemana--;
+        renderCompletados();
+      });
+  }
+
+  /* ---------- "Tiempo libre": panel de widgets ----------
+     Cada widget asoma a una lista: sus primeras pendientes (las mismas y en
+     el mismo orden que la lista, `pendientesDeLista`), con las filas de
+     siempre (`createTaskItem`), así que se completan, se destacan y se abren
+     desde aquí. "Ver todas" lleva a la lista. Se añaden con "+ Añadir widget"
+     (una lista puede tener varios) y se quitan con su ×. */
+  const TL_LISTAS = [
+    { id: "inbox", name: "📥 Inbox", label: "Inbox", ctx: () => ctxInbox },
+    { id: "tareas", name: "Tareas", ctx: () => ctxTareas },
+    { id: "digital", name: "Digital", ctx: () => ctxDigital },
+    { id: "desarrollos", name: "Desarrollos", ctx: () => ctxDesarrollos },
+    { id: "compras", name: "Compras", ctx: () => ctxCompras },
+    { id: "recados", name: "Recados", ctx: () => ctxRecados },
+  ];
+  const TL_POR_WIDGET = 5; // tareas que enseña cada widget
+  let tlSecRenombrar = null; // sección recién creada: se abre para nombrarla
+  let arrastrandoTl = false; // mientras se arrastra un widget no se repinta
+  // Modo edición (botón "✏️ Editar" de la cabecera, como el de Hoy): solo en
+  // él se añaden, quitan y reordenan widgets y se gestionan las secciones
+  let tlEditMode = false;
+
+  const tlListaDe = (id) => TL_LISTAS.find((l) => l.id === id) || null;
+
+  // Los widgets que se pueden pintar (uno de una lista que ya no existe, no)
+  function tlWidgetsVivos() {
+    return tiempoLibreWidgets.filter((w) => tlListaDe(w.lista));
+  }
+
+  function renderTiempoLibre() {
+    const view = document.getElementById("view-tiempolibre");
+    const grid = document.getElementById("tl-widgets");
+    // Solo con la vista delante: renderList lo llama a cada cambio, y al
+    // entrar en ella se pinta entera (activateView)
+    if (!view || !grid || view.hidden) return;
+    if (arrastrandoTl) return; // se pinta al soltar
+    // Con el nombre de una sección a medio escribir, no se repinta (se
+    // perdería): se pinta al terminar
+    if (grid.querySelector(".tl-sec-input")) return;
+    const vivos = tlWidgetsVivos();
+    renderTlAddMenu();
+    pintarTlEditMode();
+    document.getElementById("tl-empty").hidden =
+      vivos.length > 0 || (tlEditMode && tiempoLibreSecciones.length > 0);
+    grid.innerHTML = "";
+    // Arriba, los que no están en ninguna sección (o en una que ya no existe)
+    const ids = new Set(tiempoLibreSecciones.map((s) => s.id));
+    grid.appendChild(
+      tlSeccionEl(null, vivos.filter((w) => !w.seccion || !ids.has(w.seccion)))
+    );
+    tiempoLibreSecciones.forEach((s) => {
+      const suyos = vivos.filter((w) => w.seccion === s.id);
+      // Fuera de edición, una sección vacía no se enseña
+      if (suyos.length || tlEditMode) grid.appendChild(tlSeccionEl(s, suyos));
+    });
+    if (tlSecRenombrar) {
+      const id = tlSecRenombrar;
+      tlSecRenombrar = null;
+      empezarRenombrarTlSec(id);
+    }
+  }
+
+  /* Secciones: agrupan widgets, como las de Hoy agrupan tareas. Se crean con
+     "+ Nueva sección" (al final del panel), se renombran con ✎, se pliegan
+     tocando su cabecera y se borran con 🗑 (sus widgets pasan a "sin
+     sección", arriba del todo). Los widgets entran y salen arrastrándolos. */
+
+  function tlSeccionEl(s, widgets) {
+    const wrap = document.createElement("section");
+    wrap.className = "tl-sec" + (s ? "" : " is-sin");
+    wrap.dataset.sec = s ? s.id : "";
+
+    // Cabecera: solo el título; en modo edición, además ✎ y 🗑
+    if (s) {
+      const head = document.createElement("header");
+      head.className = "tl-sec-head";
+      const titulo = document.createElement("h2");
+      titulo.className = "tl-sec-title";
+      titulo.textContent = s.name;
+      head.appendChild(titulo);
+      if (tlEditMode) {
+        const renombrar = document.createElement("button");
+        renombrar.type = "button";
+        renombrar.className = "tl-sec-btn";
+        renombrar.textContent = "✎";
+        renombrar.title = "Renombrar sección";
+        renombrar.setAttribute("aria-label", "Renombrar la sección " + s.name);
+        renombrar.addEventListener("click", () => empezarRenombrarTlSec(s.id));
+        // Asa para reordenar las secciones (ver el arrastre de `tl-widgets`)
+        const asa = document.createElement("span");
+        asa.className = "tl-widget-asa tl-sec-asa";
+        asa.textContent = "⠿";
+        asa.title = "Arrastrar para reordenar la sección";
+        asa.setAttribute("aria-hidden", "true");
+        head.prepend(asa);
+        const borrar = document.createElement("button");
+        borrar.type = "button";
+        borrar.className = "tl-sec-btn is-borrar";
+        borrar.textContent = "🗑";
+        borrar.title = "Eliminar sección";
+        borrar.setAttribute("aria-label", "Eliminar la sección " + s.name);
+        borrar.addEventListener("click", () => borrarTlSec(s.id));
+        head.append(renombrar, borrar);
+      }
+      wrap.appendChild(head);
+    }
+
+    const body = document.createElement("div");
+    body.className = "tl-sec-body";
+    widgets.forEach((w) => body.appendChild(tlWidgetEl(w)));
+    if (s && tlEditMode) {
+      const vacia = document.createElement("p");
+      vacia.className = "tl-sec-vacia";
+      vacia.textContent = "Arrastra aquí un widget por su asa ⠿";
+      body.appendChild(vacia);
+    }
+    wrap.appendChild(body);
+    return wrap;
+  }
+
+  /* Abrir una lista desde un widget (su nombre o "Ver todas") deja abajo, en
+     el centro, un chip para volver a Tiempo libre. Dura TL_VOLVER_MS; se va
+     antes si se toca o si se cambia a otra vista (`activateView`). */
+  const TL_VOLVER_MS = 8000;
+
+  function irDesdeTiempoLibre(vista) {
+    goToView(vista);
+    const chip = document.getElementById("tl-volver");
+    if (!chip) return;
+    tlVolverVista = vista;
+    chip.hidden = false;
+    centrarTlVolver();
+    clearTimeout(tlVolverTimer);
+    tlVolverTimer = setTimeout(ocultarTlVolver, TL_VOLVER_MS);
+  }
+
+  function ocultarTlVolver() {
+    clearTimeout(tlVolverTimer);
+    tlVolverTimer = null;
+    tlVolverVista = null;
+    const chip = document.getElementById("tl-volver");
+    if (chip) chip.hidden = true;
+  }
+
+  // Centrado sobre el contenido de la pestaña (`.app-main`), no sobre la
+  // ventana: en escritorio, el rail y la barra lateral quedan a la izquierda
+  function centrarTlVolver() {
+    const chip = document.getElementById("tl-volver");
+    const main = document.querySelector(".app-main");
+    if (!chip || chip.hidden || !main) return;
+    const r = main.getBoundingClientRect();
+    chip.style.left = r.left + r.width / 2 + "px";
+  }
+
+  {
+    window.addEventListener("resize", centrarTlVolver);
+    const chip = document.getElementById("tl-volver");
+    if (chip)
+      chip.addEventListener("click", () => {
+        ocultarTlVolver();
+        goToView("tiempolibre");
+      });
+  }
+
+  // Modo edición: "✏️ Editar" / "✓ Listo", como el de Hoy. Se sale solo al
+  // dejar la pestaña (`activateView`).
+  function setTlEditMode(on) {
+    tlEditMode = on;
+    if (!on) abrirTlAddMenu(false);
+    pintarTlEditMode();
+    renderTiempoLibre();
+  }
+
+  function pintarTlEditMode() {
+    const btn = document.getElementById("tl-edit-btn");
+    if (btn) {
+      btn.textContent = tlEditMode ? "✓ Listo" : "✏️ Editar";
+      btn.classList.toggle("is-active", tlEditMode);
+      btn.setAttribute("aria-pressed", tlEditMode ? "true" : "false");
+    }
+    const add = document.getElementById("tl-add");
+    if (add) add.hidden = !tlEditMode;
+    const addSec = document.getElementById("tl-add-section");
+    if (addSec) addSec.hidden = !tlEditMode;
+  }
+
+  {
+    const btn = document.getElementById("tl-edit-btn");
+    if (btn) btn.addEventListener("click", () => setTlEditMode(!tlEditMode));
+  }
+
+  function addTlSeccion() {
+    const id = newId();
+    tiempoLibreSecciones = tiempoLibreSecciones.concat([
+      { id, name: "Nueva sección" },
+    ]);
+    saveTlSecciones();
+    tlSecRenombrar = id; // que se abra para escribir su nombre
+    renderTiempoLibre();
+  }
+
+  // El nombre se escribe en la propia cabecera: Enter o salir del campo lo
+  // guardan, Escape lo descarta, y vacío se queda el que tenía
+  function empezarRenombrarTlSec(id) {
+    const grid = document.getElementById("tl-widgets");
+    const s = tiempoLibreSecciones.find((x) => x.id === id);
+    const wrap =
+      grid && [...grid.querySelectorAll(".tl-sec")].find((el) => el.dataset.sec === id);
+    const titulo = wrap && wrap.querySelector(".tl-sec-title");
+    if (!s || !titulo) return;
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "tl-sec-input";
+    input.maxLength = 80;
+    input.value = s.name;
+    input.setAttribute("aria-label", "Nombre de la sección");
+    let hecho = false;
+    const terminar = (guardar) => {
+      if (hecho) return;
+      hecho = true;
+      const nombre = input.value.trim();
+      input.remove(); // así renderTiempoLibre ya puede pintar
+      if (guardar && nombre && nombre !== s.name) {
+        tiempoLibreSecciones = tiempoLibreSecciones.map((x) =>
+          x.id === id ? { ...x, name: nombre } : x
+        );
+        saveTlSecciones();
+      }
+      renderTiempoLibre();
+    };
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        terminar(true);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        terminar(false);
+      }
+    });
+    input.addEventListener("blur", () => terminar(true));
+    input.addEventListener("click", (e) => e.stopPropagation());
+    titulo.replaceWith(input);
+    input.focus();
+    input.select();
+  }
+
+  function borrarTlSec(id) {
+    const s = tiempoLibreSecciones.find((x) => x.id === id);
+    if (!s) return;
+    const n = tlWidgetsVivos().filter((w) => w.seccion === id).length;
+    if (
+      n &&
+      !confirm(
+        '¿Eliminar la sección "' +
+          s.name +
+          '"? Sus ' +
+          (n === 1 ? "widget pasa" : n + " widgets pasan") +
+          " a estar fuera de las secciones."
+      )
+    )
+      return;
+    rememberDeleted(id);
+    tiempoLibreSecciones = tiempoLibreSecciones.filter((x) => x.id !== id);
+    if (tiempoLibreWidgets.some((w) => w.seccion === id)) {
+      tiempoLibreWidgets = tiempoLibreWidgets.map((w) => {
+        if (w.seccion !== id) return w;
+        const nuevo = { ...w };
+        delete nuevo.seccion;
+        return nuevo;
+      });
+      saveTiempoLibre();
+    }
+    saveTlSecciones();
+    renderTiempoLibre();
+  }
+
+  {
+    const btn = document.getElementById("tl-add-section");
+    if (btn) btn.addEventListener("click", addTlSeccion);
+  }
+
+  /* Filtros de un widget (su ⚙️): los mismos de la cabecera de su lista
+     (solo el de proyecto: ni ordenar ni buscar), pero guardado en el propio
+     widget (`filtro`), así que se queda puesto y se sincroniza. Solo los
+     widgets de las cinco listas con filtro (no el Inbox). `filtro` es
+     `{ proyecto: "sin"|"con"|"proyectos", proyectos: [ids] }`; con "Todo",
+     el widget no lleva `filtro`. */
+  const tlTieneAjustes = (ctx) => !!ctx.proyectosElegidos;
+
+  // El filtro de un widget, completo y saneado: los proyectos que ya no
+  // existen se caen y, sin ninguno, vuelve a "Todo"
+  function tlFiltroDe(w) {
+    const f = (w && w.filtro) || {};
+    let proyecto = ["sin", "con", "proyectos"].includes(f.proyecto) ? f.proyecto : "all";
+    const lista = Array.isArray(f.proyectos)
+      ? f.proyectos
+      : f.proyectos && typeof f.proyectos === "object"
+      ? Object.values(f.proyectos)
+      : [];
+    const ids = lista.filter((id) => proyectos.some((p) => p.id === id));
+    if (proyecto === "proyectos" && !ids.length) proyecto = "all";
+    return { proyecto, proyectos: proyecto === "proyectos" ? ids : [] };
+  }
+
+  const tlFiltroActivo = (f) => f.proyecto !== "all";
+
+  // Las pendientes de la lista, con el filtro del widget aplicado (como hace
+  // `renderList` con el de la cabecera)
+  function tlFiltrar(pendientes, f) {
+    let arr = pendientes;
+    if (f.proyecto !== "all") {
+      const ids = new Set(f.proyectos);
+      arr = arr.filter((t) => {
+        const p = taskProjectOf(t);
+        if (f.proyecto === "proyectos") return !!p && ids.has(p.id);
+        return (f.proyecto === "con") === !!p;
+      });
+    }
+    return arr;
+  }
+
+  // El byline del widget: los filtros puestos, en una línea de solo lectura
+  function tlFiltroTexto(f) {
+    const partes = [];
+    if (f.proyecto === "sin") partes.push("Sin proyecto");
+    else if (f.proyecto === "con") partes.push("Con proyecto");
+    else if (f.proyecto === "proyectos") {
+      const nombres = proyectos
+        .filter((p) => f.proyectos.includes(p.id))
+        .map((p) => p.text || "Sin nombre")
+        .sort((a, b) => a.localeCompare(b, "es"));
+      partes.push((nombres.length === 1 ? "Proyecto: " : "Proyectos: ") + nombres.join(", "));
+    }
+    return partes.join(" · ");
+  }
+
+  // "Ver todas" de un widget con filtro abre la lista con ese mismo filtro
+  // puesto en su cabecera (en memoria, como si se hubiera elegido allí), y
+  // sin búsqueda ni orden, para que salgan las mismas que en el widget
+  function tlFiltroALista(ctx, f) {
+    ctx.proyectosElegidos.clear();
+    ctx.objetivosElegidos.clear();
+    f.proyectos.forEach((id) => ctx.proyectosElegidos.add(id));
+    ctx.tabFilter = f.proyecto;
+    ctx.orden = "def";
+    cerrarBuscador(ctx);
+    renderList(ctx);
+  }
+
+  /* Modal de ajustes de un widget: se edita un borrador y solo "Guardar" lo
+     pasa al widget. Proyecto: Todo / Sin / Con (pastillas) o proyectos
+     concretos (casillas, varios a la vez), como el menú de la lista. */
+  const tlAjustesOverlay = document.getElementById("tl-ajustes-overlay");
+  const tlAjustesForm = document.getElementById("tl-ajustes-form");
+  const tlAjustesTitle = document.getElementById("tl-ajustes-title");
+  const tlAjustesProyecto = document.getElementById("tl-ajustes-proyecto");
+  const tlAjustesProyectos = document.getElementById("tl-ajustes-proyectos");
+  let tlAjustesId = null;
+  let tlAjustesDraft = null; // { proyecto, proyectos: Set }
+
+  const TL_AJUSTES_PROYECTO = [
+    { id: "all", name: "Todo" },
+    { id: "sin", name: "Sin proyecto" },
+    { id: "con", name: "Con proyecto" },
+  ];
+
+  function pastillas(cont, opciones, actual, attr) {
+    cont.innerHTML = "";
+    opciones.forEach((op) => {
+      const on = op.id === actual;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "task-tab" + (on ? " is-active" : "");
+      b.dataset[attr] = op.id;
+      b.textContent = op.name;
+      b.setAttribute("role", "radio");
+      b.setAttribute("aria-checked", on ? "true" : "false");
+      cont.appendChild(b);
+    });
+  }
+
+  function renderTlAjustes() {
+    const w = tiempoLibreWidgets.find((x) => x.id === tlAjustesId);
+    const lista = w && tlListaDe(w.lista);
+    if (!lista) return;
+    const d = tlAjustesDraft;
+    pastillas(tlAjustesProyecto, TL_AJUSTES_PROYECTO, d.proyecto === "proyectos" ? null : d.proyecto, "proyecto");
+    // Los proyectos con alguna pendiente en la lista, más los elegidos
+    const ids = new Set(d.proyectos);
+    pendientesDeLista(lista.ctx()).forEach((t) => {
+      const p = taskProjectOf(t);
+      if (p) ids.add(p.id);
+    });
+    const lp = proyectos
+      .filter((p) => ids.has(p.id))
+      .sort((a, b) => (a.text || "").localeCompare(b.text || "", "es"));
+    const scroll = tlAjustesProyectos.scrollTop;
+    tlAjustesProyectos.innerHTML = "";
+    tlAjustesProyectos.hidden = !lp.length;
+    if (lp.length) {
+      const titulo = document.createElement("div");
+      titulo.className = "filtro-titulo";
+      titulo.textContent = "Proyectos concretos";
+      tlAjustesProyectos.appendChild(titulo);
+    }
+    lp.forEach((p) => {
+      const op = document.createElement("button");
+      op.type = "button";
+      op.className = "filtro-opcion";
+      op.dataset.p = p.id;
+      op.setAttribute("role", "checkbox");
+      op.setAttribute("aria-checked", d.proyectos.has(p.id) ? "true" : "false");
+      const punto = document.createElement("span");
+      punto.className = "filtro-punto";
+      const col = proyectoCatColores(p.category);
+      if (col) punto.style.background = col.text;
+      else punto.classList.add("is-vacio");
+      const texto = document.createElement("span");
+      texto.className = "filtro-texto";
+      texto.textContent = p.text || "Sin nombre";
+      op.title = texto.textContent;
+      op.append(punto, texto);
+      tlAjustesProyectos.appendChild(op);
+    });
+    tlAjustesProyectos.scrollTop = scroll;
+  }
+
+  function openTlAjustes(id) {
+    const w = tiempoLibreWidgets.find((x) => x.id === id);
+    const lista = w && tlListaDe(w.lista);
+    if (!lista) return;
+    const f = tlFiltroDe(w);
+    tlAjustesId = id;
+    tlAjustesDraft = { proyecto: f.proyecto, proyectos: new Set(f.proyectos) };
+    tlAjustesTitle.textContent = "Ajustes del widget · " + (lista.label || lista.name);
+    renderTlAjustes();
+    tlAjustesOverlay.hidden = false;
+  }
+
+  function closeTlAjustes() {
+    if (tlAjustesOverlay.hidden) return;
+    tlAjustesOverlay.hidden = true;
+    tlAjustesId = null;
+    tlAjustesDraft = null;
+  }
+
+  tlAjustesProyecto.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-proyecto]");
+    if (!b) return;
+    tlAjustesDraft.proyecto = b.dataset.proyecto;
+    tlAjustesDraft.proyectos.clear();
+    renderTlAjustes();
+  });
+  tlAjustesProyectos.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-p]");
+    if (!b) return;
+    const d = tlAjustesDraft;
+    if (d.proyectos.has(b.dataset.p)) d.proyectos.delete(b.dataset.p);
+    else d.proyectos.add(b.dataset.p);
+    d.proyecto = d.proyectos.size ? "proyectos" : "all";
+    renderTlAjustes();
+  });
+  document.getElementById("tl-ajustes-limpiar").addEventListener("click", () => {
+    tlAjustesDraft = { proyecto: "all", proyectos: new Set() };
+    renderTlAjustes();
+  });
+  document.getElementById("tl-ajustes-cancel").addEventListener("click", closeTlAjustes);
+  tlAjustesOverlay.addEventListener("click", (e) => {
+    if (e.target === tlAjustesOverlay) closeTlAjustes();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !tlAjustesOverlay.hidden) closeTlAjustes();
+  });
+  tlAjustesForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const id = tlAjustesId;
+    const d = tlAjustesDraft;
+    if (!id || !d) return;
+    const filtro = {};
+    if (d.proyecto === "proyectos" && d.proyectos.size) {
+      filtro.proyecto = "proyectos";
+      filtro.proyectos = [...d.proyectos];
+    } else if (d.proyecto === "sin" || d.proyecto === "con") filtro.proyecto = d.proyecto;
+    tiempoLibreWidgets = tiempoLibreWidgets.map((w) => {
+      if (w.id !== id) return w;
+      const nuevo = { ...w };
+      if (Object.keys(filtro).length) nuevo.filtro = filtro;
+      else delete nuevo.filtro;
+      return nuevo;
+    });
+    closeTlAjustes();
+    saveTiempoLibre();
+    renderTiempoLibre();
+  });
+
+  function tlWidgetEl(w) {
+    const lista = tlListaDe(w.lista);
+    const ctx = lista.ctx();
+    const conAjustes = tlTieneAjustes(ctx);
+    const filtro = conAjustes ? tlFiltroDe(w) : null;
+    const filtrado = !!filtro && tlFiltroActivo(filtro);
+    const pendientes = filtrado
+      ? tlFiltrar(pendientesDeLista(ctx), filtro)
+      : pendientesDeLista(ctx);
+    const originOf = (t) => (ctx.originOf ? ctx.originOf(t) : null);
+
+    const card = document.createElement("section");
+    card.className = "tl-widget";
+    if (w.plegado) card.classList.add("is-plegado");
+    card.dataset.id = w.id;
+
+    const head = document.createElement("header");
+    head.className = "tl-widget-head";
+    // Asa para reordenar (ver el arrastre de `tl-widgets`)
+    const asa = document.createElement("span");
+    asa.className = "tl-widget-asa";
+    asa.textContent = "⠿";
+    asa.title = "Arrastrar para reordenar";
+    asa.setAttribute("aria-hidden", "true");
+    // Plegar / desplegar: el triángulo y el hueco libre de la cabecera
+    const flecha = document.createElement("button");
+    flecha.type = "button";
+    flecha.className = "tl-widget-plegar";
+    flecha.textContent = "▼";
+    flecha.title = w.plegado ? "Desplegar" : "Plegar";
+    flecha.setAttribute("aria-expanded", w.plegado ? "false" : "true");
+    flecha.setAttribute("aria-label", (w.plegado ? "Desplegar " : "Plegar ") + lista.name);
+    flecha.addEventListener("click", () => toggleTlWidgetPlegado(w.id));
+    head.addEventListener("click", (e) => {
+      if (e.target === head) toggleTlWidgetPlegado(w.id);
+    });
+    const titulo = document.createElement("button");
+    titulo.type = "button";
+    titulo.className = "tl-widget-title";
+    titulo.textContent = lista.name;
+    titulo.title = "Ir a " + (lista.label || lista.name);
+    // Como "Ver todas": con filtro, la lista se abre con ese filtro puesto
+    titulo.addEventListener("click", () => {
+      if (filtrado) tlFiltroALista(ctx, filtro);
+      irDesdeTiempoLibre(lista.id);
+    });
+    const n = document.createElement("span");
+    n.className = "tl-widget-count";
+    n.textContent = pendientes.length;
+    n.title = pendientes.length === 1 ? "1 pendiente" : pendientes.length + " pendientes";
+    const quitar = document.createElement("button");
+    quitar.type = "button";
+    quitar.className = "tl-widget-quitar";
+    quitar.textContent = "×";
+    quitar.title = "Quitar widget";
+    quitar.setAttribute("aria-label", "Quitar el widget " + lista.name);
+    quitar.addEventListener("click", () => quitarTlWidget(w.id));
+    // ⚙️ Ajustes (los filtros del widget), solo en modo edición
+    const ajustes = document.createElement("button");
+    ajustes.type = "button";
+    ajustes.className = "tl-widget-ajustes";
+    ajustes.textContent = "⚙️";
+    ajustes.title = "Ajustes del widget";
+    ajustes.setAttribute("aria-label", "Ajustes del widget " + lista.name);
+    ajustes.addEventListener("click", () => openTlAjustes(w.id));
+    // El asa y la × solo en modo edición
+    // El número de pendientes, solo fuera de edición
+    if (tlEditMode) head.append(asa, flecha, titulo);
+    else head.append(flecha, titulo, n);
+    if (conAjustes && tlEditMode) head.appendChild(ajustes);
+    if (tlEditMode) head.appendChild(quitar);
+    card.appendChild(head);
+
+    // Byline: los filtros puestos, solo para leer (se ve también plegado)
+    if (filtrado) {
+      const byline = document.createElement("p");
+      byline.className = "tl-widget-filtro";
+      byline.textContent = tlFiltroTexto(filtro);
+      byline.title = byline.textContent;
+      card.appendChild(byline);
+    }
+
+    const ul = document.createElement("ul");
+    ul.className = "task-list tl-widget-list";
+    pendientes
+      .slice(0, TL_POR_WIDGET)
+      .forEach((t) => ul.appendChild(createTaskItem(t, originOf(t), ctx.itemOpts)));
+
+    card.appendChild(ul);
+
+    if (!pendientes.length) {
+      const vacio = document.createElement("p");
+      vacio.className = "tl-widget-vacio";
+      vacio.textContent = filtrado ? "Nada pendiente con estos filtros" : "Nada pendiente 🎉";
+      card.appendChild(vacio);
+    }
+
+    const ver = document.createElement("button");
+    ver.type = "button";
+    ver.className = "tl-ver-todas";
+    ver.textContent = "Ver todas (" + pendientes.length + ") →";
+    ver.addEventListener("click", () => {
+      if (filtrado) tlFiltroALista(ctx, filtro);
+      irDesdeTiempoLibre(lista.id);
+    });
+    card.appendChild(ver);
+    return card;
+  }
+
+  function addTlWidget(listaId) {
+    if (!tlListaDe(listaId)) return;
+    tiempoLibreWidgets = tiempoLibreWidgets.concat([
+      { id: newId(), lista: listaId },
+    ]);
+    saveTiempoLibre();
+    renderTiempoLibre();
+  }
+
+  // Plegado: se guarda en el propio widget (`plegado: true`), así que viaja
+  // con los demás datos del panel
+  function toggleTlWidgetPlegado(id) {
+    tiempoLibreWidgets = tiempoLibreWidgets.map((w) => {
+      if (w.id !== id) return w;
+      const nuevo = { ...w };
+      if (w.plegado) delete nuevo.plegado;
+      else nuevo.plegado = true;
+      return nuevo;
+    });
+    saveTiempoLibre();
+    renderTiempoLibre();
+  }
+
+  /* Reordenar y cambiar de sección: se agarra el widget por su asa (⠿). La
+     sección de destino es la primera cuyo final quede por debajo del puntero
+     (o la última); dentro de ella, el widget va delante del primero cuyo
+     centro quede por debajo. Al soltar se guardan el orden y las
+     secciones. Mientras tanto no se repinta. Solo en modo edición, que es
+     cuando el widget lleva su asa.
+     Las secciones se reordenan igual, por el asa ⠿ de su cabecera: cada
+     una conserva su contenido mientras tanto (como en Hoy), y la arrastrada
+     va delante de la primera cuyo centro quede por debajo del puntero. La
+     de "sin sección" se queda siempre arriba. */
+  {
+    const grid = document.getElementById("tl-widgets");
+    let card = null;
+    let secArr = null; // sección que se está arrastrando
+    let movido = false;
+
+    function soltarSeccion() {
+      secArr.classList.remove("is-arrastrando");
+      grid.classList.remove("is-ordenando-secs");
+      secArr = null;
+      arrastrandoTl = false;
+      if (movido) {
+        const orden = [...grid.querySelectorAll(".tl-sec:not(.is-sin)")].map(
+          (el) => el.dataset.sec
+        );
+        const pos = (x) => {
+          const i = orden.indexOf(x.id);
+          return i === -1 ? Infinity : i; // las no pintadas (vacías), al final
+        };
+        tiempoLibreSecciones = tiempoLibreSecciones
+          .map((x, i) => ({ x, i }))
+          .sort((a, b) => pos(a.x) - pos(b.x) || a.i - b.i)
+          .map(({ x }) => x);
+        saveTlSecciones();
+      }
+      renderTiempoLibre();
+    }
+
+    function soltarTl() {
+      if (secArr) return soltarSeccion();
+      if (!card) return;
+      card.classList.remove("is-arrastrando");
+      grid.classList.remove("is-ordenando");
+      card = null;
+      arrastrandoTl = false;
+      if (!movido) return;
+      // El orden y la sección de cada uno, tal como han quedado en pantalla
+      const orden = [];
+      const seccionDe = new Map();
+      grid.querySelectorAll(".tl-sec").forEach((sec) => {
+        sec.querySelectorAll(".tl-sec-body > .tl-widget").forEach((el) => {
+          orden.push(el.dataset.id);
+          seccionDe.set(el.dataset.id, sec.dataset.sec);
+        });
+      });
+      const pos = (w) => {
+        const i = orden.indexOf(w.id);
+        return i === -1 ? Infinity : i; // los no pintados, al final
+      };
+      tiempoLibreWidgets = tiempoLibreWidgets
+        .map((w, i) => ({ w, i }))
+        .sort((a, b) => pos(a.w) - pos(b.w) || a.i - b.i)
+        .map(({ w }) => {
+          if (!seccionDe.has(w.id)) return w;
+          const sec = seccionDe.get(w.id);
+          if ((w.seccion || "") === sec) return w;
+          const nuevo = { ...w };
+          if (sec) nuevo.seccion = sec;
+          else delete nuevo.seccion;
+          return nuevo;
+        });
+      saveTiempoLibre();
+      renderTiempoLibre();
+    }
+
+    if (grid) {
+      grid.addEventListener("pointerdown", (e) => {
+        if (e.button && e.button !== 0) return;
+        if (!tlEditMode) return;
+        const asaSec = e.target.closest(".tl-sec-asa");
+        if (asaSec) {
+          secArr = asaSec.closest(".tl-sec");
+          if (!secArr) return;
+          e.preventDefault();
+          movido = false;
+          arrastrandoTl = true;
+          secArr.classList.add("is-arrastrando");
+          grid.classList.add("is-ordenando-secs");
+          try {
+            asaSec.setPointerCapture(e.pointerId);
+          } catch (err) {
+            /* no es crítico */
+          }
+          return;
+        }
+        const asa = e.target.closest(".tl-widget-asa");
+        if (!asa) return;
+        card = asa.closest(".tl-widget");
+        if (!card) return;
+        e.preventDefault();
+        movido = false;
+        arrastrandoTl = true;
+        card.classList.add("is-arrastrando");
+        grid.classList.add("is-ordenando");
+        try {
+          asa.setPointerCapture(e.pointerId);
+        } catch (err) {
+          /* no es crítico */
+        }
+      });
+
+      grid.addEventListener("pointermove", (e) => {
+        if (secArr) {
+          e.preventDefault();
+          const otra = [...grid.querySelectorAll(".tl-sec:not(.is-sin)")].find(
+            (el) => {
+              if (el === secArr) return false;
+              const r = el.getBoundingClientRect();
+              return e.clientY < r.top + r.height / 2;
+            }
+          );
+          if (otra) {
+            if (secArr.nextElementSibling !== otra) {
+              grid.insertBefore(secArr, otra);
+              movido = true;
+            }
+          } else if (grid.lastElementChild !== secArr) {
+            grid.appendChild(secArr);
+            movido = true;
+          }
+          return;
+        }
+        if (!card) return;
+        e.preventDefault();
+        const secs = [...grid.querySelectorAll(".tl-sec")];
+        if (!secs.length) return;
+        const sec =
+          secs.find((el) => e.clientY < el.getBoundingClientRect().bottom) ||
+          secs[secs.length - 1];
+        const body = sec.querySelector(".tl-sec-body");
+        const otra = [...body.querySelectorAll(":scope > .tl-widget")].find(
+          (el) => {
+            if (el === card) return false;
+            const r = el.getBoundingClientRect();
+            return e.clientY < r.top + r.height / 2;
+          }
+        );
+        if (otra) {
+          if (card.nextElementSibling !== otra) {
+            body.insertBefore(card, otra);
+            movido = true;
+          }
+        } else {
+          const cards = body.querySelectorAll(":scope > .tl-widget");
+          if (cards[cards.length - 1] !== card) {
+            // Al final de los widgets (el aviso de vacía va detrás)
+            body.insertBefore(card, body.querySelector(".tl-sec-vacia"));
+            movido = true;
+          }
+        }
+      });
+
+      grid.addEventListener("pointerup", soltarTl);
+      grid.addEventListener("pointercancel", soltarTl);
+    }
+  }
+
+  function quitarTlWidget(id) {
+    rememberDeleted(id); // que no vuelva si la nube aún no se enteró
+    tiempoLibreWidgets = tiempoLibreWidgets.filter((w) => w.id !== id);
+    saveTiempoLibre();
+    renderTiempoLibre();
+  }
+
+  // "+ Añadir widget": un menú con las listas que aún no tienen el suyo
+  // Ofrece siempre todas las listas: una puede tener varios widgets
+  function renderTlAddMenu() {
+    const btn = document.getElementById("tl-add-btn");
+    const menu = document.getElementById("tl-add-menu");
+    if (!btn || !menu) return;
+    menu.innerHTML = "";
+    TL_LISTAS.forEach((l) => {
+      const op = document.createElement("button");
+      op.type = "button";
+      op.className = "filtro-opcion";
+      op.setAttribute("role", "menuitem");
+      op.textContent = l.name;
+      op.addEventListener("click", () => {
+        abrirTlAddMenu(false);
+        addTlWidget(l.id);
+      });
+      menu.appendChild(op);
+    });
+  }
+
+  function abrirTlAddMenu(abrir) {
+    const btn = document.getElementById("tl-add-btn");
+    const menu = document.getElementById("tl-add-menu");
+    if (!btn || !menu) return;
+    menu.hidden = !abrir;
+    btn.setAttribute("aria-expanded", abrir ? "true" : "false");
+  }
+
+  {
+    const btn = document.getElementById("tl-add-btn");
+    if (btn)
+      btn.addEventListener("click", () => {
+        const menu = document.getElementById("tl-add-menu");
+        abrirTlAddMenu(menu.hidden);
+      });
+    // Un toque fuera o Escape lo cierran
+    document.addEventListener("pointerdown", (e) => {
+      const wrap = document.getElementById("tl-add");
+      if (wrap && !wrap.contains(e.target)) abrirTlAddMenu(false);
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") abrirTlAddMenu(false);
+    });
+  }
+
   /* ---------- Eventos ---------- */
   // Tabs de filtro: "Destacadas" por procedencia; Tareas / Compras / Recados
   // por proyecto (botón con menú: elegir una opción cierra el menú)
@@ -4915,17 +6646,111 @@
   ].forEach((ctx) => {
     if (!ctx.tabsEl) return;
     ctx.tabsEl.addEventListener("click", (e) => {
+      const limpiar = e.target.closest(".filtro-limpiar");
       const tab = e.target.closest("[data-tab]");
-      if (!tab) return;
-      ctx.tabFilter = tab.dataset.tab;
-      if (ctx.filtroBtn) abrirFiltro(ctx, false);
+      if (!tab && !limpiar) return;
+      const elegidos = ctx.proyectosElegidos;
+      const v = limpiar ? "all" : tab.dataset.tab;
+      const objElegidos = ctx.objetivosElegidos;
+      if (objElegidos && v.startsWith("o:")) {
+        // Un objetivo: se marca o desmarca y el menú sigue abierto. Se suma
+        // a los proyectos elegidos; "Sin" / "Con proyecto" no tienen sentido
+        // con él, así que vuelven a "Todo".
+        const id = v.slice(2);
+        if (objElegidos.has(id)) objElegidos.delete(id);
+        else objElegidos.add(id);
+        if (ctx.tabFilter === "sin" || ctx.tabFilter === "con") ctx.tabFilter = "all";
+      } else if (elegidos && v.startsWith("p:")) {
+        // Un proyecto: se marca o desmarca y el menú sigue abierto, para
+        // poder elegir varios
+        const id = v.slice(2);
+        if (elegidos.has(id)) elegidos.delete(id);
+        else elegidos.add(id);
+        ctx.tabFilter = elegidos.size ? "proyectos" : "all";
+      } else {
+        if (elegidos) elegidos.clear();
+        if (objElegidos) objElegidos.clear();
+        ctx.tabFilter = v;
+        if (ctx.filtroBtn) abrirFiltro(ctx, false);
+      }
       renderList(ctx);
     });
+    // La × de una chip quita ese filtro: un proyecto se desmarca (sin
+    // ninguno, vuelve a "Todo"); Sin / Con proyecto y "Limpiar todo",
+    // a "Todo"
+    if (ctx.chipsEl)
+      ctx.chipsEl.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-quitar]");
+        if (!b) return;
+        const v = b.dataset.quitar;
+        const elegidos = ctx.proyectosElegidos;
+        if (v === "buscar" || v === "all") cerrarBuscador(ctx);
+        if (v === "orden" || v === "all") ctx.orden = "def";
+        if (v.startsWith("o:")) ctx.objetivosElegidos.delete(v.slice(2));
+        else if (v !== "buscar" && v !== "orden") {
+          if (v.startsWith("p:")) elegidos.delete(v.slice(2));
+          else elegidos.clear();
+          if (v === "all") ctx.objetivosElegidos.clear();
+          ctx.tabFilter = elegidos.size ? "proyectos" : "all";
+        }
+        renderList(ctx);
+      });
+    // Ordenar: el botón abre su menú; elegir una opción la aplica y lo cierra
+    if (ctx.ordenBtn) {
+      ctx.ordenBtn.addEventListener("click", () =>
+        abrirOrden(ctx, ctx.ordenMenu.hidden)
+      );
+      ctx.ordenMenu.addEventListener("click", (e) => {
+        const op = e.target.closest("[data-orden]");
+        if (!op) return;
+        ctx.orden = op.dataset.orden;
+        abrirOrden(ctx, false);
+        renderList(ctx);
+      });
+    }
+    // Buscador: la lupa abre el campo (y lo enfoca) o, abierto, lo cierra y
+    // borra la búsqueda. Escape en el campo, lo mismo.
+    if (ctx.buscarBtn) {
+      ctx.buscarBtn.addEventListener("click", () => {
+        if (ctx.buscarWrap.hidden) {
+          ctx.buscarWrap.hidden = false;
+          ctx.buscarBtn.setAttribute("aria-expanded", "true");
+          ctx.buscarInput.focus();
+        } else {
+          cerrarBuscador(ctx);
+          renderList(ctx);
+        }
+      });
+      ctx.buscarInput.addEventListener("input", () => {
+        ctx.busqueda = ctx.buscarInput.value;
+        renderList(ctx);
+      });
+      ctx.buscarInput.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape") return;
+        e.stopPropagation();
+        cerrarBuscador(ctx);
+        renderList(ctx);
+      });
+    }
     if (!ctx.filtroBtn) return;
     ctx.filtroBtn.addEventListener("click", () =>
       abrirFiltro(ctx, ctx.tabsEl.hidden)
     );
   });
+
+  // Borra la búsqueda de una lista y esconde su campo (no repinta)
+  function cerrarBuscador(ctx) {
+    if (!ctx.buscarWrap) return;
+    ctx.busqueda = "";
+    ctx.buscarInput.value = "";
+    ctx.buscarWrap.hidden = true;
+    ctx.buscarBtn.setAttribute("aria-expanded", "false");
+  }
+
+  function abrirOrden(ctx, abrir) {
+    ctx.ordenMenu.hidden = !abrir;
+    ctx.ordenBtn.setAttribute("aria-expanded", abrir ? "true" : "false");
+  }
 
   function abrirFiltro(ctx, abrir) {
     ctx.tabsEl.hidden = !abrir;
@@ -4941,8 +6766,15 @@
       ctxCompras,
       ctxRecados,
     ].forEach((ctx) => {
-      if (ctx.tabsEl.hidden) return;
       if (e.type === "keydown" && e.key !== "Escape") return;
+      // El de Ordenar, igual
+      if (
+        ctx.ordenMenu &&
+        !ctx.ordenMenu.hidden &&
+        !(e.type === "pointerdown" && ctx.ordenMenu.parentNode.contains(e.target))
+      )
+        abrirOrden(ctx, false);
+      if (ctx.tabsEl.hidden) return;
       if (e.type === "pointerdown" && ctx.tabsEl.parentNode.contains(e.target))
         return;
       abrirFiltro(ctx, false);
@@ -4951,38 +6783,12 @@
   document.addEventListener("pointerdown", cerrarFiltros);
   document.addEventListener("keydown", cerrarFiltros);
 
-  form.addEventListener("submit", (e) => {
-    e.preventDefault();
-    addTaskTo(ctxTareas, input.value);
-    input.value = "";
-    input.focus();
-  });
-
-  recadosForm.addEventListener("submit", (e) => {
-    e.preventDefault();
-    addTaskTo(ctxRecados, recadosInput.value);
-    recadosInput.value = "";
-    recadosInput.focus();
-  });
-
-  comprasForm.addEventListener("submit", (e) => {
-    e.preventDefault();
-    addTaskTo(ctxCompras, comprasInput.value);
-    comprasInput.value = "";
-    comprasInput.focus();
-  });
-
-  // Digital y Desarrollos: formulario, completadas y "Borrar completadas"
+  // Las cinco listas no tienen formulario: sus tareas se crean desde el ＋.
+  // Digital y Desarrollos: completadas y "Borrar completadas"
   [
-    [ctxDigital, digitalForm, digitalInput, digitalClearDone],
-    [ctxDesarrollos, desarrollosForm, desarrollosInput, desarrollosClearDone],
-  ].forEach(([ctx, formEl, inputEl, clearEl]) => {
-    formEl.addEventListener("submit", (e) => {
-      e.preventDefault();
-      addTaskTo(ctx, inputEl.value);
-      inputEl.value = "";
-      inputEl.focus();
-    });
+    [ctxDigital, digitalClearDone],
+    [ctxDesarrollos, desarrollosClearDone],
+  ].forEach(([ctx, clearEl]) => {
     ctx.toggleBtn.addEventListener("click", () => {
       ctx.doneVisible = !ctx.doneVisible;
       renderList(ctx);
@@ -5255,12 +7061,14 @@
     "rutinas",
     "espera",
     "agenda",
+    "tiempolibre", // Tiempo libre: panel de widgets de las listas
     "inbox",
     "tareas",
     "digital",
     "desarrollos",
     "compras",
     "recados",
+    "completados", // Completados: cuántas se completaron cada día
     "repeticiones",
     "planificadas",
     "proyectos",
@@ -5322,6 +7130,14 @@
   // ese proyecto, que es como se vuelve al mismo sitio al recargar la página.
   function activateView(view, proyectoId) {
     if (VIEWS.indexOf(view) === -1) view = "tareas"; // por defecto
+    // El chip de volver a Tiempo libre solo acompaña a la lista que se abrió
+    if (tlVolverVista && view !== tlVolverVista) ocultarTlVolver();
+    // Al dejar Tiempo libre se sale de su modo edición
+    if (tlEditMode && view !== "tiempolibre") {
+      tlEditMode = false;
+      abrirTlAddMenu(false);
+      pintarTlEditMode();
+    }
     currentView = view;
     // Sección del rail a la que pertenece la vista
     const section = sectionOfView(view);
@@ -5352,7 +7168,10 @@
     // Proyectos ocupa todo el ancho; el resto de vistas van en columna estrecha
     const main = document.querySelector(".app-main");
     if (main)
-      main.classList.toggle("is-wide", view === "proyectos" || view === "gtd");
+      main.classList.toggle(
+        "is-wide",
+        view === "proyectos" || view === "gtd"
+      );
     if (view === "hoy") renderHoy();
     else if (view === "agenda") renderAgenda();
     else if (view === "tareas") render();
@@ -5365,7 +7184,11 @@
     else if (view === "digital") renderDigital();
     else if (view === "desarrollos") renderDesarrollos();
     else if (view === "inbox") renderInbox();
-    else if (view === "gtd") {
+    else if (view === "tiempolibre") renderTiempoLibre();
+    else if (view === "completados") {
+      compSemana = 0; // se entra siempre por la semana de ahora
+      renderCompletados();
+    } else if (view === "gtd") {
       // GTD no se carga al arrancar: solo la primera vez que se entra
       const frame = document.getElementById("gtd-frame");
       if (frame && !frame.getAttribute("src"))
@@ -5434,6 +7257,109 @@
     });
   });
 
+  /* ---------- Orden de las cinco listas (Tareas, Digital, Desarrollos,
+     Compras, Recados) ----------
+     Se cambia arrastrando la pestaña en la barra lateral, sin asa: con el
+     botón pulsado, al moverse unos píxeles empieza el arrastre (un clic
+     quieto sigue abriendo la lista). El orden (`ordenListas`) se aplica
+     también al menú Tareas de móvil. */
+  let arrastrandoLista = false;
+
+  function aplicarOrdenListas() {
+    const pos = (el) => {
+      const i = ordenListas.indexOf(el.dataset.view);
+      return i === -1 ? Infinity : i; // las que no estén, al final
+    };
+    ["nav-listas", "menu-listas"].forEach((id) => {
+      const c = document.getElementById(id);
+      if (!c || (arrastrandoLista && id === "nav-listas")) return;
+      [...c.children]
+        .map((el, i) => ({ el, i }))
+        .sort((a, b) => pos(a.el) - pos(b.el) || a.i - b.i)
+        .forEach((e) => c.appendChild(e.el));
+    });
+  }
+
+  {
+    const cont = document.getElementById("nav-listas");
+    const UMBRAL_PX = 5; // lo que hay que mover para que sea arrastre
+    let item = null;
+    let startY = 0;
+    let movido = false;
+
+    const tragarClic = (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+    };
+
+    function soltar() {
+      if (!item) return;
+      const fue = arrastrandoLista;
+      item.classList.remove("is-arrastrando");
+      cont.classList.remove("is-ordenando");
+      item = null;
+      arrastrandoLista = false;
+      if (!fue) return; // un clic normal: lo abre su listener
+      // Tras soltar, el navegador dispara un clic que abriría la lista
+      cont.addEventListener("click", tragarClic, { capture: true, once: true });
+      setTimeout(() => cont.removeEventListener("click", tragarClic, true), 350);
+      if (!movido) return;
+      ordenListas = [...cont.children].map((el) => el.dataset.view);
+      saveOrdenListas();
+      aplicarOrdenListas(); // el menú de móvil, al día
+    }
+
+    if (cont) {
+      cont.addEventListener("pointerdown", (e) => {
+        if (e.button && e.button !== 0) return;
+        const el = e.target.closest(".app-nav-item[data-view]");
+        if (!el) return;
+        item = el;
+        startY = e.clientY;
+        movido = false;
+      });
+
+      cont.addEventListener("pointermove", (e) => {
+        if (!item) return;
+        if (!arrastrandoLista) {
+          // Se soltó fuera antes de empezar: ya no hay nada agarrado
+          if (e.buttons === 0) {
+            item = null;
+            return;
+          }
+          if (Math.abs(e.clientY - startY) < UMBRAL_PX) return;
+          arrastrandoLista = true;
+          item.classList.add("is-arrastrando");
+          cont.classList.add("is-ordenando");
+          try {
+            item.setPointerCapture(e.pointerId);
+          } catch (err) {
+            /* no es crítico */
+          }
+        }
+        e.preventDefault();
+        // Delante de la primera cuyo centro quede por debajo del puntero
+        const otra = [...cont.children].find((el) => {
+          if (el === item) return false;
+          const r = el.getBoundingClientRect();
+          return e.clientY < r.top + r.height / 2;
+        });
+        if (otra) {
+          if (item.nextElementSibling !== otra) {
+            cont.insertBefore(item, otra);
+            movido = true;
+          }
+        } else if (cont.lastElementChild !== item) {
+          cont.appendChild(item);
+          movido = true;
+        }
+      });
+
+      cont.addEventListener("pointerup", soltar);
+      cont.addEventListener("pointercancel", soltar);
+    }
+  }
+
   // Rail: cambia de sección y entra por donde se dejó (o por su vista inicial)
   if (appRail) {
     appRail.addEventListener("click", (e) => {
@@ -5461,6 +7387,7 @@
   // Vistas que cuelgan del botón "Tareas": con cualquiera de ellas abierta, el
   // resaltado de la barra va ahí, porque ninguna tiene botón propio.
   const TAREAS_MENU_VIEWS = [
+    "tiempolibre",
     "rutinas",
     "espera",
     "inbox",
@@ -5469,6 +7396,7 @@
     "desarrollos",
     "compras",
     "recados",
+    "completados",
   ];
 
   const menuAbierto = () => barMenus.find((m) => !m.hidden) || null;
@@ -5612,6 +7540,12 @@
   function openFab() {
     fabShowTypeStep();
     fabOverlay.hidden = false;
+  }
+  // El ＋ de la cabecera de una lista: el mismo modal, ya en el paso 2 con
+  // el tipo de esa lista (el ‹ sigue llevando a elegir otro tipo)
+  function openFabCon(type) {
+    fabOverlay.hidden = false;
+    fabShowFormStep(type);
   }
   function closeFab() {
     fabOverlay.hidden = true;
@@ -6147,7 +8081,7 @@
   // interruptor desaparece. "En espera" también la saca de Hoy.
   function taskEnDuranteElDia(task) {
     if (!task) return false;
-    if (task._lact || task._at) return isHoyFijada(task) || lactAutoHoy(task);
+    if (task._lact || task._at) return isHoyFijada(task) || externAutoHoy(task);
     return !!task.hoyDia && !isTaskWaiting(task);
   }
 
@@ -7297,7 +9231,7 @@
       .forEach((t) => out.push(t));
     atareasPending()
       .concat(atareasDone().filter((t) => fijadaDoneOf(t) === todayISO()))
-      .filter((t) => isHoyFijada(t))
+      .filter((t) => isHoyFijada(t) || atAutoHoy(t))
       .sort((a, b) => a._at.index - b._at.index)
       .forEach((t) => out.push(t));
     return out;
@@ -7482,7 +9416,17 @@
     atareasDone().forEach((t) => {
       const key = hoyExternKey(t);
       const i = key ? fijadaIndex(key) : -1;
-      if (i === -1 || fijadaDoneAt(hoyFijadas[i])) return;
+      if (i === -1) {
+        // Va a Hoy por su plantilla y no tenía registro: se crea uno de solo
+        // estado (`a`). Solo si es la de hoy: no sabemos cuándo se completaron
+        // las de días anteriores, y apuntarles hoy las sacaría todas a Hoy.
+        if (key && atAutoHoy(t) && t._at.date === todayISO()) {
+          hoyFijadas.push(fijadaConCampos(null, key, { d: todayISO() }));
+          cambios = true;
+        }
+        return;
+      }
+      if (fijadaDoneAt(hoyFijadas[i])) return;
       // Completada: se apunta hoy, sin tocar lo demás (p. ej. el posponer)
       hoyFijadas[i] = fijadaConCampos(hoyFijadas[i], key, { d: todayISO() });
       cambios = true;
@@ -7989,7 +9933,12 @@
     proyectoOpenId = id;
     objetivoOpenId = null;
     objetivoVuelta = vuelta || null;
-    objetivoVueltaPagina = objetivoPagina === "lista" ? "lista" : "proyectos";
+    objetivoVueltaPagina =
+      objetivoPagina === "lista" ||
+      objetivoPagina === "tareas" ||
+      objetivoPagina === "espera"
+        ? objetivoPagina
+        : "proyectos";
     proyectoPagina = proyectoPaginaInicial();
     comentariosAbiertos.clear(); // los comentarios empiezan plegados
     // Cada proyecto se abre por su diagrama; si lo tiene apagado, por su lista
@@ -8321,6 +10270,7 @@
     }
     e.ctx.save();
     renderAllLists(); // repinta su lista de origen y este board
+    if (estado === "completada") avisarSiUltimaTarea(task);
   }
 
   function enableBoardDrag(container) {
@@ -8651,6 +10601,41 @@
     lz.ajustar(maxY);
   }
 
+  // El post-it de una tarea, sin posición ni gestos: su texto y su pie
+  function tareaPostitEl(task, origin, estadoId) {
+    const nota = document.createElement("div");
+    nota.className = "postit estado-" + estadoId + (task.done ? " is-done" : "");
+    nota.dataset.id = task.id;
+    nota.title = task.text;
+
+    const texto = document.createElement("span");
+    texto.className = "postit-text";
+    texto.textContent = task.text;
+    // Pie: lista de origen a la izquierda y estado a la derecha. El estado
+    // aquí solo se consulta; se cambia en el panel de la tarea. Las tareas
+    // sin tipo no vienen de ninguna lista: van sin etiqueta.
+    const pie = document.createElement("div");
+    pie.className = "postit-foot";
+    const origen = document.createElement("span");
+    origen.className = "postit-origin";
+    origen.textContent = origin || "";
+    pie.appendChild(origen);
+    // El estado se lee de la propia tarjeta: Completada y En proceso la
+    // tiñen y ponen su icono en la esquina; Sin empezar (blanca) y
+    // Bloqueada (apagada) no llevan nada.
+    const icono = POSTIT_STATE_ICONS[estadoId];
+    if (icono) {
+      const estado = document.createElement("span");
+      estado.className = "postit-check";
+      estado.textContent = icono;
+      estado.title = taskStateName(estadoId);
+      estado.setAttribute("aria-label", taskStateName(estadoId));
+      pie.appendChild(estado);
+    }
+    nota.append(texto, pie);
+    return nota;
+  }
+
   function renderProyectoGrafo(proyecto, entries) {
     const devolverScroll = conservarScrollLienzo(proyectoTasksCanvas, proyecto.id);
     proyectoTasksCanvas.innerHTML = "";
@@ -8671,39 +10656,9 @@
     entries.forEach((e, i) => {
       const pos = postitPos(proyecto, e.task.id, i, columnas);
       const estadoId = taskStateOf(e.task, bloqueadas);
-      const nota = document.createElement("div");
-      nota.className =
-        "postit estado-" + estadoId + (e.task.done ? " is-done" : "");
-      nota.dataset.id = e.task.id;
+      const nota = tareaPostitEl(e.task, e.origin, estadoId);
       nota.style.left = pos.x + "px";
       nota.style.top = pos.y + "px";
-      nota.title = e.task.text;
-
-      const texto = document.createElement("span");
-      texto.className = "postit-text";
-      texto.textContent = e.task.text;
-      // Pie: lista de origen a la izquierda y estado a la derecha. El estado
-      // aquí solo se consulta; se cambia en el panel de la tarea. Las tareas
-      // sin tipo no vienen de ninguna lista: van sin etiqueta.
-      const pie = document.createElement("div");
-      pie.className = "postit-foot";
-      const origen = document.createElement("span");
-      origen.className = "postit-origin";
-      origen.textContent = e.origin || "";
-      pie.appendChild(origen);
-      // El estado se lee de la propia tarjeta: Completada y En proceso la
-      // tiñen y ponen su icono en la esquina; Sin empezar (blanca) y
-      // Bloqueada (apagada) no llevan nada.
-      const icono = POSTIT_STATE_ICONS[estadoId];
-      if (icono) {
-        const estado = document.createElement("span");
-        estado.className = "postit-check";
-        estado.textContent = icono;
-        estado.title = taskStateName(estadoId);
-        estado.setAttribute("aria-label", taskStateName(estadoId));
-        pie.appendChild(estado);
-      }
-      nota.append(texto, pie);
 
       // Botón para empezar una flecha hacia otra tarea (no en solo lectura)
       if (!grafoSoloLectura()) {
@@ -10415,37 +12370,58 @@
     lz.pintar();
   });
 
-  // Desde la cabecera: cae arriba a la izquierda del lienzo, y ya se arrastra
-  proyectoTextoAddBtn.addEventListener("click", () => openTextoNew(16, 56));
+  // Desde la cabecera: al aceptar, sigue al cursor hasta que se toque el lienzo
+  proyectoTextoAddBtn.addEventListener("click", () => openTextoNew(null, null));
 
-  /* Colocar un texto nuevo con el cursor: ya escrito, va pegado al puntero
-     (un fantasma en el body, con el zoom del lienzo, que no se pierde si el
-     lienzo se repinta) y nace donde se toque el lienzo, con su esquina en la
-     punta del cursor. Un toque fuera del lienzo o Escape lo descartan. */
-  let colocandoTexto = null; // { lz, text, tipo, fantasma }
+  /* Colocar algo nuevo con el cursor (un texto, una tarea en el diagrama de un
+     proyecto o un proyecto en el de un objetivo): va pegado al puntero (un fantasma en el body, con el zoom
+     del lienzo, que no se pierde si el lienzo se repinta) y nace donde se
+     toque el lienzo, con su esquina en la punta del cursor. Un toque fuera
+     del lienzo o Escape lo descartan. */
+  let colocando = null; // { lz, fantasma, alColocar(lienzo, punto) }
+
+  function empezarColocar(lz, fantasma, alColocar) {
+    cancelarColocar();
+    fantasma.hidden = true; // hasta que el puntero entre en el lienzo
+    document.body.appendChild(fantasma);
+    document.body.classList.add("is-colocando");
+    colocando = { lz: lz, fantasma: fantasma, alColocar: alColocar };
+  }
 
   function empezarColocarTexto(lz, text, tipo) {
-    cancelarColocarTexto();
     const fantasma = document.createElement("div");
     fantasma.className =
       "proyecto-texto texto-fantasma" + (tipo === "body" ? " is-body" : "");
     fantasma.textContent = text;
-    fantasma.hidden = true; // hasta que el puntero entre en el lienzo
-    document.body.appendChild(fantasma);
-    document.body.classList.add("is-colocando-texto");
-    colocandoTexto = { lz: lz, text: text, tipo: tipo, fantasma: fantasma };
+    empezarColocar(lz, fantasma, (abierto, p) => {
+      addTexto(abierto, text, p.x, p.y, tipo);
+      abierto.pintar();
+    });
   }
 
-  function cancelarColocarTexto() {
-    if (!colocandoTexto) return;
-    colocandoTexto.fantasma.remove();
-    colocandoTexto = null;
-    document.body.classList.remove("is-colocando-texto");
+  // Con la misma pinta que tendrá en el diagrama, sin sus botones
+  function empezarColocarProyecto(objetivo, proyecto) {
+    const fantasma = objetivoPostitEl(objetivo, proyecto, {});
+    fantasma.classList.add("postit-fantasma");
+    fantasma.querySelectorAll(".postit-link").forEach((b) => b.remove());
+    empezarColocar(lienzoDeObjetivo(objetivo), fantasma, (abierto, p) => {
+      addProyectoAObjetivo(abierto.dueno.id, proyecto.id, {
+        x: Math.max(0, p.x),
+        y: Math.max(0, p.y),
+      });
+    });
+  }
+
+  function cancelarColocar() {
+    if (!colocando) return;
+    colocando.fantasma.remove();
+    colocando = null;
+    document.body.classList.remove("is-colocando");
   }
 
   // ¿Está el puntero sobre el lienzo en el que se coloca?
   function enLienzoColocando(e) {
-    const canvas = colocandoTexto.lz.canvas;
+    const canvas = colocando.lz.canvas;
     if (canvas.offsetParent === null) return false; // ya no se ve
     const r = canvas.getBoundingClientRect();
     return (
@@ -10457,12 +12433,12 @@
   }
 
   document.addEventListener("pointermove", (e) => {
-    if (!colocandoTexto) return;
-    const f = colocandoTexto.fantasma;
+    if (!colocando) return;
+    const f = colocando.fantasma;
     f.hidden = !enLienzoColocando(e);
     f.style.left = e.clientX + "px";
     f.style.top = e.clientY + "px";
-    f.style.transform = "scale(" + zoomDe(colocandoTexto.lz.canvas) + ")";
+    f.style.transform = "scale(" + zoomDe(colocando.lz.canvas) + ")";
   });
 
   // En captura: el toque es para colocar, no llega a lo que haya debajo
@@ -10471,19 +12447,17 @@
   document.addEventListener(
     "pointerdown",
     (e) => {
-      if (!colocandoTexto) return;
+      if (!colocando) return;
       e.preventDefault();
       e.stopPropagation();
       tragarClicColocar = true;
-      const c = colocandoTexto;
+      const c = colocando;
       const abierto = lienzoAbierto();
       const mismo = abierto && abierto.dueno.id === c.lz.dueno.id;
       const dentro = mismo && enLienzoColocando(e);
-      cancelarColocarTexto();
+      cancelarColocar();
       if (!dentro) return;
-      const p = puntoEnLienzo(abierto.canvas, e);
-      addTexto(abierto, c.text, p.x, p.y, c.tipo);
-      abierto.pintar();
+      c.alColocar(abierto, puntoEnLienzo(abierto.canvas, e));
     },
     true
   );
@@ -10498,7 +12472,7 @@
     true
   );
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") cancelarColocarTexto();
+    if (e.key === "Escape") cancelarColocar();
   });
 
   /* ---------- Nueva tarea dentro de un proyecto ----------
@@ -10560,11 +12534,38 @@
     } else if (esEstadoManual(proyectoTaskEstado)) {
       nueva.projectState = proyectoTaskEstado;
     }
-    const ctx = CTX_BY_TYPE[proyectoTaskListSel.value]();
-    ctx.items().unshift(nueva);
-    ctx.save();
+    const lista = proyectoTaskListSel.value;
+    const ctx = CTX_BY_TYPE[lista]();
+    const crear = () => {
+      ctx.items().unshift(nueva);
+      ctx.save();
+      renderAllLists(); // repinta su lista de origen y esta página
+    };
     closeProyectoTaskNew();
-    renderAllLists(); // repinta su lista de origen y esta página
+    // Con el diagrama a la vista, no existe hasta que se coloca con el cursor
+    const conDiagrama =
+      proyectoTasksTab === "grafo" &&
+      proyectoTasksCanvas.offsetParent !== null &&
+      !grafoSoloLectura();
+    if (!conDiagrama) {
+      crear();
+      return;
+    }
+    const fantasma = tareaPostitEl(
+      nueva,
+      ORIGEN[lista],
+      taskStateOf(nueva, proyectoBlockedIds(item))
+    );
+    fantasma.classList.add("postit-fantasma");
+    empezarColocar(lienzoDeProyecto(item), fantasma, (abierto, p) => {
+      savePostitPos(
+        abierto.dueno,
+        nueva.id,
+        Math.max(0, p.x),
+        Math.max(0, p.y)
+      );
+      crear();
+    });
   });
 
   proyectoTasksTabs.addEventListener("click", (e) => {
@@ -11082,15 +13083,43 @@
       proyectosNavItemsEl.append(fila, titulo);
       [
         { id: "notas", name: "Notas", sepDespues: true },
-        { id: "proyectos", name: "Proyectos" },
-        { id: "lista", name: "Lista de proyectos" },
+        // Agrupadas en dos secciones, cada una con su título encima
+        { id: "proyectos", name: "Diagrama", seccionAntes: "Proyectos" },
+        { id: "lista", name: "Lista" },
+        // Las tareas de sus proyectos, con el contador de pendientes (como
+        // la pestaña Tareas de un proyecto, también a 0)
+        {
+          id: "tareas",
+          name: "Tareas",
+          seccionAntes: "Tareas",
+          n: objetivoTareas(getObjetivoOpen()).filter((e) => !e.task.done)
+            .length,
+        },
+        // Las que esperan, que no salen en "Tareas"
+        {
+          id: "espera",
+          name: "En espera",
+          n: objetivoTareas(getObjetivoOpen(), true).length,
+        },
       ].forEach((pag) => {
+        if (pag.seccionAntes) {
+          const h = document.createElement("h3");
+          h.className = "app-nav-seccion";
+          h.textContent = pag.seccionAntes;
+          proyectosNavItemsEl.appendChild(h);
+        }
         const on = objetivoPagina === pag.id;
         const b = document.createElement("button");
         b.type = "button";
         b.className = "app-nav-item" + (on ? " is-active" : "");
         if (on) b.setAttribute("aria-current", "page");
         b.textContent = pag.name;
+        if (pag.n !== undefined) {
+          const badge = document.createElement("span");
+          badge.className = "nav-count";
+          badge.textContent = String(pag.n);
+          b.appendChild(badge);
+        }
         b.addEventListener("click", () => {
           if (objetivoPagina === pag.id) return;
           objetivoPagina = pag.id;
@@ -11509,7 +13538,7 @@
     // vez de "Proyectos"
     if (proyectosTitleEl)
       proyectosTitleEl.textContent = enLista
-        ? "Lista de proyectos"
+        ? "Lista"
         : proyectosEnTipo()
         ? proyectoTipoNombre(proyectosSel.id)
         : proyectosSel.eje === "todos"
@@ -12242,32 +14271,280 @@
     saveObjetivos
   );
 
+  /* ---------- Pestaña "Tareas" del objetivo ----------
+     Las tareas de todos sus proyectos asignados (los del diagrama y los
+     pendientes), un bloque plegable por proyecto en el orden del objetivo.
+     Arriba las pendientes de cada uno; las completadas, todas juntas al
+     final, plegadas como en las listas. */
+  const objetivoTareasEl = document.getElementById("objetivo-tareas");
+  const objetivoTareasList = document.getElementById("objetivo-tareas-list");
+  const objetivoTareasDone = document.getElementById(
+    "objetivo-tareas-done-section"
+  );
+  const objetivoTareasDoneList = document.getElementById(
+    "objetivo-tareas-done-list"
+  );
+  const objetivoTareasToggle = document.getElementById(
+    "objetivo-tareas-toggle-done"
+  );
+  let objetivoTareasDoneVisible = false; // en memoria
+  // "Agrupar por:" de la cabecera: "proyecto" o "tipo" (la lista de cada
+  // una). Una sola elección para todos los objetivos, que se recuerda en
+  // este dispositivo (`IDB_KEY_OBJ_TAREAS_AGRUPAR`).
+  const objetivoTareasAgrupar = document.getElementById(
+    "objetivo-tareas-agrupar"
+  );
+  const objetivoTareasAgruparSelect = document.getElementById(
+    "objetivo-tareas-agrupar-select"
+  );
+  let objetivoTareasAgruparPor = "proyecto";
+  // Bloques "Por tipo", en el orden de siempre de las listas; la procedencia
+  // es la que pone `proyectoTasks` ("" = sin tipo, solo en su proyecto)
+  const OBJ_TAREAS_TIPOS = [
+    { id: "inbox", origin: ORIGEN.inbox, name: "Inbox" },
+    { id: "tareas", origin: ORIGEN.tareas, name: "Tareas" },
+    { id: "digital", origin: ORIGEN.digital, name: "Digital" },
+    { id: "desarrollos", origin: ORIGEN.desarrollos, name: "Desarrollos" },
+    { id: "compras", origin: ORIGEN.compras, name: "Compras" },
+    { id: "recados", origin: ORIGEN.recados, name: "Recados" },
+    { id: "sintipo", origin: "", name: "Sin tipo" },
+  ];
+
+  // [{proyecto, task, origin}] de los proyectos que aún existen, en su orden.
+  // Sin las pendientes que todavía no toca hacer: las bloqueadas (otra
+  // pendiente del diagrama les apunta), las que tienen el estado "En espera"
+  // en su proyecto y las que esperan, a mano o por fecha (`isTaskWaiting`).
+  // Con `enEspera`, al revés: solo las pendientes que esperan (las de la
+  // pestaña "Tareas en espera").
+  function objetivoTareaEnEspera(t) {
+    return !t.done && (t.projectState === "espera" || isTaskWaiting(t));
+  }
+
+  function objetivoTareas(o, enEspera) {
+    if (!o) return [];
+    const out = [];
+    objetivoProyectoIds(o).forEach((id) => {
+      const p = proyectos.find((x) => x.id === id);
+      if (!p) return;
+      const bloqueadas = proyectoBlockedIds(p);
+      proyectoTasks(id).forEach((e) => {
+        const t = e.task;
+        if (enEspera) {
+          if (!objetivoTareaEnEspera(t)) return;
+        } else if (
+          !t.done &&
+          (bloqueadas.has(t.id) || objetivoTareaEnEspera(t))
+        )
+          return;
+        out.push({ proyecto: p, task: e.task, origin: e.origin });
+      });
+    });
+    return out;
+  }
+
+  // Aquí no se destaca: sin estrella y todas en blanco
+  const SIN_DESTACADO = { hideStar: true, sinDestacado: true };
+
+  // `enEspera`: la pestaña "Tareas en espera" (misma vista, otras tareas)
+  function renderObjetivoTareasPagina(o, enEspera) {
+    if (!objetivoTareasList) return;
+    objetivoTareasList.innerHTML = "";
+    objetivoTareasDoneList.innerHTML = "";
+    const todas = objetivoTareas(o, enEspera);
+    // Lo que se pliega en una pestaña no se pliega en la otra
+    const prefijo = enEspera ? "objespera" : "objtareas";
+    const done = todas.filter((e) => e.task.done);
+    const pendientes = todas.filter((e) => !e.task.done);
+    if (objetivoTareasAgruparSelect)
+      objetivoTareasAgruparSelect.value = objetivoTareasAgruparPor;
+    const porTipo = objetivoTareasAgruparPor === "tipo";
+    // Los bloques con alguna pendiente: uno por proyecto, en el orden del
+    // objetivo, o uno por tipo, en el de las listas
+    const bloques = [];
+    if (porTipo) {
+      OBJ_TAREAS_TIPOS.forEach((t) => {
+        const items = pendientes.filter((e) => e.origin === t.origin);
+        if (items.length)
+          bloques.push({ clave: prefijo + "-tipo:" + t.id, nombre: t.name, items });
+      });
+    } else {
+      const porProyecto = new Map();
+      pendientes.forEach((e) => {
+        if (!porProyecto.has(e.proyecto.id)) {
+          const b = {
+            clave: prefijo + ":" + e.proyecto.id,
+            nombre: e.proyecto.text,
+            proyecto: e.proyecto,
+            items: [],
+          };
+          porProyecto.set(e.proyecto.id, b);
+          bloques.push(b);
+        }
+        porProyecto.get(e.proyecto.id).items.push(e);
+      });
+    }
+    bloques.forEach(({ clave, nombre, proyecto, items }) => {
+      const plegada = seccionesPlegadas.has(clave);
+      const wrap = document.createElement("section");
+      wrap.className = "proyecto-sec" + (plegada ? " is-plegada" : "");
+      const head = document.createElement("div");
+      head.className = "proyecto-sec-head is-cat is-plegable";
+      head.setAttribute("role", "button");
+      head.tabIndex = 0;
+      head.setAttribute("aria-expanded", plegada ? "false" : "true");
+      const flecha = document.createElement("span");
+      flecha.className = "proyecto-sec-chevron";
+      flecha.textContent = "▼";
+      flecha.setAttribute("aria-hidden", "true");
+      // El nombre, en una chip: la de un proyecto, del color de su
+      // categoría; la de un tipo, neutra
+      const title = document.createElement("h2");
+      title.className = "proyecto-sec-title proyecto-sec-chip";
+      title.textContent = nombre;
+      const col = proyecto ? proyectoCatColores(proyecto.category) : null;
+      if (col) {
+        title.style.color = col.text;
+        title.style.background = col.bg;
+      } else title.classList.add("is-seccion");
+      const n = document.createElement("span");
+      n.className = "proyecto-sec-count";
+      n.textContent = items.length;
+      head.append(flecha, title, n);
+      // Abrir el proyecto; su "‹ Objetivo" vuelve aquí
+      if (proyecto) {
+        const abrir = document.createElement("button");
+        abrir.type = "button";
+        abrir.className = "proyecto-sec-add";
+        abrir.textContent = "↗";
+        abrir.title = "Abrir el proyecto";
+        abrir.setAttribute("aria-label", "Abrir el proyecto " + proyecto.text);
+        abrir.addEventListener("click", (e) => {
+          e.stopPropagation();
+          openProyectoTasks(proyecto.id, o.id);
+        });
+        abrir.addEventListener("keydown", (e) => e.stopPropagation());
+        head.appendChild(abrir);
+      }
+      const alternar = () => {
+        if (seccionesPlegadas.has(clave)) seccionesPlegadas.delete(clave);
+        else seccionesPlegadas.add(clave);
+        if (db)
+          idbSet(IDB_KEY_SECCIONES_PLEGADAS, [...seccionesPlegadas]).catch(
+            () => {}
+          );
+        renderObjetivoTareasPagina(o, enEspera);
+      };
+      head.addEventListener("click", alternar);
+      head.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          alternar();
+        }
+      });
+      const ul = document.createElement("ul");
+      ul.className = "task-list";
+      // Lo que ya dice el bloque no se repite en la fila: el proyecto, o la
+      // procedencia. En espera, con su motivo, como en la pestaña "En espera".
+      const opts = enEspera
+        ? { ...SIN_DESTACADO, showMotivo: true }
+        : SIN_DESTACADO;
+      items.forEach((e) =>
+        ul.appendChild(
+          porTipo
+            ? createTaskItem(e.task, "", opts)
+            : createTaskItem(e.task, e.origin, { ...opts, hideProject: true })
+        )
+      );
+      wrap.append(head, ul);
+      objetivoTareasList.appendChild(wrap);
+    });
+    if (!bloques.length) {
+      const vacio = document.createElement("p");
+      vacio.className = "proyecto-sec-empty";
+      vacio.textContent = !objetivoProyectoIds(o).length
+        ? "Este objetivo aún no tiene proyectos."
+        : enEspera
+        ? "No hay tareas en espera en este objetivo."
+        : done.length
+        ? "¡Todo completado! 🎉"
+        : "Los proyectos de este objetivo aún no tienen tareas.";
+      objetivoTareasList.appendChild(vacio);
+    }
+    // Completadas: mezcladas de varios proyectos, así que llevan el suyo
+    if (!done.length) objetivoTareasDoneVisible = false;
+    objetivoTareasDone.hidden = !done.length;
+    objetivoTareasDoneList.hidden = !objetivoTareasDoneVisible;
+    objetivoTareasToggle.textContent =
+      (objetivoTareasDoneVisible ? "Ocultar completadas" : "Mostrar completadas") +
+      " (" + done.length + ")";
+    done.forEach((e) =>
+      objetivoTareasDoneList.appendChild(
+        createTaskItem(e.task, e.origin, SIN_DESTACADO)
+      )
+    );
+  }
+
+  if (objetivoTareasAgruparSelect)
+    objetivoTareasAgruparSelect.addEventListener("change", () => {
+      objetivoTareasAgruparPor = objetivoTareasAgruparSelect.value;
+      if (db)
+        idbSet(IDB_KEY_OBJ_TAREAS_AGRUPAR, objetivoTareasAgruparPor).catch(
+          () => {}
+        );
+      const o = getObjetivoOpen();
+      if (o) renderObjetivoTareasPagina(o, objetivoPagina === "espera");
+    });
+
+  if (objetivoTareasToggle)
+    objetivoTareasToggle.addEventListener("click", () => {
+      objetivoTareasDoneVisible = !objetivoTareasDoneVisible;
+      const o = getObjetivoOpen();
+      if (o) renderObjetivoTareasPagina(o, objetivoPagina === "espera");
+    });
+
   function renderObjetivoPagina() {
     const o = getObjetivoOpen();
     if (!o || !objetivoCanvas) return;
     // Su "Lista de proyectos" la pinta el índice (`renderProyectosIndex`)
     if (objetivoPagina === "lista") return;
     objetivoDetailTitle.textContent = o.text;
-    // En "Notas", su editor en lugar del diagrama, y sin los botones de este
+    // En "Notas", su editor en lugar del diagrama, y sin los botones de este.
+    // En "Tareas", la lista de las tareas de sus proyectos, tampoco con ellos.
     const enNotas = objetivoPagina === "notas";
+    // "Tareas en espera" es la misma vista que "Tareas", con otras tareas
+    const enEsperaPag = objetivoPagina === "espera";
+    const enTareas = objetivoPagina === "tareas" || enEsperaPag;
+    const sinLienzo = enNotas || enTareas;
     if (objetivoNotasEl) objetivoNotasEl.hidden = !enNotas;
-    objetivoCanvas.hidden = enNotas;
-    objetivoMarco.hidden = enNotas;
-    objetivoZoomEl.hidden = enNotas;
-    // "Proyectos" en la cabecera (solo escritorio, lo decide el CSS)
+    if (objetivoTareasEl) objetivoTareasEl.hidden = !enTareas;
+    if (objetivoTareasAgrupar) objetivoTareasAgrupar.hidden = !enTareas;
+    objetivoCanvas.hidden = sinLienzo;
+    objetivoMarco.hidden = sinLienzo;
+    objetivoZoomEl.hidden = sinLienzo;
+    // El nombre de la pestaña en la cabecera (solo escritorio, lo decide el
+    // CSS); en Notas, ninguno
     objetivoPaginaTitle.hidden = enNotas;
+    objetivoPaginaTitle.textContent = enEsperaPag
+      ? "En espera"
+      : enTareas
+      ? "Tareas"
+      : "Diagrama";
     const soloLectura = grafoSoloLectura();
-    objetivoProyectoAddBtn.hidden = soloLectura || enNotas;
-    objetivoProyectoNewBtn.hidden = soloLectura || enNotas;
+    objetivoProyectoAddBtn.hidden = soloLectura || sinLienzo;
+    objetivoProyectoNewBtn.hidden = soloLectura || sinLienzo;
     // "Pendientes", solo si queda alguno por añadir
     const nPend = objetivoPendientesVivos(o).length;
-    objetivoPendientesBtn.hidden = soloLectura || enNotas || !nPend;
+    objetivoPendientesBtn.hidden = soloLectura || sinLienzo || !nPend;
     objetivoPendientesN.textContent = nPend ? "(" + nPend + ")" : "";
     if (!objetivoPendOverlay.hidden) renderObjetivoPend();
-    objetivoCommentAddBtn.hidden = soloLectura || enNotas;
-    objetivoTextoAddBtn.hidden = soloLectura || enNotas;
+    objetivoCommentAddBtn.hidden = soloLectura || sinLienzo;
+    objetivoTextoAddBtn.hidden = soloLectura || sinLienzo;
     if (enNotas) {
       editorNotasObjetivo.render(o);
+      return;
+    }
+    if (enTareas) {
+      renderObjetivoTareasPagina(o, enEsperaPag);
       return;
     }
     ponerZoomLienzo(zoomObjetivo()); // cada objetivo, con el suyo
@@ -12461,16 +14738,51 @@
     const texto = document.createElement("span");
     texto.className = "postit-text";
     texto.textContent = p.text;
-    // Pie: su categoría (o subcategoría), en su color, y el icono del estado
-    const pie = document.createElement("div");
-    pie.className = "postit-foot";
+    // Arriba, encima del nombre: su categoría (o subcategoría), en su color
     const cat = document.createElement("span");
-    cat.className = "postit-origin";
+    cat.className = "postit-origin postit-cat-arriba";
     const catObj = proyectoCatDe(p.category);
     const colores = proyectoCatColores(p.category);
     cat.textContent = catObj ? catObj.name : "";
     if (colores) cat.style.color = colores.text;
-    pie.appendChild(cat);
+    // Pie: las chips de sus tareas a la izquierda y el icono del estado a la
+    // derecha
+    const pie = document.createElement("div");
+    pie.className = "postit-foot";
+    // Dos chips (solo si el proyecto tiene tareas): "✅ N", las pendientes que
+    // ya están en una lista con tipo (no las sin tipo ni las del Inbox), y
+    // "hechas/total", el progreso del índice
+    // Un proyecto completado no las lleva: solo categoría, nombre y estado
+    const prog = proyectoProgreso(p.id);
+    if (prog.total && proyectoEstado(p) !== "completado") {
+      // Sin las bloqueadas por otra tarea en el diagrama del proyecto
+      const bloqueadas = proyectoBlockedIds(p);
+      const enListas = [tasks, digital, desarrollos, compras, recados].reduce(
+        (n, arr) =>
+          n +
+          arr.filter(
+            (t) =>
+              t.projectId === p.id &&
+              !t.done &&
+              t.projectState !== "descartada" &&
+              !bloqueadas.has(t.id)
+          ).length,
+        0
+      );
+      const chips = document.createElement("div");
+      chips.className = "postit-chips";
+      const chip = (txt, title) => {
+        const c = document.createElement("span");
+        c.className = "postit-chip";
+        c.textContent = txt;
+        c.title = title;
+        chips.appendChild(c);
+      };
+      // A 0 no sale
+      if (enListas) chip("✅ " + enListas, "Pendientes en una lista con tipo");
+      chip(prog.done + "/" + prog.total, "Tareas completadas");
+      pie.appendChild(chips);
+    }
     if (estado) {
       const nombre =
         bloque === "espera" ? "En espera" : proyectoEstadoNombre(bloque);
@@ -12481,22 +14793,12 @@
       icono.setAttribute("aria-label", nombre);
       pie.appendChild(icono);
     }
+    if (catObj) nota.appendChild(cat);
     nota.append(texto, pie);
 
-    // Quitarlo del objetivo (el proyecto sigue existiendo). No en solo lectura.
+    // Arriba a la derecha: los ajustes del proyecto, sin salir del diagrama.
+    // No en solo lectura.
     if (!grafoSoloLectura()) {
-      const quitar = document.createElement("button");
-      quitar.type = "button";
-      quitar.className = "postit-link";
-      quitar.textContent = "×";
-      quitar.title = "Quitar del objetivo";
-      quitar.setAttribute("aria-label", "Quitar del objetivo");
-      quitar.addEventListener("pointerdown", (ev) => ev.stopPropagation());
-      quitar.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        quitarProyectoDeObjetivo(o.id, p.id);
-      });
-      // Debajo de la ×: los ajustes del proyecto, sin salir del diagrama
       const ajustes = document.createElement("button");
       ajustes.type = "button";
       ajustes.className = "postit-link postit-ajustes";
@@ -12508,7 +14810,7 @@
         ev.stopPropagation();
         openProyectoDetail(p.id);
       });
-      nota.append(quitar, ajustes);
+      nota.append(ajustes);
     }
 
     enableObjetivoPostitDrag(nota, o.id, p.id);
@@ -12691,9 +14993,9 @@
     }
   }
 
-  // Al diagrama, en el primer hueco libre. Si estaba en "Pendientes", sale de
-  // ahí.
-  function addProyectoAObjetivo(objetivoId, proyectoId) {
+  // Al diagrama: en `sitio` ({ x, y }) o, sin él, en el primer hueco libre. Si
+  // estaba en "Pendientes", sale de ahí.
+  function addProyectoAObjetivo(objetivoId, proyectoId, sitio) {
     const o = objetivos.find((n) => n.id === objetivoId);
     if (!o) return;
     const pend = objetivoPendientes(o);
@@ -12701,7 +15003,7 @@
       setObjetivoPendientes(o, pend.filter((id) => id !== proyectoId));
     const lista = objetivoProyectos(o);
     if (!lista.some((e) => e.id === proyectoId)) {
-      const hueco = huecoLibreObjetivo(o);
+      const hueco = sitio || huecoLibreObjetivo(o);
       setObjetivoProyectos(
         o,
         lista.concat([{ id: proyectoId, x: hueco.x, y: hueco.y }])
@@ -12713,8 +15015,7 @@
 
   /* ---------- Modal "Añadir proyecto" (al diagrama de un objetivo) ----------
      Lista los proyectos que aún no están en el objetivo, con un buscador.
-     Tocar uno lo añade y lo quita de la lista; el modal sigue abierto para
-     añadir más. */
+     Tocar uno cierra el modal y lo deja en el cursor, para colocarlo. */
   const objetivoPickOverlay = document.getElementById("objetivo-pick-overlay");
   const objetivoPickSearch = document.getElementById("objetivo-pick-search");
   const objetivoPickList = document.getElementById("objetivo-pick-list");
@@ -12787,9 +15088,8 @@
     orden.forEach((p) =>
       objetivoPickList.appendChild(
         objetivoPickItemEl(p, () => {
-          addProyectoAObjetivo(o.id, p.id);
-          renderObjetivoPick();
-          objetivoPickSearch.focus();
+          closeObjetivoPick();
+          empezarColocarProyecto(o, p);
         })
       )
     );
@@ -12813,8 +15113,9 @@
 
   /* ---------- "Pendientes" de un objetivo ----------
      Los proyectos asignados desde sus ajustes que aún no están en el
-     diagrama. Tocar uno lo añade (al primer hueco libre); "Añadir todos", de
-     una vez. Al no quedar ninguno, se cierra solo. */
+     diagrama. Tocar uno cierra el modal y lo deja en el cursor, para
+     colocarlo; "Añadir todos", de una vez, cada uno en el primer hueco libre.
+     Al no quedar ninguno, se cierra solo. */
   // (sus elementos, junto a los de la página del objetivo)
 
   // Los pendientes que siguen existiendo, como proyectos
@@ -12845,7 +15146,10 @@
     objetivoPendList.innerHTML = "";
     lista.forEach((p) =>
       objetivoPendList.appendChild(
-        objetivoPickItemEl(p, () => addProyectoAObjetivo(o.id, p.id))
+        objetivoPickItemEl(p, () => {
+          closeObjetivoPend();
+          empezarColocarProyecto(o, p);
+        })
       )
     );
   }
@@ -13581,8 +15885,8 @@
     // moverse.
     const tipoNuevo = proyectoNewTipo.value;
     const estadoNuevo = proyectoNewStatus.value;
-    // Desde un objetivo, se sigue en su página: el proyecto sale en su
-    // diagrama, en el primer hueco libre
+    // Desde un objetivo, se sigue en su página y el proyecto entra en él (ver
+    // abajo)
     const objetivoId = proyectoNewObjetivoId;
     const loVe =
       !!objetivoId ||
@@ -13609,7 +15913,20 @@
       }
     );
     if (objetivoId && nuevoId) {
-      addProyectoAObjetivo(objetivoId, nuevoId);
+      // Con el diagrama a la vista, se coloca con el cursor. Mientras tanto
+      // queda en "Pendientes": si se descarta, el proyecto sigue en el
+      // objetivo. Sin diagrama delante (su "Lista de proyectos"), al primer
+      // hueco libre.
+      const nuevo = proyectos.find((p) => p.id === nuevoId);
+      const objetivo = objetivos.find((o) => o.id === objetivoId);
+      const aLaVista =
+        objetivoOpenId === objetivoId &&
+        objetivoCanvas.offsetParent !== null &&
+        !grafoSoloLectura();
+      if (aLaVista && nuevo && objetivo) {
+        asignarProyectoAObjetivo(objetivoId, nuevoId);
+        empezarColocarProyecto(objetivo, nuevo);
+      } else addProyectoAObjetivo(objetivoId, nuevoId);
       renderProyectos(); // que salga también en su "Lista de proyectos"
     }
     closeProyectoNew();
@@ -14157,6 +16474,19 @@
     if (db) localSecciones = await idbGet(IDB_KEY_SECCIONES_CURSO);
     seccionesCurso = Array.isArray(localSecciones) ? localSecciones : [];
 
+    let localTl = [];
+    if (db) localTl = await idbGet(IDB_KEY_TL_WIDGETS);
+    tiempoLibreWidgets = Array.isArray(localTl) ? localTl : [];
+
+    let localTlSec = [];
+    if (db) localTlSec = await idbGet(IDB_KEY_TL_SECCIONES);
+    tiempoLibreSecciones = Array.isArray(localTlSec) ? localTlSec : [];
+
+    let localOrden = [];
+    if (db) localOrden = await idbGet(IDB_KEY_ORDEN_LISTAS);
+    ordenListas = Array.isArray(localOrden) ? localOrden : [];
+    aplicarOrdenListas();
+
     let localObjetivos = [];
     if (db) localObjetivos = await idbGet(IDB_KEY_OBJETIVOS);
     objetivos = Array.isArray(localObjetivos) ? localObjetivos : [];
@@ -14183,6 +16513,13 @@
 
     // La pestaña de Proyectos en la que se dejó la app
     if (db) restaurarProyectosTab(await idbGet(IDB_KEY_PROYECTOS_TAB));
+
+    // Y el último "Agrupar por:" de la pestaña Tareas de un objetivo
+    if (db) {
+      const agrupar = await idbGet(IDB_KEY_OBJ_TAREAS_AGRUPAR);
+      if (agrupar === "proyecto" || agrupar === "tipo")
+        objetivoTareasAgruparPor = agrupar;
+    }
 
     let localFijadas = [];
     if (db) localFijadas = await idbGet(IDB_KEY_HOY_FIJADAS);
@@ -14576,6 +16913,78 @@
         showError("Al leer la nube: " + (err && err.message ? err.message : err))
     );
 
+    // Listener: orden de las listas. Sin nada en la nube, sube el de aquí
+    let firstOrden = true;
+    const refOrden = fdb.ref(FB_ROOT + "/" + FB_KEY_ORDEN_LISTAS);
+    refOrden.on(
+      "value",
+      (snap) => {
+        const raw = snap.val();
+        const remote = Array.isArray(raw) ? raw : raw ? Object.values(raw) : [];
+        if (firstOrden && remote.length === 0 && ordenListas.length > 0) {
+          firstOrden = false;
+          refOrden.set(ordenListas).catch(() => {});
+          return;
+        }
+        firstOrden = false;
+        ordenListas = remote.filter((v) => typeof v === "string");
+        if (db) idbSet(IDB_KEY_ORDEN_LISTAS, ordenListas).catch(() => {});
+        aplicarOrdenListas();
+      },
+      (err) =>
+        showError("Al leer la nube: " + (err && err.message ? err.message : err))
+    );
+
+    // Listener: widgets de "Tiempo libre". Quitar uno apunta su tumba, así
+    // que un widget quitado sin conexión no vuelve.
+    let firstTl = true;
+    const refTl = fdb.ref(FB_ROOT + "/" + FB_KEY_TL_WIDGETS);
+    refTl.on(
+      "value",
+      (snap) => {
+        const raw = snap.val();
+        const llegan = Array.isArray(raw) ? raw : raw ? Object.values(raw) : [];
+        const remote = applyDeleted(llegan);
+        if (firstTl && remote.length === 0 && tiempoLibreWidgets.length > 0) {
+          firstTl = false;
+          refTl.set(tiempoLibreWidgets).catch(() => {});
+          return;
+        }
+        firstTl = false;
+        tiempoLibreWidgets = remote.filter((w) => w && w.id && w.lista);
+        if (db) idbSet(IDB_KEY_TL_WIDGETS, tiempoLibreWidgets).catch(() => {});
+        if (remote !== llegan) saveTiempoLibre(); // ya sin lo quitado
+        renderTiempoLibre();
+      },
+      (err) =>
+        showError("Al leer la nube: " + (err && err.message ? err.message : err))
+    );
+
+    // Listener: secciones de "Tiempo libre" (con tumbas, como los widgets)
+    let firstTlSec = true;
+    const refTlSec = fdb.ref(FB_ROOT + "/" + FB_KEY_TL_SECCIONES);
+    refTlSec.on(
+      "value",
+      (snap) => {
+        const raw = snap.val();
+        const llegan = Array.isArray(raw) ? raw : raw ? Object.values(raw) : [];
+        const remote = applyDeleted(llegan);
+        if (firstTlSec && remote.length === 0 && tiempoLibreSecciones.length > 0) {
+          firstTlSec = false;
+          refTlSec.set(tiempoLibreSecciones).catch(() => {});
+          return;
+        }
+        firstTlSec = false;
+        tiempoLibreSecciones = remote.filter((s) => s && s.id);
+        if (db)
+          idbSet(IDB_KEY_TL_SECCIONES, tiempoLibreSecciones).catch(() => {});
+        if (remote !== llegan) saveTlSecciones();
+        renderTiempoLibre();
+      },
+      (err) =>
+        showError("Al leer la nube: " + (err && err.message ? err.message : err))
+    );
+
     // Listener: secciones de la antigua pestaña "En curso" de Proyectos. Ya no
     // se ven ni se editan, pero sus datos se conservan (y van en la copia).
     let firstSec = true;
@@ -14639,6 +17048,7 @@
           if (db) idbSet(nodo.idb, remote).catch(() => {});
           if (remote !== llegan) nodo.save(); // ya limpio
           renderProyectos(); // también la página de un objetivo abierto
+          repintarListasPorObjetivos();
           // Y el campo Objetivos de los ajustes de un proyecto, si están abiertos
           const enAjustes = getProyectoDetailItem();
           if (enAjustes) renderProyectoObjetivos(enAjustes);
@@ -14853,6 +17263,10 @@
           : [];
         if (plannedTab === "semana") renderPlannedWeek();
         renderAgenda(); // los días futuros enseñan estas plantillas
+        // Su "Añadir a Hoy" decide qué tareas suyas van a "Durante el día"
+        reconcileFijadasDone();
+        renderRutinas();
+        renderHoyView();
       },
       (err) =>
         showError(

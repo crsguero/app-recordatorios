@@ -257,6 +257,22 @@ body {
   background: var(--star-bg);
 }
 
+/* Título de un grupo de pestañas (en la barra de un objetivo: "Proyectos" y
+   "Tareas"), alineado con el texto de las entradas */
+.app-nav-seccion {
+  margin: 14px 0 4px;
+  padding: 0 14px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-soft);
+}
+
+.app-nav-sep + .app-nav-seccion {
+  margin-top: 6px;
+}
+
 /* Divisor: separa "Hoy" del resto de vistas */
 .app-nav-sep {
   height: 0;
@@ -724,6 +740,52 @@ body {
 
   .sync-error {
     bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+}
+
+/* --- Chip "‹ Volver a Tiempo libre" ---
+   Flotante, abajo en el centro: en móvil, por encima de la barra inferior */
+.tl-volver[hidden] {
+  display: none;
+}
+.tl-volver {
+  position: fixed;
+  left: 50%;
+  bottom: calc(86px + env(safe-area-inset-bottom));
+  z-index: 95; /* sobre la barra inferior (90) */
+  transform: translateX(-50%);
+  padding: 10px 18px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: #fff;
+  background: #111;
+  border: 0;
+  border-radius: 999px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+  animation: tl-volver-entra 0.2s ease-out;
+}
+@keyframes tl-volver-entra {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+@media (min-width: 768px) {
+  .tl-volver {
+    bottom: calc(24px + env(safe-area-inset-bottom));
+  }
+}
+@media (hover: hover) {
+  .tl-volver:hover {
+    background: #333;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tl-volver {
+    animation: none;
   }
 }
 
@@ -1495,6 +1557,154 @@ body {
   line-height: 1;
 }
 
+/* 🤔 Pensamientos de una tarea (las cinco listas): cada toque suma uno. A 0,
+   solo el emoji, apagado; al sumar da un saltito y suelta un "+1". */
+.piensos-btn {
+  position: relative;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 32px;
+  padding: 0 7px;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text-soft);
+  background: transparent;
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s ease, opacity 0.15s ease;
+}
+
+.piensos-emoji {
+  font-size: 1.05rem;
+}
+
+/* A 0, el botón de añadir el primero solo se ve al pasar el ratón por la
+   fila (o con el foco del teclado). Sin ratón no sale: se añade en el panel. */
+.piensos-btn.is-cero {
+  display: none;
+}
+
+@media (hover: hover) {
+  .piensos-btn.is-cero {
+    display: inline-flex;
+    opacity: 0;
+  }
+  .task-item:hover .piensos-btn.is-cero,
+  .piensos-btn.is-cero:focus-visible {
+    opacity: 0.5;
+  }
+}
+
+.piensos-btn:active .piensos-emoji {
+  transform: scale(0.85);
+}
+
+.piensos-btn.is-salto .piensos-emoji {
+  animation: piensos-salto 0.35s ease;
+}
+
+.piensos-mas {
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  padding: 2px 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #fff;
+  background: var(--primary);
+  border-radius: 999px;
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: piensos-mas 0.7s ease forwards;
+}
+
+@keyframes piensos-salto {
+  40% { transform: scale(1.35) rotate(-10deg); }
+  100% { transform: scale(1); }
+}
+
+@keyframes piensos-mas {
+  0% { opacity: 0; transform: translate(-50%, 4px); }
+  25% { opacity: 1; transform: translate(-50%, -2px); }
+  100% { opacity: 0; transform: translate(-50%, -14px); }
+}
+
+@media (hover: hover) {
+  .piensos-btn:hover {
+    opacity: 1;
+    background: var(--bg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .piensos-btn.is-salto .piensos-emoji,
+  .piensos-mas {
+    animation: none;
+  }
+}
+
+/* 🤔 en el panel de la tarea: etiqueta a la izquierda y − N + a la derecha */
+.detail-piensos {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.detail-piensos[hidden] {
+  display: none;
+}
+
+.detail-piensos-ctrl {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.detail-piensos-num {
+  min-width: 3.2em;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.detail-piensos-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-family: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.detail-piensos-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* "Notas" en el byline de una tarea con notas: icono de trazo y la palabra,
+   en el color del byline. */
+.task-nota {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  vertical-align: bottom;
+}
+
+.task-nota svg {
+  flex: 0 0 auto;
+}
+
 /* --- Vista Hoy (secciones Mañana / Tarde con checkbox) --- */
 /* --- Agenda (una sección por día de la semana) --- */
 .agenda-section {
@@ -2118,6 +2328,208 @@ body {
   visibility: visible;
 }
 
+/* Filtro de las listas: "Limpiar filtros", arriba, solo con uno puesto */
+.filtro-limpiar {
+  margin-bottom: 6px;
+  padding: 9px 10px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: left;
+  color: var(--primary);
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 7px 7px 0 0;
+  cursor: pointer;
+}
+
+.filtro-limpiar[hidden] {
+  display: none;
+}
+
+@media (hover: hover) {
+  .filtro-limpiar:hover {
+    background: var(--bg);
+  }
+}
+
+/* Filtro de las listas: los proyectos concretos, debajo de Todo / Sin / Con */
+.filtro-proyectos {
+  display: flex;
+  flex-direction: column;
+  max-width: 280px;
+  max-height: 300px;
+  margin-top: 6px;
+  padding-top: 6px;
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
+}
+
+.filtro-proyectos[hidden] {
+  display: none;
+}
+
+.filtro-titulo {
+  padding: 4px 10px 6px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-soft);
+}
+
+.filtro-proyectos .filtro-opcion {
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+/* Se pueden marcar varios: casilla en vez de la marca suelta */
+.filtro-proyectos .filtro-opcion::before {
+  content: "";
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  visibility: visible;
+  border: 1.5px solid var(--text-soft);
+  border-radius: 4px;
+  font-size: 0.7rem;
+  line-height: 11px;
+  text-align: center;
+  color: #fff;
+}
+
+.filtro-proyectos .filtro-opcion[aria-checked="true"]::before {
+  content: "✓";
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+.filtro-punto {
+  flex: 0 0 auto;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.filtro-punto.is-vacio {
+  border: 1px dashed var(--text-soft);
+}
+
+/* Buscador de las listas: el campo que abre la lupa, debajo del subtítulo */
+.lista-buscar {
+  margin-top: 10px;
+}
+
+.lista-buscar[hidden] {
+  display: none;
+}
+
+.lista-buscar-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  font-family: inherit;
+  font-size: 1rem;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.lista-buscar-input:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+
+/* Chips del filtro puesto, debajo del subtítulo de la lista: el número de
+   resultados y una chip por filtro, con su × */
+.filtro-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.filtro-chips[hidden] {
+  display: none;
+}
+
+.filtro-chips-cuenta {
+  margin-right: 2px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-soft);
+}
+
+.filtro-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 3px 4px 3px 10px;
+  font-size: 0.85rem;
+  color: var(--primary-dark);
+  background: var(--star-bg);
+  border: 1px solid var(--primary);
+  border-radius: 999px;
+}
+
+.filtro-chip-texto {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.filtro-chip-quitar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  font-family: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.filtro-chips-limpiar {
+  padding: 3px 6px;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--primary);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .filtro-chip-quitar:hover {
+    background: rgba(125, 80, 186, 0.15);
+  }
+  .filtro-chips-limpiar:hover {
+    text-decoration: underline;
+  }
+}
+
+.filtro-texto {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 @media (hover: hover) {
   .filtro-opcion:hover {
     background: var(--bg);
@@ -2144,6 +2556,18 @@ body {
 
 /* Eliminar, a la izquierda de Cerrar y del mismo tamaño */
 #proyecto-detail-overlay .fab-actions,
+/* Aviso de la última tarea de un proyecto: tres botones, uno debajo de otro */
+.ultima-tarea-texto {
+  margin: 0 0 16px;
+  font-size: 0.95rem;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.ultima-tarea-actions {
+  flex-direction: column;
+}
+
 #proyecto-new-overlay .fab-actions {
   margin-top: 28px;
 }
@@ -2660,10 +3084,24 @@ textarea.proyecto-detail-name {
   background: var(--star-bg);
 }
 
-/* En el diagrama de un objetivo: el ⚙️ de los ajustes, debajo de la × */
+/* En el diagrama de un objetivo: el ⚙️ de los ajustes, arriba a la derecha */
 .postit-ajustes {
-  top: 30px;
+  /* Centrado con la línea de la categoría: el padding del post-it (12px)
+     más media línea (0,7rem × 1,35 / 2) menos medio botón (12px) */
+  top: calc(0.7rem * 1.35 / 2);
   font-size: 0.8rem;
+}
+
+/* Con ratón, solo se ve al pasar por el post-it (o con el foco del teclado) */
+@media (hover: hover) {
+  .postit-ajustes {
+    opacity: 0;
+  }
+
+  .postit:hover .postit-ajustes,
+  .postit-ajustes:focus-visible {
+    opacity: 1;
+  }
 }
 
 /* Trazando una flecha: se elige el destino tocando otro post-it */
@@ -2759,6 +3197,41 @@ textarea.proyecto-detail-name {
   gap: 6px;
 }
 
+/* Post-it de un objetivo: la categoría arriba, encima del nombre (con hueco
+   a la derecha para la × y el ⚙️), y en el pie las chips de sus tareas a la
+   izquierda y el icono del estado a la derecha */
+.postit-origin.postit-cat-arriba {
+  flex: 0 0 auto;
+  padding-right: 20px;
+}
+
+.postit-chips {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.postit-chips + .postit-check,
+.postit-foot > .postit-check:only-child {
+  margin-left: auto;
+}
+
+.postit-chip {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  color: var(--text-soft);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  white-space: nowrap;
+}
+
 .postit-origin {
   flex: 1 1 auto;
   min-width: 0;
@@ -2837,8 +3310,21 @@ textarea.proyecto-detail-name {
   background: var(--star-bg);
 }
 
-body.is-colocando-texto .proyecto-canvas,
-body.is-colocando-texto .proyecto-canvas * {
+/* Lo mismo con un proyecto que entra en el diagrama de un objetivo */
+.postit.postit-fantasma {
+  position: fixed;
+  z-index: 1000;
+  transform-origin: 0 0;
+  pointer-events: none;
+  opacity: 0.7;
+}
+
+.postit.postit-fantasma[hidden] {
+  display: none;
+}
+
+body.is-colocando .proyecto-canvas,
+body.is-colocando .proyecto-canvas * {
   cursor: crosshair !important;
 }
 
@@ -4452,6 +4938,19 @@ body.is-colocando-texto .proyecto-canvas * {
   display: none;
 }
 
+/* Pestaña "Tareas" de un objetivo: un bloque plegable por proyecto */
+.objetivo-tareas {
+  margin-top: 8px;
+}
+
+.objetivo-tareas[hidden] {
+  display: none;
+}
+
+.objetivo-tareas .proyecto-sec.is-plegada .task-list {
+  display: none;
+}
+
 .proyecto-plan-editor {
   min-height: calc(100vh - 220px);
   min-height: calc(100dvh - 220px);
@@ -5041,4 +5540,542 @@ select.date-mode,
   .color-select {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%239ca3af' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.5l4 4 4-4'/%3E%3C/svg%3E");
   }
+}
+
+/* ---------- "Tiempo libre": panel de widgets ----------
+   Cada widget es una tarjeta con las primeras pendientes de una lista, con
+   sus filas de siempre. Van apilados, uno debajo de otro, en la columna
+   centrada de las listas (la vista no es `is-wide`). Se agrupan en
+   secciones (`tl-sec`); los que no están en ninguna van arriba, sin
+   cabecera (`is-sin`). */
+.tl-widgets {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.tl-sec-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Sin sección y vacío no ocupa sitio, salvo mientras se arrastra: así se
+   puede soltar ahí un widget para sacarlo de su sección */
+.tl-widgets:not(.is-ordenando) .tl-sec.is-sin:not(:has(.tl-widget)) {
+  display: none;
+}
+
+.tl-widgets.is-ordenando .tl-sec.is-sin:not(:has(.tl-widget)) .tl-sec-body {
+  min-height: 56px;
+  border: 1px dashed var(--border);
+  border-radius: 14px;
+}
+
+/* Cabecera: solo el título (y, en modo edición, ✎ y 🗑 a la derecha) */
+.tl-sec-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  margin-bottom: 10px;
+}
+
+.tl-sec-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0 auto 0 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tl-sec-input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  font-family: inherit;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--primary);
+  border-radius: 8px;
+}
+
+.tl-sec-btn {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-family: inherit;
+  font-size: 0.95rem;
+  line-height: 1;
+  color: var(--text-soft);
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+/* Vacía: un aviso que hace de sitio donde soltar */
+.tl-sec-vacia {
+  margin: 0;
+  padding: 16px;
+  font-size: 0.9rem;
+  text-align: center;
+  color: var(--text-soft);
+  border: 1px dashed var(--border);
+  border-radius: 14px;
+}
+
+.tl-sec-body:has(> .tl-widget) > .tl-sec-vacia {
+  display: none;
+}
+
+.tl-add-section {
+  margin-top: 24px;
+}
+
+/* Reordenar secciones: cada una conserva su contenido mientras se arrastra
+   (como en Hoy); la arrastrada se levanta con fondo y sombra */
+.tl-widgets.is-ordenando-secs,
+.tl-widgets.is-ordenando-secs .tl-sec-asa {
+  cursor: grabbing;
+}
+
+.tl-sec.is-arrastrando {
+  position: relative;
+  z-index: 1;
+  margin: -8px;
+  padding: 8px;
+  background: var(--bg);
+  border-radius: 16px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
+}
+
+@media (hover: hover) {
+  .tl-sec-btn:hover {
+    background: var(--board-col);
+    color: var(--text);
+  }
+  .tl-sec-btn.is-borrar:hover {
+    color: var(--danger);
+  }
+}
+
+
+/* En los widgets, el título de una tarea ocupa como mucho dos líneas y
+   termina en elipsis; entero se ve en su panel. */
+.tl-widget .task-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.tl-widget {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px;
+  background: var(--board-col);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.tl-widget-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tl-widget-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 0;
+  font-family: inherit;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A la derecha, justo antes de la × */
+.tl-widget-count {
+  flex: 0 0 auto;
+  margin-left: auto;
+  min-width: 22px;
+  padding: 1px 7px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-align: center;
+  color: var(--text-soft);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.tl-widget-quitar {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-family: inherit;
+  font-size: 1.2rem;
+  line-height: 1;
+  color: var(--text-soft);
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+/* Asa para reordenar: sin scroll del navegador al agarrarla en el móvil */
+.tl-widget-asa {
+  flex: 0 0 auto;
+  margin-left: -4px;
+  padding: 2px 2px;
+  font-size: 1rem;
+  line-height: 1;
+  color: var(--text-soft);
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.tl-widgets.is-ordenando,
+.tl-widgets.is-ordenando .tl-widget-asa {
+  cursor: grabbing;
+}
+
+.tl-widget.is-arrastrando {
+  position: relative;
+  z-index: 1;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.14);
+}
+
+/* Plegar: el triángulo gira y solo queda la cabecera */
+.tl-widget-head {
+  cursor: pointer;
+}
+
+.tl-widget-plegar {
+  flex: 0 0 auto;
+  width: 18px;
+  padding: 0;
+  font-family: inherit;
+  font-size: 0.75rem;
+  line-height: 1;
+  color: var(--text-soft);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+.tl-widget.is-plegado .tl-widget-plegar {
+  transform: rotate(-90deg);
+}
+
+.tl-widget.is-plegado > :not(.tl-widget-head):not(.tl-widget-filtro) {
+  display: none;
+}
+
+/* ⚙️ Ajustes del widget (sus filtros); siempre igual, lo dice el byline */
+/* En modo edición no va el número: el ⚙️ (o la ×) se va a la derecha */
+.tl-widget-title + .tl-widget-ajustes,
+.tl-widget-title + .tl-widget-quitar {
+  margin-left: auto;
+}
+
+.tl-widget-ajustes {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-family: inherit;
+  font-size: 0.95rem;
+  line-height: 1;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+/* Byline del widget: los filtros puestos, solo lectura */
+.tl-widget-filtro {
+  margin: -6px 0 0;
+  padding-left: 26px;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: var(--text-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Modal de ajustes de un widget */
+#tl-ajustes-overlay .fab-label {
+  margin-top: 20px;
+}
+
+#tl-ajustes-overlay .fab-title + form > .fab-label:first-child,
+#tl-ajustes-form > .fab-label:first-child {
+  margin-top: 0;
+}
+
+#tl-ajustes-overlay .task-tabs {
+  margin-bottom: 0;
+}
+
+.tl-ajustes-proyectos {
+  max-width: none;
+  max-height: 220px;
+  margin-top: 8px;
+}
+
+.tl-ajustes-limpiar {
+  display: block;
+  margin: 18px 0 4px;
+  padding: 6px 0;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--primary);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tl-widget-plegar {
+    transition: none;
+  }
+}
+
+.tl-widget-vacio {
+  margin: 0;
+  padding: 14px 4px;
+  font-size: 0.9rem;
+  text-align: center;
+  color: var(--text-soft);
+}
+
+.tl-ver-todas {
+  align-self: flex-end;
+  padding: 6px 8px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--primary);
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .tl-widget-title:hover {
+    color: var(--primary);
+  }
+  .tl-widget-quitar:hover,
+  .tl-widget-ajustes:hover,
+  .tl-ver-todas:hover {
+    background: var(--card);
+  }
+  .tl-widget-quitar:hover {
+    color: var(--danger);
+  }
+}
+
+/* El menú de "+ Añadir widget" no marca ninguna opción: sin el hueco del ✓ */
+.tl-add-menu .filtro-opcion::before {
+  display: none;
+}
+
+/* ---------- Orden de las cinco listas ----------
+   El grupo no pinta caja propia (`display: contents`): sus pestañas siguen
+   en la columna de la barra (y del menú de móvil), con el mismo espacio. En
+   la barra lateral se arrastran tal cual, sin asa visible. */
+.nav-listas {
+  display: contents;
+}
+
+#nav-listas .app-nav-item {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+#nav-listas.is-ordenando,
+#nav-listas.is-ordenando .app-nav-item {
+  cursor: grabbing;
+}
+
+#nav-listas .app-nav-item.is-arrastrando {
+  position: relative;
+  z-index: 1;
+  background: var(--card);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.14);
+}
+
+/* ---------- "Completados": cuántas tareas se completaron cada día ----------
+   Una fila por día (solo los que tienen alguna): el día y el desglose por
+   lista a la izquierda (entero, en varias líneas si hace falta), el número
+   y el botón "Ver". */
+.comp-dias {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.comp-dia {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 2.5rem auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.comp-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.comp-fecha {
+  font-weight: 600;
+}
+
+.comp-dia.is-hoy .comp-fecha {
+  color: var(--primary);
+}
+
+.comp-desglose {
+  font-size: 0.8rem;
+  color: var(--text-soft);
+}
+
+.comp-num {
+  text-align: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Paginador por semanas: ‹ etiqueta › */
+.comp-semana {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.comp-semana[hidden] {
+  display: none;
+}
+
+.comp-semana-label {
+  font-weight: 600;
+  text-align: center;
+}
+
+.comp-semana-btn {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  font: inherit;
+  font-size: 1.3rem;
+  line-height: 1;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.comp-semana-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.comp-dia.is-vacio .comp-fecha,
+.comp-dia.is-vacio .comp-num {
+  color: var(--text-soft);
+  font-weight: 400;
+}
+
+/* Botón "Ver" de cada día y el modal con sus tareas */
+.comp-ver {
+  padding: 4px 12px;
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--primary);
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.comp-ver:hover {
+  background: var(--star-bg);
+}
+
+.comp-dia-list {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+  max-height: min(55vh, 460px);
+  overflow-y: auto;
+}
+
+.comp-dia-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.comp-dia-item:last-child {
+  border-bottom: none;
+}
+
+.comp-dia-check {
+  flex: none;
+  color: var(--ok);
+  font-weight: 700;
+}
+
+.comp-dia-cuerpo {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.comp-dia-texto {
+  overflow-wrap: anywhere;
+}
+
+.comp-dia-byline {
+  font-size: 0.8rem;
+  color: var(--text-soft);
 }

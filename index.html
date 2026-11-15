@@ -13,6 +13,8 @@
 <body>
   <!-- Aviso de errores (sincronización, etc.) -->
   <div id="sync-error" class="sync-error" hidden></div>
+  <!-- Chip para volver a Tiempo libre tras abrir una lista desde un widget -->
+  <button type="button" class="tl-volver" id="tl-volver" hidden>‹ Volver a Tiempo libre</button>
 
   <!-- Pantalla de carga mientras se comprueba la sesión -->
   <div id="auth-loading" class="auth-loading">
@@ -69,15 +71,21 @@
       </div>
       <button type="button" class="app-nav-item" data-view="hoy">Hoy</button>
       <button type="button" class="app-nav-item" data-view="agenda">Agenda</button>
+      <button type="button" class="app-nav-item" data-view="tiempolibre">Tiempo libre</button>
       <button type="button" class="app-nav-item" data-view="rutinas">Destacadas</button>
       <button type="button" class="app-nav-item" data-view="espera">En espera</button>
       <hr class="app-nav-sep" />
       <button type="button" class="app-nav-item" data-view="inbox">📥 Inbox</button>
-      <button type="button" class="app-nav-item is-active" data-view="tareas">Tareas</button>
-      <button type="button" class="app-nav-item" data-view="digital">Digital</button>
-      <button type="button" class="app-nav-item" data-view="desarrollos">Desarrollos</button>
-      <button type="button" class="app-nav-item" data-view="compras">Compras</button>
-      <button type="button" class="app-nav-item" data-view="recados">Recados</button>
+      <!-- Las cinco listas: se reordenan arrastrándolas (ver `ordenListas`) -->
+      <div class="nav-listas" id="nav-listas">
+        <button type="button" class="app-nav-item is-active" data-view="tareas">Tareas</button>
+        <button type="button" class="app-nav-item" data-view="digital">Digital</button>
+        <button type="button" class="app-nav-item" data-view="desarrollos">Desarrollos</button>
+        <button type="button" class="app-nav-item" data-view="compras">Compras</button>
+        <button type="button" class="app-nav-item" data-view="recados">Recados</button>
+      </div>
+      <hr class="app-nav-sep" />
+      <button type="button" class="app-nav-item" data-view="completados">Completados</button>
     </nav>
 
     <!-- Barra lateral de la sección Proyectos: una entrada por estado (las
@@ -138,6 +146,11 @@
         <button type="button" class="more-menu-close" data-menu-close="1" aria-label="Cerrar">✕</button>
       </div>
       <div class="more-menu-list">
+        <!-- Agenda va en la barra inferior; lo que cuelga de ella en la
+             barra lateral, aquí arriba -->
+        <button type="button" class="menu-item" data-view="tiempolibre">
+          <span class="menu-item-ico">🌿</span> Tiempo libre
+        </button>
         <button type="button" class="menu-item" data-view="rutinas">
           <span class="menu-item-ico">⭐</span> Destacadas
         </button>
@@ -150,20 +163,27 @@
         <button type="button" class="menu-item" data-view="inbox">
           <span class="menu-item-ico">📥</span> Inbox
         </button>
-        <button type="button" class="menu-item" data-view="tareas">
-          <span class="menu-item-ico">✅</span> Tareas
-        </button>
-        <button type="button" class="menu-item" data-view="digital">
-          <span class="menu-item-ico">👩🏻‍💻</span> Digital
-        </button>
-        <button type="button" class="menu-item" data-view="desarrollos">
-          <span class="menu-item-ico">🛠️</span> Desarrollos
-        </button>
-        <button type="button" class="menu-item" data-view="compras">
-          <span class="menu-item-ico">🛍️</span> Compras
-        </button>
-        <button type="button" class="menu-item" data-view="recados">
-          <span class="menu-item-ico">🛒</span> Recados
+        <!-- En el orden que se elija en la barra lateral (`ordenListas`) -->
+        <div class="nav-listas" id="menu-listas">
+          <button type="button" class="menu-item" data-view="tareas">
+            <span class="menu-item-ico">✅</span> Tareas
+          </button>
+          <button type="button" class="menu-item" data-view="digital">
+            <span class="menu-item-ico">👩🏻‍💻</span> Digital
+          </button>
+          <button type="button" class="menu-item" data-view="desarrollos">
+            <span class="menu-item-ico">🛠️</span> Desarrollos
+          </button>
+          <button type="button" class="menu-item" data-view="compras">
+            <span class="menu-item-ico">🛍️</span> Compras
+          </button>
+          <button type="button" class="menu-item" data-view="recados">
+            <span class="menu-item-ico">🛒</span> Recados
+          </button>
+        </div>
+        <hr class="more-menu-sep" />
+        <button type="button" class="menu-item" data-view="completados">
+          <span class="menu-item-ico">📊</span> Completados
         </button>
       </div>
     </div>
@@ -289,6 +309,51 @@
         <div id="agenda-sections"></div>
       </section>
 
+      <!-- Vista: Tiempo libre (panel de widgets: un vistazo a cada lista) -->
+      <section class="view" id="view-tiempolibre" hidden>
+        <header class="app-header">
+          <div class="header-top">
+            <h1>Tiempo libre</h1>
+            <div class="header-actions">
+              <!-- Solo en modo edición -->
+              <div class="filtro-proyecto" id="tl-add" hidden>
+                <button type="button" class="header-new-btn" id="tl-add-btn" aria-haspopup="true" aria-expanded="false">
+                  + Añadir widget
+                </button>
+                <div class="filtro-menu tl-add-menu" id="tl-add-menu" role="menu" hidden></div>
+              </div>
+              <button type="button" class="hoy-edit-btn" id="tl-edit-btn" aria-pressed="false">✏️ Editar</button>
+            </div>
+          </div>
+        </header>
+
+        <p class="empty-state" id="tl-empty">
+          Aún no hay widgets. Toca «✏️ Editar» para añadir uno.
+        </p>
+        <div class="tl-widgets" id="tl-widgets"></div>
+        <button type="button" class="hoy-add-section tl-add-section" id="tl-add-section" hidden>+ Nueva sección</button>
+      </section>
+
+      <!-- Vista: Completados (cuántas tareas de las cinco listas se
+           completaron cada día; sin el Inbox) -->
+      <section class="view" id="view-completados" hidden>
+        <header class="app-header">
+          <div class="header-top">
+            <h1>Completados</h1>
+          </div>
+          <p class="subtitle" id="comp-summary"></p>
+        </header>
+
+        <p class="empty-state" id="comp-empty" hidden>Aún no hay tareas completadas.</p>
+        <!-- Paginador por semanas (de lunes a domingo) -->
+        <div class="comp-semana" id="comp-semana" hidden>
+          <button type="button" class="comp-semana-btn" id="comp-semana-prev" aria-label="Semana anterior">‹</button>
+          <span class="comp-semana-label" id="comp-semana-label"></span>
+          <button type="button" class="comp-semana-btn" id="comp-semana-next" aria-label="Semana siguiente">›</button>
+        </div>
+        <ol class="comp-dias" id="comp-dias"></ol>
+      </section>
+
       <!-- Vista: "Destacadas" (interna: rutinas). Tareas automáticas:
            planificadas + lactancia. El id/hash sigue siendo `rutinas`. -->
       <section class="view" id="view-rutinas" hidden>
@@ -404,22 +469,11 @@
           <p class="subtitle" id="summary">Sin tareas todavía</p>
         </header>
 
-        <form class="new-task" id="task-form" autocomplete="off">
-          <input
-            type="text"
-            id="task-input"
-            class="task-input"
-            placeholder="Añadir una tarea…"
-            aria-label="Nueva tarea"
-            maxlength="500"
-          />
-          <button type="submit" class="add-btn" aria-label="Añadir tarea">+</button>
-        </form>
 
         <ul class="task-list" id="task-list"></ul>
 
         <p class="empty-state" id="empty-state" hidden>
-          No hay tareas aquí. ¡Añade una arriba! 🎉
+          No hay tareas aquí. ¡Añade una con el +! 🎉
         </p>
 
         <div class="done-section" id="done-section" hidden>
@@ -490,22 +544,11 @@
           <p class="subtitle" id="digital-summary">Sin tareas todavía</p>
         </header>
 
-        <form class="new-task" id="digital-form" autocomplete="off">
-          <input
-            type="text"
-            id="digital-input"
-            class="task-input"
-            placeholder="Añadir una tarea digital…"
-            aria-label="Nueva tarea digital"
-            maxlength="500"
-          />
-          <button type="submit" class="add-btn" aria-label="Añadir tarea digital">+</button>
-        </form>
 
         <ul class="task-list" id="digital-list"></ul>
 
         <p class="empty-state" id="digital-empty" hidden>
-          No hay tareas aquí. ¡Añade una arriba! 🎉
+          No hay tareas aquí. ¡Añade una con el +! 🎉
         </p>
 
         <div class="done-section" id="digital-done-section" hidden>
@@ -539,22 +582,11 @@
           <p class="subtitle" id="desarrollos-summary">Sin desarrollos todavía</p>
         </header>
 
-        <form class="new-task" id="desarrollos-form" autocomplete="off">
-          <input
-            type="text"
-            id="desarrollos-input"
-            class="task-input"
-            placeholder="Añadir un desarrollo…"
-            aria-label="Nuevo desarrollo"
-            maxlength="500"
-          />
-          <button type="submit" class="add-btn" aria-label="Añadir desarrollo">+</button>
-        </form>
 
         <ul class="task-list" id="desarrollos-list"></ul>
 
         <p class="empty-state" id="desarrollos-empty" hidden>
-          No hay desarrollos aquí. ¡Añade uno arriba! 🎉
+          No hay desarrollos aquí. ¡Añade uno con el +! 🎉
         </p>
 
         <div class="done-section" id="desarrollos-done-section" hidden>
@@ -588,22 +620,11 @@
           <p class="subtitle" id="compras-summary">Sin compras todavía</p>
         </header>
 
-        <form class="new-task" id="compras-form" autocomplete="off">
-          <input
-            type="text"
-            id="compras-input"
-            class="task-input"
-            placeholder="Añadir una compra…"
-            aria-label="Nueva compra"
-            maxlength="500"
-          />
-          <button type="submit" class="add-btn" aria-label="Añadir compra">+</button>
-        </form>
 
         <ul class="task-list" id="compras-list"></ul>
 
         <p class="empty-state" id="compras-empty" hidden>
-          No hay compras aquí. ¡Añade una arriba! 🎉
+          No hay compras aquí. ¡Añade una con el +! 🎉
         </p>
 
         <div class="done-section" id="compras-done-section" hidden>
@@ -637,22 +658,11 @@
           <p class="subtitle" id="recados-summary">Sin recados todavía</p>
         </header>
 
-        <form class="new-task" id="recados-form" autocomplete="off">
-          <input
-            type="text"
-            id="recados-input"
-            class="task-input"
-            placeholder="Añadir un recado…"
-            aria-label="Nuevo recado"
-            maxlength="500"
-          />
-          <button type="submit" class="add-btn" aria-label="Añadir recado">+</button>
-        </form>
 
         <ul class="task-list" id="recados-list"></ul>
 
         <p class="empty-state" id="recados-empty" hidden>
-          No hay recados aquí. ¡Añade uno arriba! 🎉
+          No hay recados aquí. ¡Añade uno con el +! 🎉
         </p>
 
         <div class="done-section" id="recados-done-section" hidden>
@@ -845,8 +855,16 @@
               <h1 id="objetivo-detail-title"></h1>
               <!-- En escritorio, en lugar del nombre del objetivo (que va en la
                    barra lateral): el de la pestaña. Solo en "Proyectos". -->
-              <h1 id="objetivo-pagina-title" hidden>Proyectos</h1>
+              <h1 id="objetivo-pagina-title" hidden>Diagrama</h1>
               <div class="header-actions">
+                <!-- Solo en la pestaña "Tareas": como el de "Todos" de Proyectos -->
+                <label class="proyectos-agrupar" id="objetivo-tareas-agrupar" hidden>
+                  <span class="proyectos-agrupar-label">Agrupar por:</span>
+                  <select id="objetivo-tareas-agrupar-select" class="date-mode">
+                    <option value="proyecto">Por proyecto</option>
+                    <option value="tipo">Por tipo</option>
+                  </select>
+                </label>
                 <!-- Zoom del diagrama: solo aleja, del 100 % a "Ver todo" -->
                 <div class="lienzo-zoom" id="objetivo-zoom" role="group" aria-label="Zoom del diagrama">
                   <button type="button" id="objetivo-zoom-out" aria-label="Alejar" title="Alejar">−</button>
@@ -923,6 +941,18 @@
               aria-label="Notas del objetivo"
               data-placeholder="Escribe aquí las notas del objetivo…"
             ></div>
+          </div>
+
+          <!-- Pestaña "Tareas" (barra lateral): las tareas de los proyectos del
+               objetivo, un bloque por proyecto, y las completadas al final -->
+          <div class="objetivo-tareas" id="objetivo-tareas" hidden>
+            <div class="proyecto-sections" id="objetivo-tareas-list"></div>
+            <div class="done-section" id="objetivo-tareas-done-section" hidden>
+              <div class="done-header">
+                <button type="button" class="toggle-done-btn" id="objetivo-tareas-toggle-done"></button>
+              </div>
+              <ul class="task-list done-list" id="objetivo-tareas-done-list" hidden></ul>
+            </div>
           </div>
         </div>
       </section>
@@ -1047,6 +1077,17 @@
             placeholder="Motivo de la espera…"
             aria-label="Motivo de la espera"
           />
+        </div>
+
+        <!-- 🤔 Pensamientos: los "votos" de la tarea (en la fila, cada toque
+             suma uno). Aquí también se restan. Solo en las cinco listas. -->
+        <div class="detail-piensos" id="detail-piensos-wrap" hidden>
+          <span class="hoy-switch-text">Pensamientos</span>
+          <div class="detail-piensos-ctrl">
+            <button type="button" class="detail-piensos-btn" id="detail-piensos-menos" aria-label="Quitar un pensamiento">−</button>
+            <span class="detail-piensos-num" id="detail-piensos-num">🤔 0</span>
+            <button type="button" class="detail-piensos-btn" id="detail-piensos-mas" aria-label="Añadir un pensamiento">+</button>
+          </div>
         </div>
 
         <!-- Proyecto al que pertenece (solo Tareas / Compras / Recados) -->
@@ -1502,6 +1543,26 @@
     </div>
   </div>
 
+  <!-- Ajustes de un widget de Tiempo libre: sus filtros, guardados en él -->
+  <div class="fab-overlay" id="tl-ajustes-overlay" hidden>
+    <div class="fab-box" role="dialog" aria-modal="true" aria-labelledby="tl-ajustes-title">
+      <h2 class="fab-title" id="tl-ajustes-title">Ajustes del widget</h2>
+
+      <form id="tl-ajustes-form" autocomplete="off">
+        <span class="fab-label">Proyecto</span>
+        <div class="task-tabs plazo-tabs" id="tl-ajustes-proyecto" role="radiogroup" aria-label="Proyecto"></div>
+        <div class="filtro-proyectos tl-ajustes-proyectos" id="tl-ajustes-proyectos"></div>
+
+        <button type="button" class="tl-ajustes-limpiar" id="tl-ajustes-limpiar">Quitar todos los filtros</button>
+
+        <div class="fab-actions">
+          <button type="button" class="fab-cancel" id="tl-ajustes-cancel">Cancelar</button>
+          <button type="submit" class="fab-submit">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Un objetivo (pestaña "Objetivos" de Proyectos): crear, editar y eliminar -->
   <div class="fab-overlay" id="objetivo-overlay" hidden>
     <div class="fab-box" role="dialog" aria-modal="true" aria-labelledby="objetivo-title">
@@ -1532,6 +1593,23 @@
     </div>
   </div>
 
+  <!-- Aviso al completar la última tarea pendiente de un proyecto -->
+  <div class="fab-overlay" id="ultima-tarea-overlay" hidden>
+    <div class="fab-box" role="dialog" aria-modal="true" aria-labelledby="ultima-tarea-title">
+      <h2 class="fab-title" id="ultima-tarea-title">Última tarea del proyecto</h2>
+      <p class="ultima-tarea-texto">
+        Esta es la última tarea pendiente de completar en
+        <strong id="ultima-tarea-proyecto"></strong>. ¿Quieres marcar el
+        proyecto como completado?
+      </p>
+      <div class="fab-actions ultima-tarea-actions">
+        <button type="button" class="fab-submit" id="ultima-tarea-completar">Marcar como completado</button>
+        <button type="button" class="fab-cancel" id="ultima-tarea-ir">Ir al proyecto</button>
+        <button type="button" class="fab-cancel" id="ultima-tarea-descartar">Descartar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Añadir proyectos existentes al diagrama de un objetivo (lo pinta el JS) -->
   <div class="fab-overlay" id="objetivo-pick-overlay" hidden>
     <div class="fab-box" role="dialog" aria-modal="true" aria-labelledby="objetivo-pick-title">
@@ -1550,6 +1628,18 @@
 
       <div class="fab-actions">
         <button type="button" class="fab-submit" id="objetivo-pick-close">Listo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Completados: las tareas completadas un día concreto (lo pinta el JS) -->
+  <div class="fab-overlay" id="comp-dia-overlay" hidden>
+    <div class="fab-box" role="dialog" aria-modal="true" aria-labelledby="comp-dia-title">
+      <h2 class="fab-title" id="comp-dia-title">Completadas</h2>
+      <ul class="comp-dia-list" id="comp-dia-list"></ul>
+
+      <div class="fab-actions">
+        <button type="button" class="fab-submit" id="comp-dia-close">Cerrar</button>
       </div>
     </div>
   </div>

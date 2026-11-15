@@ -75,7 +75,29 @@ de Firebase: `sync.js` hace todo.
 Son cinco, en este orden (barra lateral, menú de móvil, ＋ y campo Tipo):
 **Tareas** (`tasks`), **Digital** (`digital`), **Desarrollos**
 (`desarrollos`), **Compras** (`compras`) y **Recados** (`recados`), más
-`sinTipo` (las que viven solo dentro de su proyecto) y el Inbox. Todas
+`sinTipo` (las que viven solo dentro de su proyecto) y el Inbox.
+
+**Sin formulario**: las cinco listas no tienen el campo "Añadir…" de arriba
+(`task-form`, `digital-form`, `desarrollos-form`, `compras-form`,
+`recados-form`, retirados): sus tareas se crean **solo desde el ＋** (FAB),
+que existe en móvil y en escritorio. El Inbox sí conserva el suyo
+(`inbox-form`).
+
+Como atajo, cada una lleva en la cabecera, a la derecha de buscar, filtrar
+y ordenar, un **＋** (`lista-crear-btn`, con la pinta `header-add-btn` del de
+Proyectos; lo crea `proyectoTabs`) que abre el modal del ＋ ya en el paso 2,
+con el tipo de esa lista elegido (`openFabCon(tipo)`; el tipo sale del id del
+filtro, `<tipo>-filtro`). El ‹ del modal sigue llevando a elegir otro tipo.
+
+**Orden en la navegación (a mano)**: en la barra lateral, las cinco se
+reordenan arrastrando la pestaña misma, sin asa (`nav-listas`): con el botón
+pulsado, a partir de 5 px de movimiento empieza el arrastre, y un clic quieto
+sigue abriendo la lista. El orden se guarda en `ordenListas` (ids de vista,
+`recordatorios/ordenListas` + IndexedDB; no va en la copia) y lo sigue también
+el menú Tareas de móvil (`menu-listas`), donde no se arrastra. Lo aplica
+`aplicarOrdenListas`; las que falten en el orden van al final. El ＋, el campo
+Tipo y Tiempo libre conservan el orden de siempre. Los dos grupos son
+`display: contents`, para no tocar la maquetación. Todas
 comparten el mismo motor: un contexto (`ctxTareas`, `ctxDigital`,
 `ctxDesarrollos`, `ctxCompras`, `ctxRecados`) que pasa por `renderList`, su
 `save*()` y su clave en Firebase/IndexedDB.
@@ -106,9 +128,71 @@ hecha en todos los dispositivos, se puede retirar.
 Las cinco llevan en la cabecera un **botón de filtro** (embudo,
 `tareas-filtro`, `digital-filtro`, `desarrollos-filtro`, `compras-filtro`,
 `recados-filtro`; `proyectoTabs()` en
-`app.js`) que abre un menú con **Todo**, **Sin proyecto** y **Con proyecto**.
+`app.js`) que abre un menú con **Todo**, **Sin proyecto** y **Con proyecto**
+y, debajo, separado y con el título "PROYECTO", **proyectos concretos, uno
+o varios a la vez** (casillas): los que tienen alguna pendiente en la lista
+(más los elegidos, aunque se queden sin ninguna), por nombre, con un círculo
+del color de su categoría y su número. Marcar o desmarcar uno deja el menú
+abierto; salen las pendientes de cualquiera de los marcados. Elegir Todo /
+Sin / Con desmarca los proyectos y cierra el menú. Con alguno marcado,
+`tabFilter` es `"proyectos"` y los ids van en `proyectosElegidos` (un `Set`
+de cada contexto); cada opción lleva `data-tab` `"p:<id>"`, que es lo que
+cuenta su número. Las opciones las genera `pintarFiltroProyectos` en cada
+`renderList` (`proyectosEl`, que crea `proyectoTabs` dentro del menú; con
+muchos, hace scroll, y lo conserva al repintar). Un proyecto elegido que se
+borra se cae del filtro, y sin ninguno vuelve a "Todo".
+**Por objetivo**: entre Todo / Sin / Con y "PROYECTO" va otro grupo con
+casillas, **"OBJETIVO"** (`objetivosEl`, `pintarFiltroObjetivos`): los
+objetivos con alguna pendiente en la lista (por sus proyectos asignados,
+diagrama o pendientes: `objetivoTieneProyecto`) más los elegidos, en el orden
+de la pestaña Objetivos, con "🎯" delante y su número. Marcar uno deja el menú
+abierto; salen las tareas de los proyectos de **cualquiera** de los marcados
+(`tareaEnObjetivos`). Va **aparte** de `tabFilter`, en
+`objetivosElegidos` (`Set` del contexto, en memoria; `data-tab` `"o:<id>"`),
+y **se suma** a los proyectos elegidos. Marcar un objetivo con "Sin" o "Con
+proyecto" puestos los devuelve a "Todo"; elegir Todo / Sin / Con, "Limpiar
+filtros" o "Limpiar todo" desmarcan también los objetivos. Lleva su chip
+"🎯 nombre" con su ×. Un objetivo borrado se cae del filtro, y cualquier
+cambio en los objetivos repinta las cinco listas
+(`repintarListasPorObjetivos`, desde `saveObjetivos` y su listener). Los
+widgets de Tiempo libre no lo tienen; abrir una lista desde uno con filtro
+desmarca los objetivos.
+Con un filtro puesto, el menú lleva arriba **"Limpiar filtros"**
+(`filtro-limpiar`, `limpiarEl`), que lo devuelve a "Todo" y cierra el menú.
 Con un filtro puesto, el botón se queda resaltado (`is-filtrando`). Un toque
 fuera o Escape cierran el menú (`cerrarFiltros`).
+
+**Chips del filtro**: con un filtro puesto, debajo del subtítulo de la
+cabecera sale una fila (`filtro-chips`, `chipsEl`, creada por `proyectoTabs`
+dentro de `.app-header`; la pinta `pintarChipsFiltro` en cada `renderList`):
+primero cuántas pendientes salen de cuántas ("3 de 12 tareas"), luego una
+chip por filtro ("Sin proyecto", "Con proyecto" o una por proyecto elegido,
+con el círculo de su categoría) con una × que lo quita (un proyecto se
+desmarca; sin ninguno, vuelve a "Todo"), y con más de una, "Limpiar todo".
+Sin filtro no se ve.
+
+**Buscador**: una lupa en la cabecera, a la izquierda del embudo
+(`lista-buscar-btn`, creada por `proyectoTabs`), abre un campo debajo del
+subtítulo (`lista-buscar`, encima de las chips) y lo enfoca. Busca por el
+título y las notas, sin mayúsculas ni tildes (`textoBuscable`), y se suma al
+filtro por proyecto; a diferencia de él, filtra también las completadas. Con
+algo escrito, la lupa se resalta (`is-filtrando`) y las chips llevan la
+primera "🔍 texto", cuya × borra la búsqueda y cierra el campo (como volver a
+tocar la lupa o Escape en el campo: `cerrarBuscador`); "Limpiar todo" quita
+búsqueda y filtro. La búsqueda vive en memoria (`ctx.busqueda`) y no afecta a
+los widgets de Tiempo libre.
+
+**Ordenar**: tercer botón de la cabecera, a la derecha del embudo
+(`lista-orden`, con la pinta del filtro), que abre un menú con los órdenes de
+`ORDENES_LISTA`: **Por defecto** y **Más pensamientos primero** (por
+`pensamientos`, de más a menos; los empates conservan el orden de siempre).
+Ordena solo las pendientes, ya filtradas. Va como un filtro más: con uno
+que no sea el de por defecto, el botón se resalta y las chips llevan
+"↓ Más 🤔 primero", cuya × vuelve al orden de siempre ("Limpiar todo"
+también). Vive en memoria (`ctx.orden`) y no afecta a Tiempo libre. Un toque
+fuera o Escape cierran su menú (`cerrarFiltros`, `abrirOrden`). Para añadir
+otro orden basta una entrada más en `ORDENES_LISTA` (`id`, `label`, `chip`,
+`cmp`).
 
 Por dentro va como las pestañas de Destacadas (`tabsEl`/`tabFilter`/`tabMatch`
 de `renderList`; aquí `tabsEl` es el menú y hay además `filtroBtn`): filtra
@@ -116,6 +200,27 @@ solo las pendientes, y el resumen, el contador del rail y las completadas
 siguen contando la lista entera. "Con proyecto" es que `taskProjectOf`
 resuelva, así que una tarea cuyo proyecto se borró cuenta como sin proyecto.
 La elección vive solo en memoria.
+
+### 🤔 Pensamientos (votar una tarea)
+
+Como los aplausos de Medium, pero en pensamientos: en las cinco listas, cada
+fila **pendiente** lleva a la derecha, delante del 🔥 y la ☆, un botón
+**"🤔 N"** (`piensos-btn`); cada toque suma uno, con un saltito y un "+1" que
+sube y se va (`is-salto`, `piensos-mas`; quietos con `prefers-reduced-motion`).
+A 0 (`is-cero`) el botón de añadir el primero **solo se ve al pasar el
+ratón** por la fila (o con el foco del teclado), con el 🤔 apagado; sin ratón
+(móvil) no sale, y el primero se añade desde el panel. Las completadas no lo
+llevan.
+
+- Se guarda en la tarea, `pensamientos` (sin el campo = 0), así que viaja con
+  su lista y con la copia de seguridad.
+- En el panel de la tarea, debajo de "En espera", la fila **Pensamientos** con
+  − / 🤔 N / + para corregir (`detail-piensos-wrap`, `renderDetailPiensos`,
+  colgado de `renderDetailType`; solo en los tipos de `TIPOS_CON_ESPERA`).
+- Lo activa `itemOpts: { piensos: true }`, que pone `proyectoTabs` (las cinco
+  listas con filtro); por eso sale también en sus widgets de Tiempo libre.
+  No sale en el Inbox, En espera, Destacadas, Hoy ni la Agenda.
+- No cambia el orden de la lista. Código: `sumarPensamiento(id, delta)`.
 
 ### Inbox (tareas sin tipo)
 
@@ -131,6 +236,10 @@ cualquiera. Desde el ＋ solo se pide el nombre (`FAB_HINTS.inbox`).
   IndexedDB (`IDB_KEY_INBOX`), con su listener, tumbas al borrar y en la copia
   de seguridad. **No** es `sinTipo` (eso son las que viven solo en su
   proyecto).
+- La tarea con algo escrito en Notas lo dice en su byline, siempre debajo del
+  título y al final de la línea: un icono de nota en trazo (SVG, en el color
+  del byline) y la palabra "Notas" (`task-nota`; `showNota` en
+  `ctxInbox.itemOpts`). Solo en el Inbox (y en su widget de Tiempo libre).
 - Enseña **todas** sus tareas (`filter: () => true`): ninguna otra vista las
   pinta, así que esconder las que esperan fecha las perdería. Por lo mismo,
   **no** salen en Agenda, Hoy, En espera ni Destacadas, y no tienen el
@@ -169,6 +278,139 @@ ningún borrado. Al importar una copia de seguridad antigua, su lista
 Cuando ya no queden dispositivos viejos, se puede retirar todo ese bloque
 (`migrarPendientes`, `pendientes`, `FB_KEY_PENDIENTES`, `IDB_KEY_PENDIENTES` y
 su listener).
+
+## Pestaña "Tiempo libre"
+
+Vista de Tareas (`tiempolibre`, `#tiempolibre`, `view-tiempolibre`), justo
+debajo de Agenda en la barra lateral. En móvil, Agenda está en la barra
+inferior, así que esta va la primera del menú Tareas (`TAREAS_MENU_VIEWS`).
+Tiene el mismo ancho que las listas (la columna centrada de `.app-main`; no
+es `is-wide`).
+
+Es un **panel de widgets**: cada uno asoma a una lista de tareas (Inbox,
+Tareas, Digital, Desarrollos, Compras, Recados; `TL_LISTAS`). Se ven los que
+se hayan añadido, apilados uno debajo de otro (`tl-widgets`).
+
+- **Modo edición**, como el de Hoy: el botón "✏️ Editar" / "✓ Listo" de
+  la cabecera (`tl-edit-btn`, `tlEditMode`, `setTlEditMode`). **Solo** en él
+  están "+ Añadir widget", la × y el asa ⠿ de cada widget, "+ Nueva
+  sección" y el ✎ / 🗑 de las secciones (`pintarTlEditMode` enseña y
+  esconde lo de fuera de la rejilla; el resto lo pinta o no
+  `renderTiempoLibre`). Se sale al tocar "✓ Listo" o al dejar la pestaña
+  (`activateView`).
+- **Añadir**: "+ Añadir widget" de la cabecera abre un menú (pinta de
+  `filtro-menu`) con **todas** las listas, siempre: una lista puede tener
+  varios widgets (cada uno con su id, su sitio y su plegado). Un toque fuera
+  o Escape cierran el menú. El widget nuevo va arriba, fuera de las secciones.
+- **Quitar**: la × del widget (con tumba, `rememberDeleted`).
+- **Reordenar**: arrastrando el asa ⠿ de su cabecera (`tl-widget-asa`, con
+  `touch-action: none` para que funcione en el móvil). El mismo arrastre
+  cambia de sección: el destino es la primera sección cuyo final quede por
+  debajo del puntero, y dentro, delante del primer widget cuyo centro quede
+  por debajo. Al soltar se guardan el orden y la `seccion` de cada uno en
+  `tiempoLibreWidgets`. Mientras se arrastra no se repinta (`arrastrandoTl`).
+- **Secciones** (como las de Hoy, pero para widgets): `tiempoLibreSecciones`
+  (`{id, name}`, en su orden), y cada widget apunta a la suya en `seccion`
+  (sin ella, o con una que ya no existe, va arriba del todo, sin cabecera:
+  `tl-sec.is-sin`, que vacía solo se ve mientras se arrastra, para poder
+  sacar ahí un widget). Su cabecera es **solo el título**: ni se pliegan ni
+  llevan número de widgets. En modo edición se añaden a la derecha ✎
+  (renombrar en la propia cabecera: Enter o salir guardan, Escape descarta)
+  y 🗑, y "+ Nueva sección", al final del panel (`tl-add-section`), crea una
+  y abre su nombre para escribirlo. Eliminar una no borra sus widgets: pasan
+  a estar fuera de las secciones (pide confirmación solo si tiene alguno).
+  En modo edición una vacía lleva un aviso que hace de sitio donde soltar;
+  fuera de él, una vacía no se enseña. **Reordenar** (en modo edición): el
+  asa ⠿ delante del título (`tl-sec-asa`). Mientras se arrastra, cada una
+  **conserva su contenido** (como en Hoy; esconder los widgets hacía saltar
+  la página) y la arrastrada se levanta con fondo y sombra. Va delante de la
+  primera cuyo centro quede por debajo del puntero (el bloque sin sección
+  sigue siempre arriba); al soltar se guarda el orden de
+  `tiempoLibreSecciones`. Código: `tlSeccionEl`,
+  `addTlSeccion`, `empezarRenombrarTlSec`, `borrarTlSec`. (Hubo un plegado
+  de secciones, `plegada`, que se quitó; lo que quede guardado no se lee.)
+- **Plegar un widget** (en los dos modos): el ▼ delante del nombre o el
+  hueco libre de la cabecera (`toggleTlWidgetPlegado`). Plegado (`is-plegado`) solo queda la cabecera.
+  Se guarda en el propio widget (`plegado: true`), así que se sincroniza.
+- Cada widget lleva el nombre de la lista (tocarlo lleva a ella), el número
+  de pendientes (a la derecha; **solo fuera del modo edición**), sus **5 primeras
+  pendientes** (`TL_POR_WIDGET`) y "Ver todas (N) →" (siempre con el total
+  de pendientes), que abre la lista.
+- **Ajustes (filtros) de un widget**: los widgets de las cinco listas (no
+  el Inbox) llevan un ⚙️ en la cabecera, **solo en modo edición**
+  (`tl-widget-ajustes`; no se resalta con un filtro puesto: ya lo dice el
+  byline), que abre un
+  modal (`tl-ajustes-overlay`) con el filtro por **Proyecto** de la
+  cabecera de la lista (Todo / Sin / Con en pastillas y, debajo, proyectos
+  concretos con casillas, varios a la vez: los que tienen pendientes en la
+  lista más los elegidos). **Sin** Ordenar ni Buscar, a propósito.
+  "Quitar todos los filtros" lo vacía; solo "Guardar" lo pasa al widget.
+  Se guarda **en el widget** (`filtro`: `{proyecto, proyectos}`; con "Todo"
+  no lleva `filtro`), así que se queda puesto y se sincroniza. Un proyecto elegido que se
+  borra se cae (`tlFiltroDe`). Con filtro, el widget enseña y cuenta (número
+  de la cabecera y "Ver todas (N)") solo lo que pasa el filtro
+  (`tlFiltrar`), y debajo del título lleva un **byline de solo lectura** con
+  los filtros (`tl-widget-filtro`, `tlFiltroTexto`; se ve también plegado).
+  "Ver todas" y el título de un widget con filtro abren la lista con ese mismo filtro
+  puesto en su cabecera, y sin búsqueda ni orden (`tlFiltroALista`, en
+  memoria). Código:
+  `openTlAjustes`, `renderTlAjustes`.
+- **Volver**: abrir una lista desde un widget (nombre o "Ver todas",
+  `irDesdeTiempoLibre`) deja abajo, centrado sobre el contenido de la
+  pestaña (`.app-main`, no la ventana; `centrarTlVolver`), un chip negro
+  **"‹ Volver a Tiempo libre"** (`tl-volver`, en el body; en móvil, por
+  encima de la barra inferior). Dura 8 s (`TL_VOLVER_MS`) y se va antes al
+  tocarlo (vuelve a Tiempo libre) o al cambiar a otra vista (`activateView`
+  lo quita si la vista no es `tlVolverVista`).
+- Las filas son las de la lista (`createTaskItem` con su `itemOpts`), así que
+  se completan, se destacan y se abren igual. Sin arrastre. Solo aquí, el
+  título de cada tarea se corta a **dos líneas** con elipsis
+  (`.tl-widget .task-text`); entero se ve en su panel. Las pendientes
+  salen de `pendientesDeLista(ctx)`, que es lo que usa `renderList`: mismo
+  filtro y mismo orden, pero **sin** el filtro por proyecto de la cabecera.
+- `renderList` llama al final a `renderTiempoLibre`, que solo pinta con la
+  vista delante; `activateView` la pinta al entrar.
+- Datos: `tiempoLibreWidgets` (`{id, lista, seccion?, plegado?, filtro?}`, en su
+  orden) en `recordatorios/tiempoLibreWidgets` y `tiempoLibreSecciones` en
+  `recordatorios/tiempoLibreSecciones`, los dos + IndexedDB y con tumbas al
+  quitar. **No** van en la copia de seguridad.
+
+## Pestaña "Completados"
+
+Vista de Tareas (`completados`, `#completados`, `view-completados`), la
+última de la barra lateral: debajo de las cinco listas, con un divisor
+(`app-nav-sep`) entre medias. En móvil, al final del menú Tareas, también
+tras un divisor. No se reordena con las listas (va fuera de `nav-listas`) y
+no lleva contador.
+
+- Cuenta, por su `completedAt`, las tareas completadas de las cinco listas
+  (`COMP_LISTAS`). **No** cuenta el Inbox, ni las copias de rutinas (están en
+  `tasks` pero no son de la lista Tareas), ni las "sin tipo".
+- **Por semanas** (de lunes a domingo): arriba un paginador (`comp-semana`)
+  con ‹ / › y la etiqueta "Esta semana · 9–15 nov", "Semana pasada · …" o
+  solo el rango (`compRangoSemana`). La semana que se ve es `compSemana`
+  (0 = la de ahora, en memoria; vuelve a 0 al entrar). › no pasa de la de
+  ahora y ‹ se apaga cuando no hay nada más antiguo. El subtítulo dice las
+  completadas de la semana que se ve.
+- Una fila por día de esa semana (`compDiaEl`), del más reciente al más
+  antiguo y sin los que aún no han llegado; los días sin ninguna salen con
+  un 0, apagados (`is-vacio`) y sin "Ver". Cada fila: "Hoy" / "Ayer" /
+  "mié 4 nov" (con el año si no es el actual), el desglose por lista
+  ("Tareas 3 · Digital 1", siempre entero: si no cabe, baja de línea) y el
+  número. Sin barra: hubo una proporcional al día con más y se quitó. Antes
+  se paginaba de 30 en 30 días ("Mostrar más días"); se cambió por semanas.
+- Cada fila lleva a la derecha un botón **"Ver"** (`comp-ver`) que abre un
+  modal (`comp-dia-overlay`, `openCompDia(iso)`) con las tareas exactas de ese
+  día: título "Hoy · N completadas" (o la fecha), y por cada una ✓, su texto
+  y debajo su lista y su proyecto. Solo lectura, en el orden de
+  `COMP_LISTAS`. Se cierra con "Cerrar", un toque fuera o Escape; si cambian
+  los datos estando abierto se repinta (`renderCompDia`) y se cierra solo si
+  el día se queda sin ninguna.
+- Se calcula de lo que hay: lo que se borre con "Borrar completadas" deja de
+  contar, y las completadas antes de que existiera `completedAt` llevan el
+  25/07/2026 (`LEGACY_COMPLETED_DATE`).
+- `renderList` llama al final a `renderCompletados`, que solo pinta con la
+  vista delante. Código: `completadosPorDia`, `compEtiquetaDia`.
 
 ## Pestaña "En espera"
 
@@ -435,6 +677,27 @@ Notas:
   `dayEntryEl` traduce a `hideDate`.
 - `renderRutinas()` repinta la Agenda, porque esos datos la alimentan.
 
+### "Añadir a Hoy" de App lactancia y App tareas
+
+Sus tareas van solas a "Durante el día" (Hoy) cuando su app lo dice, como
+la copia de una rutina nuestra con `addToHoy`; además se pueden fijar a mano
+desde el panel (`hoyFijadas`). Donde lo manda su app, el interruptor del
+panel se oculta: se decide allí.
+
+- **Lactancia** (`lactAutoHoy`): el flag `hoy` de la tarea o el de su
+  plantilla de "Durante el día", casado por texto.
+- **App tareas** (`atAutoHoy`): `addToHoy` de su **plantilla**
+  (`detail-tasks`), buscada en vivo por el `seriesId` de la tarea
+  (`_at.seriesId`): App tareas no lo copia a la tarea. Las escritas a mano
+  allí, sin plantilla, no lo tienen.
+- `externAutoHoy` junta las dos; lo usan `isEnHoy`, `taskEnDuranteElDia` y
+  `hoyPinnedTasks`.
+- Completada desde App tareas, una de estas no tiene registro en
+  `hoyFijadas`: `reconcileFijadasDone` le crea uno de solo estado (`a`) con
+  la fecha de hoy, **solo si su `addedDate` es hoy** (de las de días
+  anteriores no se sabe cuándo se completaron). El listener de
+  `AT_DETAIL_ROOT` repinta Hoy, para que cambiar el toggle allí se note aquí.
+
 ### Previsión de App tareas en la Agenda
 
 Los días de la Agenda **que aún no han llegado** anuncian también lo que App
@@ -528,6 +791,29 @@ Completados va además el bloque "En espera", que no es un estado (ver
   `migrarProyectos`, no tienen fecha y dicen solo "Completado".
 - "Sin empezar" es nuevo. Como cualquier estado que no sea `curso`, sus tareas
   no salen en las listas (`isTaskProyectoParado`).
+- Por eso, al elegir en el campo **Proyecto** del panel uno que no está
+  Empezado (o que está En espera), sale un aviso: la tarea deja de verse en
+  su lista y está en la pestaña Tareas del proyecto. No en el Inbox ni en las
+  sin tipo, que se siguen viendo donde estaban.
+
+### Aviso al completar la última tarea
+
+Al completar una tarea de un proyecto que no está Completado, si ya no le
+queda ninguna por hacer (todas las demás completadas o descartadas: ni
+bloqueadas, ni sin empezar, ni en proceso, ni en espera), sale un aviso
+(`ultima-tarea-overlay`): "Esta es la última tarea pendiente de completar en
+<proyecto>. ¿Quieres marcar el proyecto como completado?". Tres botones:
+
+- **Marcar como completado**: `setProyectoEstado(p, "completado")` y guarda.
+- **Ir al proyecto**: cierra el panel de la tarea si estaba abierto y entra
+  en el proyecto (`goToProyecto`).
+- **Descartar** (también un toque fuera o Escape, que no cierra el panel de
+  debajo): no hace nada.
+
+Lo lanzan las tres vías de completar: la casilla (`toggleTask`, que usan
+listas, Hoy, Agenda y la casilla del panel), el campo Estado del panel y el
+arrastre a "Completadas" del board. Código: `avisarSiUltimaTarea(task)`,
+`cerrarUltimaTarea`.
 
 ## Cards de Proyectos
 
@@ -584,9 +870,13 @@ en vez de "Proyectos", con su propio icono (una O en lugar de la P,
 
 La barra lateral es **la suya**, como la de un proyecto (`is-proyecto`,
 `renderProyectosTabs`): arriba "‹ Objetivos" (`closeObjetivoPagina`) y sus
-pestañas (`objetivoPagina`, en memoria): **Notas**, un divisor,
-**Proyectos**, que es el diagrama tal cual, y **Lista de proyectos** (ver
-"Lista de proyectos de un objetivo"). Entre "‹ Objetivos" y las
+pestañas (`objetivoPagina`, en memoria): **Notas**, un divisor y dos grupos,
+cada uno con su título encima (`app-nav-seccion`, `seccionAntes`):
+**PROYECTOS**, con **Diagrama** (el diagrama tal cual; id `"proyectos"`) y
+**Lista** (ver "Lista de proyectos de un objetivo"), y **TAREAS**, con
+**Tareas** y **En espera** (ver "Tareas de un objetivo"). Se llamaban
+"Proyectos", "Lista de proyectos" y "Tareas en espera": solo cambió el
+nombre, los ids siguen igual. Entre "‹ Objetivos" y las
 pestañas va el **nombre del objetivo** (`app-nav-titulo`), y a la derecha de
 "‹ Objetivos", en su misma fila (`app-nav-backrow`), el **⚙️ de sus ajustes**
 (`app-nav-icon-btn`, como el de categorías del índice). En escritorio el
@@ -594,7 +884,7 @@ pestañas va el **nombre del objetivo** (`app-nav-titulo`), y a la derecha de
 `objetivo-detail-title`, `objetivo-settings-btn`) se ocultan, y el resto de
 sus botones quedan a la derecha; en
 móvil, que no tiene barra, se quedan. En su lugar, en la pestaña Proyectos, la
-cabecera lleva el título **"Proyectos"** (`objetivo-pagina-title`, solo
+cabecera lleva el título **"Diagrama"** (`objetivo-pagina-title`, solo
 escritorio); en Notas no lleva ninguno. En esa pestaña, y solo en escritorio,
 la cabecera es **fija** (`position: sticky`, fondo `--bg`): el título y los
 botones siguen arriba al hacer scroll en la página. La regla mira si el marco
@@ -616,16 +906,18 @@ distingue Proyectos de Notas.
 - Es un lienzo como el diagrama de un proyecto (`objetivo-canvas`, clase
   `proyecto-canvas`), pero cada post-it es un **proyecto ya existente**: aquí
   no se crean, se añaden con el modal `objetivo-pick-overlay` (buscador sin
-  tildes y la lista de los que aún no están, completados al final; se queda
-  abierto para añadir varios). Cada uno cae en el primer hueco libre de la
-  rejilla (`huecoLibreObjetivo`). **Sin flechas.**
+  tildes y la lista de los que aún no están, completados al final). Tocar uno
+  cierra el modal y lo deja en el cursor, para colocarlo (ver "Texto, tarea o
+  proyecto nuevo con el cursor"). **Sin flechas.**
 - **Crear uno nuevo**: botón "+ Crear proyecto" de la cabecera, a la derecha
   de "+ Añadir proyecto" (`objetivo-proyecto-new-btn`; no en Notas ni en
   móvil). Abre "Nuevo proyecto" (`openProyectoNew(tipo, cat, { objetivoId,
-  nombre })`; `nombre`, opcional, lo rellena). Al crearlo
-  entra en el diagrama del objetivo (`addProyectoAObjetivo`, primer hueco
-  libre) y se sigue en su página: no se cambia de pestaña
-  (`proyectoNewObjetivoId`; `addProyecto` devuelve el id).
+  nombre })`; `nombre`, opcional, lo rellena). Al crearlo se queda en el
+  cursor para colocarlo en el diagrama, y se sigue en su página: no se cambia
+  de pestaña (`proyectoNewObjetivoId`; `addProyecto` devuelve el id). Mientras
+  se coloca está en "Pendientes", así que si se descarta sigue en el objetivo.
+  Desde "Lista de proyectos", que no tiene el diagrama delante, cae en el
+  primer hueco libre (`addProyectoAObjetivo` sin `sitio`, `huecoLibreObjetivo`).
 - **Selección múltiple**, como en el diagrama de un proyecto: Ctrl/Cmd/Mayús +
   clic marca, un rectángulo sobre el fondo encierra, y arrastrar uno de los
   marcados mueve todos (se guardan de una vez). Escape o un clic en el fondo
@@ -648,13 +940,63 @@ byline), los completados aparte, bloques plegables y arrastre.
 - "Agrupar por:" con las opciones de "Todos" **menos "Por objetivo"**, que se
   quita del `<select>` (`agruparOpcionObjetivo`). Su elección es aparte
   (`objetivoListaAgrupar`, en memoria, común a todos los objetivos).
-- El título de la cabecera es "Lista de proyectos". El + de la cabecera (y el
+- El título de la cabecera es "Lista". El + de la cabecera (y el
   de los bloques "Por tipo") crea un proyecto que entra en el objetivo
   (`desdeListaObjetivo`), como "+ Crear proyecto" del diagrama.
 - Abrir un proyecto desde aquí: su "‹ Objetivo" vuelve a esta pestaña
   (`objetivoVueltaPagina`).
 - Arrastrar reordena solo entre los suyos: `commitOrder` los recoloca en los
   huecos que ya ocupaban en `proyectos`, sin mover el resto.
+
+### Tareas de un objetivo
+
+Cuarta pestaña de la barra del objetivo, debajo de "Lista de proyectos"
+(`objetivoPagina` `"tareas"`; solo escritorio). Lleva el contador de
+pendientes (también a 0) y en la cabecera el título "Tareas", sin los
+botones del diagrama. Es parte de `objetivo-detail` (`objetivo-tareas`), no
+del índice.
+
+- Reúne las tareas de **todos los proyectos asignados** (diagrama y
+  pendientes, `objetivoProyectoIds`), por `proyectoTasks` de cada uno, así
+  que salen también las de un proyecto parado (`objetivoTareas(o)`). **No**
+  salen (ni cuentan en el contador) las pendientes que aún no toca hacer: las
+  **bloqueadas** (`proyectoBlockedIds` de su proyecto: otra pendiente del
+  diagrama les apunta), las de estado **"En espera"** en su proyecto
+  (`projectState: "espera"`) y las que **esperan** a mano o por fecha
+  (`isTaskWaiting`, las de la pestaña "En espera"). Vuelven solas en cuanto
+  dejan de estarlo.
+- Un bloque por proyecto con pendientes, en el orden del objetivo: el nombre
+  en una chip del color de su categoría, el número y un ↗ que abre el
+  proyecto (su "‹ Objetivo" vuelve a esta pestaña). Se pliegan
+  (`seccionesPlegadas`, clave `"objtareas:<id del proyecto>"`). Las filas son
+  las de las listas (`createTaskItem`, sin el proyecto en el byline), pero
+  **sin destacado**: ni estrella ni fondo de destacada, aunque la tarea o su
+  proyecto lo estén (`SIN_DESTACADO` = `hideStar` + `sinDestacado`, la opción
+  de `createTaskItem` que quita el `is-starred`).
+- **"Agrupar por:"** en la cabecera, a la derecha (`objetivo-tareas-agrupar`,
+  con la pinta del de "Todos"; solo en esta pestaña): **Por proyecto** (lo
+  de arriba, por defecto) o **Por tipo**, un bloque por lista en el orden de
+  siempre (Inbox, Tareas, Digital, Desarrollos, Compras, Recados y "Sin
+  tipo"; `OBJ_TAREAS_TIPOS`, por la procedencia de `proyectoTasks`), con
+  chip neutra, sin ↗, y la fila con su proyecto pero sin procedencia. Se
+  pliegan con la clave `"objtareas-tipo:<id>"`. La elección
+  (`objetivoTareasAgruparPor`) es común a todos los objetivos y **se
+  recuerda** entre cargas, solo en este dispositivo (IndexedDB,
+  `IDB_KEY_OBJ_TAREAS_AGRUPAR`; no se sincroniza ni va en la copia).
+- Las completadas van todas juntas al final, en la `done-section` plegada
+  ("Mostrar completadas (N)", en memoria, `objetivoTareasDoneVisible`), con
+  su proyecto en el byline. Sin "Borrar completadas".
+- **En espera** (antes "Tareas en espera"): quinta pestaña, debajo de Tareas (`objetivoPagina`
+  `"espera"`), con su contador. La misma vista (contenedor, "Agrupar por:",
+  bloques y filas sin destacado) con justo las que Tareas deja fuera por
+  esperar: pendientes con estado "En espera" en su proyecto o que esperan a
+  mano o por fecha (`objetivoTareaEnEspera`, `objetivoTareas(o, true)`). Las
+  bloqueadas no salen en ninguna de las dos. Sin completadas; la fila lleva
+  el motivo (`showMotivo`). Sus plegados van aparte (prefijo `"objespera"`).
+  Abrir un proyecto desde aquí vuelve a esta pestaña.
+- Se repinta con `renderObjetivoPagina` (`renderObjetivoTareasPagina`), al
+  que llega cualquier cambio de tareas por `renderAllLists` →
+  `renderProyectos`.
 
 ### Zoom del diagrama de un objetivo
 
@@ -722,7 +1064,18 @@ la app. Lo marcado lleva `is-selected` (el contorno de acento).
   con las pintas del de una tarea (`OBJ_POSTIT_ESTADO`): Empezado y
   **destacado** como "En proceso" 🔄; Empezado sin destacar, en blanco con
   ⏸️ (`cursoSinDestacar`); En espera 🕑, Completado ✅, Sin empezar en blanco.
-  La × lo quita del objetivo (el proyecto sigue). Debajo de la ×, un ⚙️
+  El post-it ya no lleva × para quitarlo del objetivo (se quita desde el
+  campo Objetivos de sus ajustes). La categoría (u hoja) va
+  **arriba**, encima del nombre (`postit-cat-arriba`), y el pie lleva a la
+  izquierda dos chips y a la derecha el icono del estado. Las chips
+  (`postit-chips`, solo si el proyecto tiene tareas y **no** está
+  Completado; el de un completado lleva solo categoría, nombre y estado):
+  **"✅ N"**, sus pendientes que ya están en una lista con tipo (Tareas,
+  Digital, Desarrollos, Compras, Recados; no las sin tipo ni las del Inbox, ni
+  las descartadas, ni las bloqueadas por otra en el diagrama del proyecto,
+  `proyectoBlockedIds`; a 0 no sale), y **"hechas/total"**, el de `proyectoProgreso` (el
+  progreso del índice). En la esquina de arriba a la derecha, un ⚙️ (con
+  ratón, solo visible al pasar por encima del post-it)
   (`postit-ajustes`) abre "Ajustes del proyecto" (`openProyectoDetail`) sin
   salir del diagrama; sus cambios lo repintan por `renderProyectos`.
 - Tocar un post-it abre el proyecto, y el "‹" de ese proyecto (barra y
@@ -732,15 +1085,22 @@ la app. Lo marcado lleva `is-selected` (el contorno de acento).
   código va ahora por "lienzos" (`lienzoDeProyecto` / `lienzoDeObjetivo`:
   dueño, elemento, guardar, pintar y ajustar), y sus modales escriben en el
   que se está viendo (`lienzoAbierto`). Doble clic en el fondo = comentario.
-- **Texto nuevo con el cursor** (solo en el de un objetivo): el 🔤 de la
-  cabecera abre el modal sin posición (`openTextoNew(null, null)`) y, al
+- **Texto, tarea o proyecto nuevo con el cursor**: el 🔤 de la cabecera (en los dos
+  diagramas, el de un objetivo y el de un proyecto) abre el modal sin posición (`openTextoNew(null, null)`) y, al
   aceptar, el texto va pegado al cursor (`texto-fantasma`, en el body, fijo y
   con el zoom del lienzo) hasta que se toca el lienzo: nace ahí, con su
   esquina en la punta del cursor (`puntoEnLienzo`). Un toque fuera del lienzo
   o Escape lo descartan. El toque se coge en captura, así que no llega a lo
-  de debajo. Código: `empezarColocarTexto`, `cancelarColocarTexto`,
-  `enLienzoColocando`. En el de un proyecto sigue naciendo arriba a la
-  izquierda.
+  de debajo. Los proyectos que entran en el diagrama hacen lo mismo
+  (`postit-fantasma`, con la pinta de su post-it y sin sus botones), vengan de
+  "+ Añadir proyecto", de "+ Crear proyecto" o de un "Pendientes" suelto. Y
+  también "+ Nueva tarea" con el diagrama de un proyecto a la vista: como un
+  texto, la tarea no existe hasta que se coloca, así que descartarla no deja
+  nada (`tareaPostitEl` es su post-it, común con `renderProyectoGrafo`). En la
+  vista Listas nace como siempre.
+  Código: `empezarColocar` (el común, con un `alColocar`),
+  `empezarColocarTexto`, `empezarColocarProyecto`, `cancelarColocar`,
+  `enLienzoColocando`.
 - **Dos tipos de texto suelto** (en todos los diagramas), que se eligen en el
   campo Tipo de su modal (`proyecto-texto-tipo`): **Heading**, el de siempre
   (grande y en negrita), y **Body text** (`.is-body`: más pequeño, peso
@@ -967,8 +1327,9 @@ En la cabecera de la página del objetivo, delante de "+ Añadir proyecto", el
 botón **"Pendientes (N)"** (`objetivo-pendientes-btn`, variante
 `is-secundario`), solo si hay alguno (y no en Notas ni en móvil). Abre
 `objetivo-pend-overlay`: la lista de los pendientes (misma fila que "Añadir
-proyecto", `objetivoPickItemEl`). Tocar uno lo pasa al diagrama, al primer
-hueco libre; "Añadir todos", de una vez. Al no quedar ninguno se cierra sola.
+proyecto", `objetivoPickItemEl`). Tocar uno cierra el modal y lo deja en el
+cursor, para colocarlo; "Añadir todos", de una vez, cada uno en el primer hueco
+libre. Al no quedar ninguno se cierra sola.
 
 `addProyectoAObjetivo` (también el de "+ Añadir proyecto") lo saca siempre
 de `pendientes`, y `deleteProyecto` lo borra de los dos sitios.
