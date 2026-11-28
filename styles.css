@@ -130,8 +130,23 @@ body {
 /* Cada sección tiene su propia barra lateral: solo se ve la de la activa */
 /* (GTD no lleva ninguna) */
 .app.is-otra-seccion #app-nav,
-.app:not(.is-seccion-proyectos) #proyectos-nav,
-.app:not(.is-seccion-rutinas) #rutinas-nav {
+.app:not(.is-seccion-proyectos):not(.is-objetivos-dentro) #proyectos-nav,
+.app:not(.is-seccion-rutinas) #rutinas-nav,
+.app:not(.is-seccion-objetivos) #objetivos-nav,
+.app.is-objetivos-dentro #objetivos-nav {
+  display: none !important;
+}
+
+/* Sección Objetivos: pinta en la vista de Proyectos, pero sin sus pestañas
+   (las de móvil) */
+.app.is-seccion-objetivos #proyectos-tabs {
+  display: none !important;
+}
+
+/* Y las suyas (solo móvil), solo en su índice: ni fuera de la sección ni en
+   la lista de proyectos de un objetivo, que también es el índice */
+.app:not(.is-seccion-objetivos) #objetivos-tabs,
+.app.is-objetivos-dentro #objetivos-tabs {
   display: none !important;
 }
 
@@ -1429,10 +1444,9 @@ body {
   background: var(--star-bg);
 }
 
-/* En "Cuanto antes", las que vienen de Tareas/Recados van sin color de fondo */
-.task-item.has-origin {
-  background: var(--card);
-}
+/* Una destacada lleva su fondo también con la procedencia en el byline (En
+   espera, el Listado de un proyecto…), como en las listas. Antes
+   `.has-origin` se lo quitaba, por la pestaña "Destacadas", ya retirada. */
 
 .task-item.is-done .task-text {
   color: var(--done);
@@ -1917,6 +1931,13 @@ body {
   gap: 8px;
 }
 
+/* Repeticiones de rutinas que nacen en una sección propia de Hoy: van en su
+   propia lista, delante de las de la sección, con la misma separación que
+   hay entre filas. */
+.hoy-rutinas-list + .task-list:not(:empty) {
+  margin-top: 8px;
+}
+
 /* Formulario de "Durante el día": la misma separación respecto a la lista que
    en Agenda (allí la pone la lista; aquí, el formulario, porque es la única
    sección de Hoy que lo lleva). */
@@ -2295,7 +2316,6 @@ body {
   display: none;
 }
 
-
 .filtro-opcion {
   display: flex;
   align-items: center;
@@ -2326,32 +2346,6 @@ body {
 
 .filtro-opcion[aria-checked="true"]::before {
   visibility: visible;
-}
-
-/* Filtro de las listas: "Limpiar filtros", arriba, solo con uno puesto */
-.filtro-limpiar {
-  margin-bottom: 6px;
-  padding: 9px 10px;
-  font-family: inherit;
-  font-size: 0.9rem;
-  font-weight: 600;
-  text-align: left;
-  color: var(--primary);
-  background: none;
-  border: 0;
-  border-bottom: 1px solid var(--border);
-  border-radius: 7px 7px 0 0;
-  cursor: pointer;
-}
-
-.filtro-limpiar[hidden] {
-  display: none;
-}
-
-@media (hover: hover) {
-  .filtro-limpiar:hover {
-    background: var(--bg);
-  }
 }
 
 /* Filtro de las listas: los proyectos concretos, debajo de Todo / Sin / Con */
@@ -2406,6 +2400,12 @@ body {
   border-color: var(--primary);
 }
 
+.filtro-vacio {
+  padding: 6px 10px;
+  font-size: 0.85rem;
+  color: var(--text-soft);
+}
+
 .filtro-punto {
   flex: 0 0 auto;
   width: 9px;
@@ -2415,6 +2415,79 @@ body {
 
 .filtro-punto.is-vacio {
   border: 1px dashed var(--text-soft);
+}
+
+/* Sección Búsqueda (🔍 del rail): el campo va debajo del título, y los
+   resultados en tres bloques (Objetivos, Proyectos, Tareas) */
+.busqueda-campo {
+  margin-top: 12px;
+}
+
+.busqueda-campo + .subtitle {
+  margin-top: 8px;
+}
+
+.busqueda-bloque + .busqueda-bloque {
+  margin-top: 24px;
+}
+
+.busqueda-bloque-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-soft);
+}
+
+.busqueda-bloque-count {
+  font-weight: 600;
+}
+
+.busqueda-bloque .proyecto-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  list-style: none;
+}
+
+/* Las cards de proyecto y objetivo, como en las pestañas de Proyectos: sin
+   sombra y con borde suave */
+.busqueda-bloque .proyecto-item,
+.busqueda-bloque .objetivo-item {
+  border-color: rgba(161, 160, 160, 0.2);
+  box-shadow: none;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+@media (hover: hover) {
+  .busqueda-bloque .proyecto-item:hover,
+  .busqueda-bloque .objetivo-item:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .busqueda-bloque .proyecto-item:hover,
+  .busqueda-bloque .objetivo-item:hover {
+    transform: none;
+  }
+}
+
+.busqueda-mas {
+  margin-top: 8px;
+  padding: 6px 0;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--primary);
+  background: none;
+  border: none;
+  cursor: pointer;
 }
 
 /* Buscador de las listas: el campo que abre la lupa, debajo del subtítulo */
@@ -2445,6 +2518,304 @@ body {
 
 /* Chips del filtro puesto, debajo del subtítulo de la lista: el número de
    resultados y una chip por filtro, con su × */
+/* Barra de filtros de las cinco listas (la enseña el embudo): los
+   selectores Proyecto y Objetivo, como pastillas con su desplegable */
+.filtro-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.filtro-barra[hidden] {
+  display: none;
+}
+
+.filtro-sel {
+  position: relative;
+  min-width: 0;
+}
+
+.filtro-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 280px;
+  padding: 6px 12px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.filtro-pill-texto {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.filtro-pill-flecha {
+  flex: 0 0 auto;
+  font-size: 0.8em;
+  color: var(--text-soft);
+}
+
+.filtro-pill.is-filtrando {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: var(--star-bg);
+}
+
+.filtro-pill.is-filtrando .filtro-pill-flecha {
+  color: var(--primary);
+}
+
+@media (hover: hover) {
+  .filtro-pill:not(.is-filtrando):hover,
+  .filtro-pill.is-abierto:not(.is-filtrando) {
+    background: var(--bg);
+  }
+}
+
+/* El desplegable: "<Nombre> contiene ▾" + Quitar, buscador y la lista */
+.filtro-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  width: min(320px, calc(100vw - 32px));
+  max-height: min(440px, 70vh);
+  padding: 10px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+
+.filtro-pop[hidden] {
+  display: none;
+}
+
+/* El de Objetivo, si no cabe hacia la derecha, se abre hacia la izquierda */
+.filtro-sel + .filtro-sel .filtro-pop {
+  left: auto;
+  right: 0;
+}
+
+@media (min-width: 768px) {
+  .filtro-sel + .filtro-sel .filtro-pop {
+    left: 0;
+    right: auto;
+  }
+}
+
+.filtro-pop-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 2px 8px;
+  font-size: 0.85rem;
+  color: var(--text-soft);
+}
+
+.filtro-op {
+  position: relative;
+}
+
+.filtro-op-btn {
+  padding: 2px 6px;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.filtro-op-btn[aria-expanded="true"],
+.filtro-op-btn:focus-visible {
+  background: var(--bg);
+}
+
+@media (hover: hover) {
+  .filtro-op-btn:hover {
+    background: var(--bg);
+  }
+}
+
+.filtro-op-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  min-width: 170px;
+  padding: 4px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+
+.filtro-op-menu[hidden] {
+  display: none;
+}
+
+.filtro-op-opcion {
+  padding: 8px 10px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  color: var(--text);
+  background: none;
+  border: 0;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.filtro-op-opcion[aria-checked="true"] {
+  font-weight: 600;
+  background: var(--bg);
+}
+
+@media (hover: hover) {
+  .filtro-op-opcion:hover {
+    background: var(--bg);
+  }
+}
+
+.filtro-pop-quitar {
+  margin-left: auto;
+  padding: 2px 6px;
+  font-family: inherit;
+  font-size: 0.8rem;
+  color: var(--text-soft);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.filtro-pop-quitar[hidden] {
+  display: none;
+}
+
+@media (hover: hover) {
+  .filtro-pop-quitar:hover {
+    color: var(--danger);
+    background: var(--bg);
+  }
+}
+
+.filtro-pop-buscar {
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  outline: none;
+}
+
+.filtro-pop-buscar:focus {
+  border-color: var(--primary);
+}
+
+.filtro-pop-buscar[hidden] {
+  display: none;
+}
+
+.filtro-pop-lista {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.filtro-pop-lista[hidden] {
+  display: none;
+}
+
+.filtro-pop-op {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px 8px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  color: var(--text);
+  background: none;
+  border: 0;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .filtro-pop-op:hover {
+    background: var(--bg);
+  }
+}
+
+/* La casilla, como las del menú de antes */
+.filtro-pop-casilla {
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--text-soft);
+  border-radius: 4px;
+  font-size: 0.75rem;
+  line-height: 13px;
+  text-align: center;
+  color: #fff;
+}
+
+.filtro-pop-op[aria-selected="true"] .filtro-pop-casilla {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+.filtro-pop-op[aria-selected="true"] .filtro-pop-casilla::before {
+  content: "✓";
+}
+
+/* El nombre, en una chip del color de su categoría (neutra si no tiene) */
+.filtro-pop-chip {
+  min-width: 0;
+  padding: 2px 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--cat-general-text);
+  background: var(--cat-general-bg);
+  border-radius: 6px;
+}
+
+.filtro-pop-n {
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-size: 0.8rem;
+  color: var(--text-soft);
+}
+
 .filtro-chips {
   display: flex;
   flex-wrap: wrap;
@@ -3880,6 +4251,12 @@ body.is-colocando .proyecto-canvas * {
   -webkit-touch-callout: none;
 }
 
+/* "Todos" y las pestañas de tipo: las chips van a la derecha del todo, con
+   6px de aire extra entre ellas y el borde (14px del padding + 6px) */
+.proyecto-item.is-chips-al-final {
+  padding-right: 20px;
+}
+
 .proyecto-item.dragging {
   opacity: 0.9;
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
@@ -3943,6 +4320,17 @@ body.is-colocando .proyecto-canvas * {
   font-weight: 600;
 }
 
+/* Motivo de un proyecto en espera (pestaña "En espera"): una línea propia
+   debajo del byline, en texto fino, como la de las tareas en espera
+   (`.task-date`) */
+.proyecto-motivo {
+  margin-top: 2px;
+  font-size: 0.78rem;
+  font-weight: 400;
+  color: var(--text-soft);
+  word-break: break-word;
+}
+
 /* Tipo (y estado, en "Por categoría"): color neutro, el mismo para todos */
 .proyecto-tipo,
 .proyecto-estado {
@@ -3984,49 +4372,43 @@ body.is-colocando .proyecto-canvas * {
   white-space: pre-wrap;
 }
 
-/* Chip "✅ N/M" (proyectos completados), a la derecha del todo */
-.objetivo-item .proyecto-en-listas {
-  margin-left: auto;
+/* Objetivos > En curso: la lista única se reordena arrastrando (con ratón) */
+.objetivo-lista-orden .objetivo-item {
+  -webkit-user-select: none;
+  user-select: none;
 }
 
-/* La estrella, a la derecha del todo (detrás de la chip, si la hay) */
-.objetivo-item .star-btn {
-  margin-left: auto;
+/* Su posición en la lista, a la izquierda del todo: un número grande y en
+   negrita, en una columna de ancho fijo para que los nombres queden
+   alineados también a partir del 10 */
+.objetivo-pos {
+  flex: 0 0 auto;
+  min-width: 1.6em;
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-soft);
 }
 
-.objetivo-item .proyecto-en-listas + .star-btn {
-  margin-left: 0;
+#proyectos-index .objetivo-item.dragging {
+  position: relative;
+  z-index: 1;
+  transform: none;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
 }
 
-/* Objetivo destacado: el fondo y la estrella de una tarea destacada */
-.objetivo-item.is-destacado {
-  background: var(--star-bg);
-}
-
-.objetivo-item.is-destacado .star-btn {
-  color: var(--star);
+/* Mientras se arrastra, las de debajo del puntero no reaccionan */
+@media (hover: hover) {
+  #proyectos-index .objetivo-lista-orden.is-dragging .objetivo-item:not(.dragging):hover {
+    transform: none;
+    box-shadow: none;
+  }
 }
 
 .proyecto-sec.is-plegada .objetivo-item {
   display: none;
-}
-
-/* "+ Nueva sección", debajo de la última */
-.objetivo-sec-new {
-  align-self: flex-start;
-  padding: 8px 14px;
-  font-family: inherit;
-  font-size: 0.9rem;
-  color: var(--text-soft);
-  background: transparent;
-  border: 1px dashed var(--border);
-  border-radius: 10px;
-  cursor: pointer;
-}
-
-.objetivo-sec-new:hover {
-  color: var(--primary);
-  border-color: var(--primary);
 }
 
 /* Página de un objetivo: su lienzo es el del diagrama de un proyecto
@@ -4043,6 +4425,53 @@ body.is-colocando .proyecto-canvas * {
 
 .lienzo-marco[hidden] {
   display: none;
+}
+
+/* Estadísticas de lo marcado en el diagrama de un objetivo
+   (`pintarObjetivoSelStats`): fija abajo, centrada sobre el contenido. Sin
+   selección de texto: el rectángulo de selección la resaltaba. */
+.obj-sel-stats[hidden] {
+  display: none;
+}
+.obj-sel-stats {
+  position: fixed;
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  user-select: none;
+  -webkit-user-select: none;
+  left: 50%;
+  z-index: 95;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 9px 18px;
+  font-size: 0.88rem;
+  white-space: nowrap;
+  color: #fff;
+  background: #111;
+  border-radius: 999px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+  animation: obj-sel-stats-entra 0.2s ease-out;
+}
+.obj-sel-stats-total {
+  font-weight: 600;
+  padding-right: 14px;
+  border-right: 1px solid rgba(255, 255, 255, 0.25);
+}
+.obj-sel-stats-item.is-cero {
+  opacity: 0.45;
+}
+@keyframes obj-sel-stats-entra {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .obj-sel-stats {
+    animation: none;
+  }
 }
 
 #objetivo-canvas {
@@ -4225,11 +4654,25 @@ body.is-colocando .proyecto-canvas * {
    esa cifra, no otra llamada a la acción. */
 /* Hueco de la chip "📋 N" en "Empezados": ancho fijo, con o sin chip, para
    que "🔥 Desorden" alinee entre filas. La chip, pegada a la derecha. */
+/* El hueco de una chip en "Empezados": mide lo que su chip y, sin ella, no
+   ocupa nada (las chips ya no se alinean entre filas: van a 12px entre sí) */
 .proyecto-en-listas-slot {
   flex: 0 0 auto;
-  min-width: 3.6rem;
   display: flex;
-  justify-content: flex-end;
+}
+
+.proyecto-en-listas-slot:empty {
+  display: none;
+}
+
+/* 12px entre las chips de la derecha de un proyecto (el `gap` de la fila son
+   8px): 🔥 Desorden, ✅ N, 🎯 N y el aviso de estado */
+.proyecto-desorden ~ .proyecto-en-listas-slot:not(:empty),
+.proyecto-desorden + .proyecto-en-listas,
+.proyecto-en-listas-slot:not(:empty) ~ .proyecto-en-listas-slot:not(:empty),
+.proyecto-en-listas
+  + :is(.proyecto-en-listas, .proyecto-ready, .proyecto-fin, .proyecto-espera) {
+  margin-left: 4px;
 }
 
 .proyecto-en-listas {
@@ -4303,14 +4746,22 @@ body.is-colocando .proyecto-canvas * {
    con `visibility`, para que el hueco se quede y la fila no baile. En pantallas
    táctiles, sin hover, se ve siempre. */
 @media (hover: hover) {
-  .proyecto-item .proyecto-ajustes {
+  .proyecto-item .proyecto-ajustes,
+  .objetivo-item .proyecto-ajustes {
     visibility: hidden;
   }
 
   .proyecto-item:hover .proyecto-ajustes,
-  .proyecto-item:focus-within .proyecto-ajustes {
+  .proyecto-item:focus-within .proyecto-ajustes,
+  .objetivo-item:hover .proyecto-ajustes,
+  .objetivo-item:focus-within .proyecto-ajustes {
     visibility: visible;
   }
+}
+
+/* En la fila de un objetivo, el ⚙️ va a la derecha del todo */
+.objetivo-item .proyecto-ajustes {
+  margin-left: auto;
 }
 
 .proyecto-count-slot {
@@ -4919,6 +5370,16 @@ body.is-colocando .proyecto-canvas * {
 /* Pestaña "Búsquedas" de un proyecto: la misma lista que "Otras
    aplicaciones", en la página. La página del proyecto ocupa todo el ancho, así
    que se le pone un tope para que las filas no se estiren de lado a lado. */
+/* Vista "Listado" de un proyecto: la columna de las listas de Tareas */
+.proyecto-listado {
+  max-width: 560px;
+  margin: 8px auto 0;
+}
+
+.proyecto-listado[hidden] {
+  display: none;
+}
+
 .proyecto-busquedas {
   max-width: 720px;
   margin-top: 8px;
@@ -5973,6 +6434,12 @@ select.date-mode,
   color: var(--text-soft);
 }
 
+.comp-proyectos {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-soft);
+}
+
 .comp-num {
   text-align: right;
   font-weight: 700;
@@ -5992,9 +6459,21 @@ select.date-mode,
   display: none;
 }
 
+.comp-semana-centro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 2px;
+}
+
 .comp-semana-label {
   font-weight: 600;
-  text-align: center;
+}
+
+.comp-semana-rango {
+  font-size: 0.8rem;
+  color: var(--text-soft);
 }
 
 .comp-semana-btn {

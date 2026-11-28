@@ -98,6 +98,20 @@
       font-weight: 700;
     }
 
+    /* Título de un nivel superior que agrupa varias secciones (Tareas >
+       Tareas / Proyectos) */
+    .ds-super {
+      margin: 8px 0 18px;
+      padding-bottom: 8px;
+      font-size: 1.4rem;
+      font-weight: 700;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .ds-super:not(:first-child) {
+      margin-top: 44px;
+    }
+
     .ds-group-note {
       margin-bottom: 14px;
       font-size: 0.875rem;
@@ -270,6 +284,192 @@
       border-radius: 10px;
     }
 
+    /* --- Cards: pestañas Tareas / Proyectos / Objetivos --- */
+    .ds-view[hidden] {
+      display: none;
+    }
+
+    .ds-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 24px;
+    }
+
+    .ds-tab {
+      padding: 8px 16px;
+      font: inherit;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text-soft);
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .ds-tab.is-active {
+      color: var(--primary);
+      background: var(--star-bg);
+      border-color: transparent;
+    }
+
+    .ds-panel[hidden] {
+      display: none;
+    }
+
+    /* Cada grupo: un fondo de página sobre el que se ven las cards como en la app */
+    .ds-demo {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      padding: 18px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+
+    .ds-variant {
+      max-width: 600px;
+    }
+
+    .ds-variant-label {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 0.8125rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .ds-variant-label code {
+      margin-left: 6px;
+      font-weight: 400;
+      color: var(--text-soft);
+    }
+
+    .ds-variant-note {
+      display: block;
+      margin-top: -2px;
+      margin-bottom: 8px;
+      font-size: 0.78rem;
+      color: var(--text-soft);
+    }
+
+    /* Controles de una variante interactiva: toggles de la app (`hoy-switch`)
+       debajo de la card, que la cambian sobre la marcha */
+    .ds-controles {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .ds-controles .hoy-switch {
+      gap: 8px;
+    }
+
+    /* Cada fila: el toggle y, si lo deshabilita otro, el ⓘ a su derecha */
+    .ds-control {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .ds-controles .hoy-switch.is-disabled {
+      cursor: not-allowed;
+      opacity: 0.45;
+    }
+
+    .ds-info {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 16px;
+      height: 16px;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 0.7rem;
+      font-style: italic;
+      font-weight: 700;
+      color: var(--text-soft);
+      border: 1.5px solid currentColor;
+      border-radius: 50%;
+      cursor: help;
+    }
+
+    .ds-info[hidden] {
+      display: none;
+    }
+
+    .ds-info:hover,
+    .ds-info:focus-visible {
+      color: var(--primary);
+      outline: none;
+    }
+
+    /* El tooltip: a la derecha del ⓘ, al pasar el ratón o con el foco */
+    .ds-info::after {
+      content: attr(data-tip);
+      position: absolute;
+      left: calc(100% + 8px);
+      top: 50%;
+      z-index: 10;
+      width: max-content;
+      max-width: 240px;
+      padding: 7px 10px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 0.75rem;
+      font-style: normal;
+      font-weight: 400;
+      line-height: 1.35;
+      color: #fff;
+      background: #1f2937;
+      border-radius: 8px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+      transform: translateY(-50%);
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 0.12s ease;
+    }
+
+    .ds-info:hover::after,
+    .ds-info:focus-visible::after {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    /* Ancho fijo del texto: uno encima de otro, los interruptores alinean */
+    .ds-controles .hoy-switch-text {
+      min-width: 7.5em;
+      font-size: 0.8125rem;
+    }
+
+    /* Los post-it van sueltos en el lienzo (posición absoluta): aquí, en fila */
+    .ds-canvas.proyecto-canvas {
+      min-height: 0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      padding: 16px;
+      overflow: visible;
+    }
+
+    .ds-canvas .postit {
+      position: relative;
+      flex: 0 0 auto;
+    }
+
+    .ds-postit-cap {
+      display: block;
+      margin-top: 6px;
+      width: 150px;
+      font-size: 0.75rem;
+      color: var(--text-soft);
+      text-align: center;
+    }
+
     /* Móvil: la barra lateral pasa a cabecera */
     @media (max-width: 767px) {
       .ds {
@@ -306,10 +506,13 @@
     <nav class="ds-nav" aria-label="Navegación del sistema de diseño">
       <span class="ds-brand">Sistema de diseño</span>
       <span class="ds-section">Estilos</span>
-      <a class="ds-item is-active" href="#colores" aria-current="page">Colores</a>
+      <a class="ds-item is-active" href="#colores" data-ds-vista="colores" aria-current="page">Colores</a>
+      <span class="ds-section">Componentes</span>
+      <a class="ds-item" href="#cards" data-ds-vista="cards">Cards</a>
+      <a class="ds-item" href="#postits" data-ds-vista="postits">Post-it</a>
     </nav>
 
-    <main class="ds-main" id="colores">
+    <main class="ds-main ds-view" id="colores">
       <div class="ds-head">
         <h1>Colores</h1>
         <p>
@@ -688,6 +891,1261 @@
         </div>
       </section>
     </main>
+
+    <!-- Cards: todas las cards de la app con sus variantes. Las pinta el script
+         de abajo con las mismas clases (y la misma estructura) que app.js, así
+         que salen con el estilo real de styles.css. -->
+    <main class="ds-main ds-view" id="cards" hidden>
+      <div class="ds-head">
+        <h1>Cards</h1>
+        <p>
+          Las cards de la app, con todas sus variantes. Llevan las clases y la
+          estructura que pinta <code>app.js</code>, así que el estilo es el de
+          <code>styles.css</code> tal cual. Los datos son de ejemplo y no hacen
+          nada al tocarlos.
+        </p>
+      </div>
+
+      <div class="ds-tabs" role="tablist" aria-label="Tipo de card">
+        <button class="ds-tab" type="button" role="tab" data-cards-tab="tareas">Tareas</button>
+        <button class="ds-tab" type="button" role="tab" data-cards-tab="rutinas">Rutinas</button>
+        <button class="ds-tab" type="button" role="tab" data-cards-tab="proyectos">Proyectos</button>
+        <button class="ds-tab" type="button" role="tab" data-cards-tab="objetivos">Objetivos</button>
+      </div>
+
+      <!-- `proyectos-index`: las reglas de las cards de Proyectos y Objetivos
+           (borde suave, sin sombra, suben al pasar el ratón) cuelgan de él -->
+      <div id="proyectos-index">
+        <div class="ds-panel" data-cards-panel="tareas" role="tabpanel"></div>
+        <div class="ds-panel" data-cards-panel="rutinas" role="tabpanel" hidden></div>
+        <div class="ds-panel" data-cards-panel="proyectos" role="tabpanel" hidden></div>
+        <div class="ds-panel" data-cards-panel="objetivos" role="tabpanel" hidden></div>
+      </div>
+    </main>
+
+    <!-- Post-it: los de los diagramas (de un proyecto y de un objetivo). Los
+         pinta el mismo script, con las clases de app.js. -->
+    <main class="ds-main ds-view" id="postits" hidden>
+      <div class="ds-head">
+        <h1>Post-it</h1>
+        <p>
+          Los post-it del diagrama de un objetivo, en todos sus estados. Los
+          de las tareas, en el diagrama de un proyecto, están en
+          <a href="#cards/tareas">Cards &gt; Tareas</a>. Llevan las clases
+          y la estructura que pinta <code>app.js</code>, así que el estilo es el
+          de <code>styles.css</code> tal cual. En el lienzo van sueltos (con
+          posición absoluta); aquí, en fila. Los datos son de ejemplo.
+        </p>
+        <p>
+          El ⚙️ del post-it de un proyecto solo se ve al pasar el ratón por
+          encima, como en la app.
+        </p>
+      </div>
+      <div data-postits-panel></div>
+    </main>
   </div>
+
+  <script>
+    (function () {
+      /* ---------- Datos de ejemplo ---------- */
+      // Colores de las categorías (CAT_PALETA / PRO_CATEGORIAS_DEF de app.js)
+      const CAT = {
+        general: { name: "General", bg: "#e9ebef", text: "#4b5563" },
+        hogar: { name: "Hogar", bg: "#fff8e1", text: "#a16207" },
+        personal: { name: "Personal", bg: "#f3e8ff", text: "#7e22ce" },
+        salud: { name: "Salud", bg: "#eaf7ef", text: "#15803d" },
+        profesional: { name: "Profesional", bg: "#eaf2ff", text: "#1d4ed8" },
+        relaciones: { name: "Relaciones", bg: "#fff0e0", text: "#c2410c" },
+        maternidad: { name: "Maternidad", bg: "#fff1f6", text: "#be185d" },
+      };
+
+      function el(tag, cls, text) {
+        const n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text != null) n.textContent = text;
+        return n;
+      }
+
+      /* ---------- Tarea (createTaskItem) ----------
+         o: text, done, starred, porProyecto, origin, originCat, project
+         ({text, cat}), date, clock, hoy, subtasks ([hechas, total]), piensos
+         (número; 0 = el botón de añadir), desorden, nota, motivo, split
+         (fecha y motivo en su propia línea), noCheck, noStar, handle, previa,
+         cls (clases extra del li) */
+      function tarea(o) {
+        const li = el(
+          "li",
+          "task-item" +
+            (o.done ? " is-done" : "") +
+            ((o.starred || o.porProyecto) ? " is-starred" : "") +
+            (o.origin ? " has-origin" : "") +
+            (o.cls ? " " + o.cls : "")
+        );
+        if (o.previa) {
+          const asa = el("span", "day-handle is-hueco", "⠿");
+          asa.setAttribute("aria-hidden", "true");
+          li.append(asa, el("span", "task-check-hueco"));
+        } else if (o.handle) {
+          li.appendChild(el("span", "day-handle", "⠿"));
+        }
+        if (!o.noCheck && !o.previa) {
+          const c = el("input", "task-check");
+          c.type = "checkbox";
+          c.checked = !!o.done;
+          c.setAttribute("aria-label", "Marcar como completada");
+          li.appendChild(c);
+        }
+        const main = el("div", "task-main");
+        const span = el("span", "task-text", o.text);
+        if (o.subtasks) {
+          span.appendChild(
+            el("span", "subtask-badge", "☑ " + o.subtasks[0] + "/" + o.subtasks[1])
+          );
+        }
+        main.appendChild(span);
+
+        const dateText = o.date ? (o.clock ? "🕑 " : "") + o.date : "";
+        if (o.hoy || o.origin || o.project || dateText || o.motivo || o.nota) {
+          const dateLine = el("span", "task-date");
+          let line = dateLine;
+          let first = true;
+          const sep = () => {
+            if (!first) line.appendChild(document.createTextNode(" · "));
+            first = false;
+          };
+          if (o.hoy) dateLine.appendChild(el("span", "task-hoy", "Hoy"));
+          if (o.origin) {
+            sep();
+            dateLine.appendChild(
+              el("span", "task-origin" + (o.originCat ? " cat-" + o.originCat : ""), o.origin)
+            );
+          }
+          if (o.project) {
+            sep();
+            const a = el("a", "task-project", o.project.text);
+            a.href = "#cards";
+            a.addEventListener("click", (e) => e.preventDefault());
+            if (o.project.cat) a.style.color = CAT[o.project.cat].text;
+            dateLine.appendChild(a);
+          }
+          if (o.split && (dateText || o.motivo) && !first) {
+            main.appendChild(dateLine);
+            line = el("span", "task-date");
+            first = true;
+          }
+          if (dateText) {
+            sep();
+            line.appendChild(document.createTextNode(dateText));
+          }
+          if (o.motivo) {
+            sep();
+            line.appendChild(document.createTextNode("🕑 " + o.motivo));
+          }
+          if (o.nota) {
+            sep();
+            const nota = el("span", "task-nota");
+            nota.innerHTML =
+              '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">' +
+              '<path d="M6 3h9l4 4v14H6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>' +
+              '<path d="M15 3v4h4M9 12h7M9 16h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+              "</svg>";
+            nota.appendChild(document.createTextNode("Notas"));
+            line.appendChild(nota);
+          }
+          main.appendChild(line);
+        }
+        li.appendChild(main);
+
+        if (o.piensos != null && !o.done) {
+          const b = el("button", "piensos-btn" + (o.piensos ? "" : " is-cero"));
+          b.type = "button";
+          b.appendChild(el("span", "piensos-emoji", "🤔"));
+          if (o.piensos) b.appendChild(el("span", "piensos-num", String(o.piensos)));
+          li.appendChild(b);
+        }
+        if (o.desorden) li.appendChild(el("span", "task-desorden", "🔥"));
+        if (!o.noStar && !o.previa) {
+          const star = el(
+            "button",
+            "star-btn" + (o.porProyecto ? " is-por-proyecto" : ""),
+            o.starred || o.porProyecto ? "★" : "☆"
+          );
+          star.type = "button";
+          li.appendChild(star);
+        }
+        return li;
+      }
+
+      /* ---------- Rutina en Planificadas (renderPlanned) ---------- */
+      function rutina(o) {
+        const li = el(
+          "li",
+          "planned-item" + (o.cat ? " cat-" + o.cat : "") + (o.external ? " is-external" : "")
+        );
+        const main = el("div", "planned-main");
+        main.appendChild(el("span", "planned-text", o.text));
+        if (o.line || o.hoy) {
+          const line = el("span", "task-date");
+          if (o.hoy) line.appendChild(el("span", "task-hoy", "Hoy · " + o.hoy));
+          if (o.line) line.appendChild(document.createTextNode(o.line));
+          main.appendChild(line);
+        }
+        li.appendChild(main);
+        if (o.instr) li.appendChild(el("span", "instr-flag", "📋"));
+        return li;
+      }
+
+      /* ---------- Byline de proyectos y objetivos ----------
+         partes: [{cls: "proyecto-cat" | "proyecto-tipo" | "proyecto-estado" |
+         "proyecto-prog", text, cat}] */
+      function byline(partes) {
+        const b = el("span", "proyecto-byline");
+        partes.forEach((p, i) => {
+          if (i) {
+            const s = el("span", "proyecto-byline-sep", "·");
+            s.setAttribute("aria-hidden", "true");
+            b.appendChild(s);
+          }
+          const n = el("span", p.cls, p.text);
+          if (p.cat) n.style.color = CAT[p.cat].text;
+          b.appendChild(n);
+        });
+        return b;
+      }
+
+      function ajustesBtn() {
+        const b = el("button", "proyecto-ajustes", "⚙️");
+        b.type = "button";
+        b.title = "Ajustes";
+        return b;
+      }
+
+      /* ---------- Proyecto (proyectoItemEl) ----------
+         o: text, byline, motivo (línea propia, pestaña "En espera"),
+         empezados (chips en sus huecos, detrás del ⚙️),
+         todos (el ⚙️ delante de las chips, que van a la derecha del todo),
+         desorden, listas (N de "✅ N", tareas en listas), objetivos (N de "🎯 N"), slotObj
+         (reserva el hueco de "🎯" en Empezados), fin, ready ({n, cat}),
+         espera, count ("2/5"), star (null = sin estrella), destacado (cat) */
+      function proyecto(o) {
+        const li = el("li", "proyecto-item");
+        const main = el("div", "proyecto-main");
+        main.appendChild(el("span", "proyecto-text", o.text));
+        if (o.byline && o.byline.length) main.appendChild(byline(o.byline));
+        // El motivo de la espera, en su propia línea debajo del byline
+        if (o.motivo) main.appendChild(el("span", "proyecto-motivo", "🕑 " + o.motivo));
+        li.appendChild(main);
+        const chip = (txt) => el("span", "proyecto-en-listas", txt);
+        if (o.empezados) {
+          li.appendChild(ajustesBtn());
+          if (o.desorden) li.appendChild(el("span", "proyecto-desorden", "🔥 Desorden"));
+          const slot = el("span", "proyecto-en-listas-slot");
+          if (o.listas) slot.appendChild(chip("✅ " + o.listas));
+          li.appendChild(slot);
+          if (o.slotObj) {
+            const s2 = el("span", "proyecto-en-listas-slot");
+            if (o.objetivos) s2.appendChild(chip("🎯 " + o.objetivos));
+            li.appendChild(s2);
+          }
+        } else if (o.todos) {
+          // "Todos" y las de tipo: el ⚙️ delante y las chips a la derecha del
+          // todo, con 6px más de aire hasta el borde
+          li.classList.add("is-chips-al-final");
+          li.appendChild(ajustesBtn());
+          if (o.desorden) li.appendChild(el("span", "proyecto-desorden", "🔥 Desorden"));
+          if (o.listas) li.appendChild(chip("✅ " + o.listas));
+          if (o.objetivos) li.appendChild(chip("🎯 " + o.objetivos));
+        } else {
+          if (o.listas) li.appendChild(chip("✅ " + o.listas));
+          if (o.objetivos) li.appendChild(chip("🎯 " + o.objetivos));
+          if (o.fin) li.appendChild(el("span", "proyecto-fin", "✅ Completado"));
+          else if (o.ready) {
+            const r = el(
+              "span",
+              "proyecto-ready",
+              o.ready.n + (o.ready.n === 1 ? " accionable" : " accionables")
+            );
+            if (o.ready.cat) {
+              r.style.color = CAT[o.ready.cat].text;
+              r.style.background = CAT[o.ready.cat].bg;
+            }
+            li.appendChild(r);
+          } else if (o.espera) li.appendChild(el("span", "proyecto-espera", "🕑 En espera"));
+          if (o.count) {
+            const slot = el("span", "proyecto-count-slot");
+            slot.appendChild(el("span", "proyecto-count", o.count));
+            li.appendChild(slot);
+          }
+          li.appendChild(ajustesBtn());
+        }
+        if (o.star != null) {
+          if (o.star) {
+            li.classList.add("is-destacado");
+            if (o.destacado) {
+              li.style.setProperty("--destacado-bg", CAT[o.destacado].bg);
+              li.style.setProperty("--destacado-star", CAT[o.destacado].text);
+            }
+          }
+          const s = el("button", "star-btn", o.star ? "★" : "☆");
+          s.type = "button";
+          li.appendChild(s);
+        }
+        return li;
+      }
+
+      /* ---------- Objetivo (objetivoItemEl) ----------
+         o: text, byline, pos (En curso), prog ("N/M": proyectos completados,
+         al final del byline como "📁 N/M") */
+      function objetivo(o) {
+        const li = el("li", "objetivo-item");
+        li.tabIndex = 0;
+        if (o.pos) li.appendChild(el("span", "objetivo-pos", String(o.pos)));
+        const main = el("div", "proyecto-main");
+        main.appendChild(el("span", "proyecto-text", o.text));
+        const partes = (o.byline || []).slice();
+        if (o.prog) partes.push({ cls: "proyecto-prog", text: "📁 " + o.prog });
+        if (partes.length) main.appendChild(byline(partes));
+        li.appendChild(main);
+        li.appendChild(ajustesBtn());
+        return li;
+      }
+
+      /* ---------- Post-it de tarea (tareaPostitEl) ---------- */
+      function postitTarea(o) {
+        const n = el("div", "postit" + (o.cls ? " " + o.cls : ""));
+        n.appendChild(el("span", "postit-text", o.text));
+        const pie = el("div", "postit-foot");
+        pie.appendChild(el("span", "postit-origin", o.origin || ""));
+        if (o.icono) pie.appendChild(el("span", "postit-check", o.icono));
+        n.appendChild(pie);
+        const b = el("button", "postit-link", "↗");
+        b.type = "button";
+        n.appendChild(b);
+        return n;
+      }
+
+      /* ---------- Post-it de proyecto en un objetivo (objetivoPostitEl) ---------- */
+      function postitProyecto(o) {
+        const n = el("div", "postit" + (o.cls ? " " + o.cls : ""));
+        if (o.cat) {
+          const c = el("span", "postit-origin postit-cat-arriba", CAT[o.cat].name);
+          c.style.color = CAT[o.cat].text;
+          n.appendChild(c);
+        }
+        n.appendChild(el("span", "postit-text", o.text));
+        const pie = el("div", "postit-foot");
+        if (o.chips) {
+          const chips = el("div", "postit-chips");
+          o.chips.forEach((t) => chips.appendChild(el("span", "postit-chip", t)));
+          pie.appendChild(chips);
+        }
+        if (o.icono) pie.appendChild(el("span", "postit-check", o.icono));
+        n.appendChild(pie);
+        const b = el("button", "postit-link postit-ajustes", "⚙️");
+        b.type = "button";
+        n.appendChild(b);
+        return n;
+      }
+
+      /* ---------- Maquetación de la página ---------- */
+      // grupo(título, nota, variantes): cada variante es {label, code, note,
+      // card (un nodo o un array de nodos), list (clase de la lista que la
+      // envuelve, por defecto "task-list"), wrap (clase de un div alrededor)}.
+      // Una variante interactiva lleva, en vez de `card`, `controles` ([{id,
+      // label, on, depende?}]: toggles debajo de la card, encendidos si `on`) y
+      // `pintar(estado)`, que devuelve la card para esos valores (`estado[id]`,
+      // true/false); cada cambio en un toggle la vuelve a pintar. `depende:
+      // {id, motivo}` (de uno que vaya antes en la lista; se pueden
+      // encadenar): mientras ese otro toggle esté apagado, este se apaga y
+      // se deshabilita, con un ⓘ cuyo tooltip dice `motivo`; al volver a
+      // encenderlo, recupera lo que tenía.
+      function grupo(titulo, nota, variantes) {
+        const sec = el("section", "ds-group");
+        sec.appendChild(el("h2", null, titulo));
+        if (nota) sec.appendChild(el("p", "ds-group-note", nota));
+        const demo = el("div", "ds-demo");
+        variantes.forEach((v) => {
+          const box = el("div", "ds-variant");
+          // Sin `label` (la única card de un grupo), sin título encima
+          if (v.label) {
+            const lab = el("span", "ds-variant-label", v.label);
+            if (v.code) lab.appendChild(el("code", null, v.code));
+            box.appendChild(lab);
+          }
+          if (v.note) box.appendChild(el("span", "ds-variant-note", v.note));
+          const ul = el("ul", v.list || "task-list");
+          // `wrap`: clase de un div alrededor; en una variante interactiva
+          // puede ser una función del estado (se repinta con él)
+          let cont = ul;
+          if (v.wrap) {
+            cont = el("div");
+            cont.appendChild(ul);
+          }
+          const ponerWrap = (estado) => {
+            if (v.wrap) cont.className = typeof v.wrap === "function" ? v.wrap(estado) : v.wrap;
+          };
+          ponerWrap({});
+          let barra = null;
+          if (v.controles) {
+            // `elegido`: lo que se ha puesto en cada toggle; `estado`: lo que
+            // vale de verdad (apagado si depende de otro que está apagado)
+            const elegido = {};
+            const estado = {};
+            const filas = [];
+            const pintar = () => {
+              filas.forEach(({ c, input, sw, info }) => {
+                // Mira lo que vale de verdad el otro (que va antes en la
+                // lista), así las dependencias se encadenan
+                const bloqueado = !!(c.depende && !estado[c.depende.id]);
+                estado[c.id] = !bloqueado && elegido[c.id];
+                input.checked = estado[c.id];
+                input.disabled = bloqueado;
+                sw.classList.toggle("is-disabled", bloqueado);
+                if (info) info.hidden = !bloqueado;
+              });
+              ul.innerHTML = "";
+              [].concat(v.pintar(estado)).forEach((c) => ul.appendChild(c));
+              ponerWrap(estado);
+            };
+            // Los toggles de la app (`hoy-switch`), debajo de la card
+            barra = el("div", "ds-controles");
+            v.controles.forEach((c) => {
+              elegido[c.id] = !!c.on;
+              const fila = el("div", "ds-control");
+              const sw = el("label", "hoy-switch");
+              const input = el("input");
+              input.type = "checkbox";
+              input.addEventListener("change", () => {
+                elegido[c.id] = input.checked;
+                pintar();
+              });
+              sw.append(el("span", "hoy-switch-text", c.label), input, el("span", "hoy-switch-slider"));
+              fila.appendChild(sw);
+              // Deshabilitado por otro toggle: un ⓘ que explica por qué
+              let info = null;
+              if (c.depende) {
+                info = el("span", "ds-info", "i");
+                info.tabIndex = 0;
+                info.setAttribute("role", "img");
+                info.setAttribute("aria-label", c.depende.motivo);
+                info.dataset.tip = c.depende.motivo;
+                fila.appendChild(info);
+              }
+              barra.appendChild(fila);
+              filas.push({ c, input, sw, info });
+            });
+            pintar();
+          } else {
+            [].concat(v.card).forEach((c) => ul.appendChild(c));
+          }
+          box.appendChild(cont);
+          if (barra) box.appendChild(barra);
+          demo.appendChild(box);
+        });
+        sec.appendChild(demo);
+        return sec;
+      }
+
+      /* ---------- Objetivos > Tareas: una card por agrupación ----------
+         Como en la app (`renderObjetivoTareasPagina`): sin estrella ni fondo
+         de destacada (`SIN_DESTACADO`), y sin el 🔥 ni el 🤔. Lo que ya dice
+         el bloque no se repite en la fila: por proyecto, la procedencia y no
+         el proyecto; por tipo, el proyecto y no la procedencia. */
+      function objTareasVariante(agrupar) {
+        const porProyecto = agrupar === "proyecto";
+        return {
+          label: porProyecto ? "Agrupado por proyecto (por defecto)" : "Agrupado por tipo",
+          controles: [
+            { id: "fecha", label: "Fecha", on: true },
+            { id: "hoy", label: "Hoy", on: false },
+            { id: "subtareas", label: "Subtareas", on: false },
+            { id: "completada", label: "Completada", on: false },
+          ],
+          pintar: (e) =>
+            tarea({
+              text: "Comprar semillas de tomate",
+              origin: porProyecto ? "Compra" : "",
+              project: porProyecto ? null : PROY,
+              done: e.completada,
+              date: e.completada ? "Completada hoy" : e.fecha ? "Antes de 30 nov" : "",
+              hoy: e.hoy && !e.completada,
+              subtasks: e.subtareas ? [2, 5] : null,
+              noStar: true,
+            }),
+        };
+      }
+
+      // Título de un nivel superior, encima de varias secciones
+      function superTitulo(texto) {
+        return el("h2", "ds-super", texto);
+      }
+
+      // Lienzo con post-it en fila, cada uno con su pie de foto
+      function lienzo(titulo, nota, postits) {
+        const sec = el("section", "ds-group");
+        sec.appendChild(el("h2", null, titulo));
+        if (nota) sec.appendChild(el("p", "ds-group-note", nota));
+        const canvas = el("div", "proyecto-canvas ds-canvas");
+        postits.forEach((p) => {
+          const fig = el("div");
+          fig.appendChild(p.card);
+          fig.appendChild(el("span", "ds-postit-cap", p.label));
+          canvas.appendChild(fig);
+        });
+        sec.appendChild(canvas);
+        return sec;
+      }
+
+      // El proyecto de los ejemplos de tareas: el mismo de las cards de
+      // Proyectos
+      const PROY = { text: "Huerto en la terraza", cat: "hogar" };
+
+      /* ---------- Pestaña Tareas ----------
+         Una card por sección, con toggles debajo (ver `grupo`) */
+      const tareas = document.querySelector('[data-cards-panel="tareas"]');
+      tareas.append(
+        superTitulo("Tareas"),
+        grupo(
+          "Inbox",
+          null,
+          [
+            {
+              controles: [
+                { id: "notas", label: "Notas", on: true },
+                { id: "destacada", label: "Destacada", on: false },
+                { id: "completada", label: "Completada", on: false },
+              ],
+              // Completada, el byline dice "Completada hoy" (y sigue
+              // diciendo "Notas" si las tiene)
+              pintar: (e) =>
+                tarea({
+                  text: "Comprar semillas de tomate",
+                  nota: e.notas,
+                  starred: e.destacada,
+                  done: e.completada,
+                  date: e.completada ? "Completada hoy" : "",
+                }),
+            },
+          ]
+        ),
+        grupo(
+          "Tareas, Digital, Desarrollos, Compras y Recados",
+          null,
+          [
+            {
+              controles: [
+                { id: "subtareas", label: "Subtareas", on: true },
+                { id: "hoy", label: "Hoy", on: true },
+                { id: "proyecto", label: "Proyecto", on: true },
+                { id: "fecha", label: "Fecha", on: true },
+                { id: "piensos", label: "Pensamientos", on: true },
+                {
+                  id: "desorden",
+                  label: "Desorden",
+                  on: true,
+                  depende: {
+                    id: "proyecto",
+                    motivo: "El 🔥 es del proyecto: activa «Proyecto» para usarlo.",
+                  },
+                },
+                { id: "destacada", label: "Destacada", on: false },
+                {
+                  id: "proyDest",
+                  label: "Proyecto destacado",
+                  on: false,
+                  depende: {
+                    id: "proyecto",
+                    motivo: "Sin proyecto no hay destacado que heredar: activa «Proyecto» para usarlo.",
+                  },
+                },
+                { id: "completada", label: "Completada", on: false },
+              ],
+              // Completada: la fecha pasa a "Completada hoy" y se van el
+              // distintivo de Hoy y el 🤔; una completada no hereda el
+              // destacado de su proyecto. Pensamientos apagado = a 0 (el
+              // botón solo sale al pasar el ratón).
+              pintar: (e) =>
+                tarea({
+                  text: "Comprar semillas de tomate",
+                  done: e.completada,
+                  project: e.proyecto ? PROY : null,
+                  date: e.completada ? "Completada hoy" : e.fecha ? "Antes de 30 nov" : "",
+                  hoy: e.hoy && !e.completada,
+                  subtasks: e.subtareas ? [2, 5] : null,
+                  piensos: e.piensos ? 4 : 0,
+                  starred: e.destacada,
+                  porProyecto: e.proyDest && !e.destacada && !e.completada,
+                  desorden: e.desorden,
+                }),
+            },
+          ]
+        ),
+        grupo(
+          "En espera",
+          null,
+          [
+            {
+              controles: [
+                { id: "subtareas", label: "Subtareas", on: true },
+                { id: "proyecto", label: "Proyecto", on: true },
+                { id: "fecha", label: "Fecha", on: true },
+                { id: "motivo", label: "Motivo", on: true },
+                {
+                  id: "desorden",
+                  label: "Desorden",
+                  on: true,
+                  depende: {
+                    id: "proyecto",
+                    motivo: "El 🔥 es del proyecto: activa «Proyecto» para usarlo.",
+                  },
+                },
+                { id: "destacada", label: "Destacada", on: false },
+                {
+                  id: "proyDest",
+                  label: "Proyecto destacado",
+                  on: false,
+                  depende: {
+                    id: "proyecto",
+                    motivo: "Sin proyecto no hay destacado que heredar: activa «Proyecto» para usarlo.",
+                  },
+                },
+              ],
+              pintar: (e) =>
+                tarea({
+                  text: "Comprar semillas de tomate",
+                  origin: "Compra",
+                  project: e.proyecto ? PROY : null,
+                  subtasks: e.subtareas ? [2, 5] : null,
+                  desorden: e.desorden,
+                  starred: e.destacada,
+                  porProyecto: e.proyDest && !e.destacada,
+                  motivo: e.motivo ? "Hasta que pasen las heladas" : "",
+                  date: e.fecha ? "A partir de 15 dic" : "",
+                  clock: true,
+                  split: true,
+                }),
+            },
+          ]
+        ),
+        grupo(
+          "Hoy",
+          null,
+          [
+            {
+              controles: [
+                { id: "subtareas", label: "Subtareas", on: true },
+                { id: "proyecto", label: "Proyecto", on: true },
+                { id: "pospuesta", label: "Pospuesta", on: false },
+                { id: "completada", label: "Completada", on: false },
+              ],
+              pintar: (e) =>
+                tarea({
+                  text: "Comprar semillas de tomate",
+                  origin: "Compra",
+                  done: e.completada,
+                  subtasks: e.subtareas ? [1, 3] : null,
+                  cls: "day-item" + (e.pospuesta ? " is-postponed" : ""),
+                  handle: true,
+                  noStar: true,
+                  project: e.proyecto ? PROY : null,
+                }),
+            },
+          ]
+        ),
+        grupo(
+          "Agenda",
+          null,
+          [
+            {
+              // Sin "Pospuesta": en la Agenda no se atenúa (`dayEntryEl`)
+              controles: [
+                { id: "subtareas", label: "Subtareas", on: true },
+                { id: "hoy", label: "Hoy", on: true },
+                { id: "proyecto", label: "Proyecto", on: true },
+                { id: "completada", label: "Completada", on: false },
+              ],
+              pintar: (e) =>
+                tarea({
+                  text: "Comprar semillas de tomate",
+                  origin: "Compra",
+                  hoy: e.hoy,
+                  done: e.completada,
+                  subtasks: e.subtareas ? [1, 3] : null,
+                  cls: "day-item",
+                  handle: true,
+                  noStar: true,
+                  project: e.proyecto ? PROY : null,
+                }),
+            },
+          ]
+        ),
+        superTitulo("Proyectos"),
+        grupo(
+          "Listado",
+          null,
+          [
+            {
+              label: "Las filas de las listas, sin el proyecto en el byline",
+              // Como en la app (`renderProyectoListado`): casilla,
+              // procedencia y estrella; el 🤔 solo en las de las cinco listas
+              controles: [
+                { id: "piensos", label: "Pensamientos", on: true },
+                { id: "destacada", label: "Destacada", on: false },
+                { id: "completada", label: "Completada", on: false },
+              ],
+              pintar: (e) =>
+                tarea({
+                  text: "Comprar semillas de tomate",
+                  origin: "Compra",
+                  piensos: e.piensos ? 4 : 0,
+                  starred: e.destacada,
+                  done: e.completada,
+                  date: e.completada ? "Completada hoy" : "",
+                }),
+            },
+          ]
+        ),
+        grupo(
+          "Tablero",
+          null,
+          [
+            {
+              label: "Sin casilla: el estado lo dice la columna",
+              controles: [{ id: "bloqueada", label: "Bloqueada", on: false }],
+              wrap: (e) => "proyecto-group" + (e.bloqueada ? " estado-bloqueada" : ""),
+              pintar: () => tarea({ text: "Comprar semillas de tomate", origin: "Compra", noCheck: true, noStar: true }),
+            },
+          ]
+        ),
+        lienzo(
+          "Diagrama",
+          "Una tarea por post-it, con su lista abajo a la izquierda y el icono de su estado a la derecha. El ↗ traza una flecha.",
+          [
+            { label: "Sin empezar", card: postitTarea({ text: "Comprar semillas de tomate", origin: "Compra", cls: "estado-sin-empezar" }) },
+            { label: "En proceso", card: postitTarea({ text: "Comprar semillas de tomate", origin: "Compra", cls: "estado-proceso", icono: "🔄" }) },
+            { label: "En espera", card: postitTarea({ text: "Comprar semillas de tomate", origin: "Compra", cls: "estado-espera", icono: "🕑" }) },
+            { label: "Bloqueada", card: postitTarea({ text: "Comprar semillas de tomate", origin: "Compra", cls: "estado-bloqueada" }) },
+            { label: "Completada", card: postitTarea({ text: "Comprar semillas de tomate", origin: "Compra", cls: "estado-completada is-done", icono: "✅" }) },
+            { label: "Descartada", card: postitTarea({ text: "Comprar semillas de tomate", origin: "Compra", cls: "estado-descartada", icono: "❌" }) },
+            { label: "Sin tipo", card: postitTarea({ text: "Comprar semillas de tomate", cls: "estado-sin-empezar" }) },
+          ]
+        ),
+        superTitulo("Objetivos"),
+        grupo(
+          "Tareas",
+          null,
+          [objTareasVariante("proyecto"), objTareasVariante("tipo")]
+        )
+      );
+
+      /* ---------- Pestaña Rutinas ---------- */
+      const rutinas = document.querySelector('[data-cards-panel="rutinas"]');
+      rutinas.append(
+        grupo(
+          "Repetición de una rutina",
+          null,
+          [
+            {
+              controles: [
+                { id: "cat", label: "Categoría", on: true },
+                { id: "completada", label: "Completada", on: false },
+              ],
+              // Fondo de la categoría de su rutina, la fecha de la ocurrencia
+              // y sin estrella
+              pintar: (e) =>
+                tarea({
+                  text: "Regar el huerto",
+                  cls: "is-planned" + (e.cat ? " cat-hogar" : ""),
+                  done: e.completada,
+                  date: e.completada ? "Completada hoy" : "Hoy",
+                  noStar: true,
+                }),
+            },
+          ]
+        ),
+        grupo(
+          "App lactancia",
+          null,
+          [
+            {
+              controles: [{ id: "completada", label: "Completada", on: false }],
+              pintar: (e) =>
+                tarea({
+                  text: "Esterilizar biberones",
+                  cls: "is-lact",
+                  done: e.completada,
+                  origin: "Lactancia",
+                  originCat: "maternidad",
+                  date: e.completada ? "Completada hoy" : "Extracción 2 · 12:40",
+                  noStar: true,
+                }),
+            },
+          ]
+        ),
+        grupo(
+          "App tareas",
+          null,
+          [
+            {
+              controles: [{ id: "completada", label: "Completada", on: false }],
+              pintar: (e) =>
+                tarea({
+                  text: "Poner una lavadora",
+                  cls: "is-at",
+                  done: e.completada,
+                  origin: "App tareas",
+                  originCat: "hogar",
+                  date: e.completada ? "Completada hoy" : "",
+                  noStar: true,
+                }),
+            },
+          ]
+        ),
+        grupo(
+          "Prevista en la Agenda",
+          null,
+          [
+            {
+              label: "Un día que aún no ha llegado: sin casilla, borde punteado y apagada",
+              controles: [{ id: "at", label: "De App tareas", on: false }],
+              pintar: (e) =>
+                e.at
+                  ? tarea({ text: "Poner una lavadora", cls: "is-at is-external is-previa", previa: true, origin: "App tareas", originCat: "hogar" })
+                  : tarea({ text: "Regar el huerto", cls: "is-planned cat-hogar is-previa", previa: true, origin: "Rutina", originCat: "hogar" }),
+            },
+          ]
+        ),
+        grupo(
+          "Rutina en Planificadas",
+          "Lo que genera las repeticiones: fondo de su categoría y la repetición en el byline.",
+          [
+            {
+              label: "Rutina",
+              code: ".planned-item",
+              list: "planned-list",
+              card: rutina({ text: "Regar las plantas", cat: "hogar", line: "Todos los lunes" }),
+            },
+            {
+              label: "Con instrucciones",
+              code: ".instr-flag",
+              list: "planned-list",
+              card: rutina({ text: "Limpieza a fondo de la nevera", cat: "hogar", line: "Todos los 1 de cada mes", instr: true }),
+            },
+            {
+              label: "Añadir a Hoy",
+              code: ".task-hoy",
+              list: "planned-list",
+              card: rutina({ text: "Tomar las vitaminas", cat: "hogar", line: "Todos los lunes", hoy: "Mañana" }),
+            },
+            {
+              label: "Sin categoría",
+              list: "planned-list",
+              card: rutina({ text: "Revisar la declaración", line: "Todos los 15 de abril" }),
+            },
+            {
+              label: "De App tareas (Previsión semanal)",
+              code: ".planned-item.is-external",
+              list: "planned-list",
+              card: rutina({ text: "Poner una lavadora", cat: "hogar", line: "App tareas", external: true }),
+            },
+          ]
+        )
+      );
+
+      /* ---------- Página Post-it ---------- */
+      const postits = document.querySelector("[data-postits-panel]");
+      postits.append(
+        lienzo(
+          "Diagrama de un objetivo: proyectos",
+          "Un proyecto por post-it: categoría arriba, nombre y, en el pie, ✅ N (pendientes en una lista), hechas/total y el icono del estado. El ⚙️ abre sus ajustes.",
+          [
+            { label: "Empezado y destacado", card: postitProyecto({ text: "Plan de ejercicio", cat: "salud", cls: "estado-proceso", chips: ["✅ 2", "1/6"], icono: "🔄" }) },
+            { label: "Empezado sin destacar", card: postitProyecto({ text: "Web personal", cat: "profesional", chips: ["3/8"], icono: "⏸️" }) },
+            { label: "Sin empezar", card: postitProyecto({ text: "Curso de fotografía", cat: "personal", chips: ["0/7"] }) },
+            { label: "En espera", card: postitProyecto({ text: "Pintar el salón", cat: "hogar", cls: "estado-espera", chips: ["0/5"], icono: "🕑" }) },
+            { label: "Completado", card: postitProyecto({ text: "Renovar el pasaporte", cls: "is-done", icono: "✅" }) },
+            { label: "Sin tareas ni categoría", card: postitProyecto({ text: "Aprender a tejer" }) },
+          ]
+        )
+      );
+
+      /* ---------- Proyectos > Todos: una card por agrupación ----------
+         La fila cambia con el "Agrupar por:" (proyectoItemEl):
+         - Por categoría: el bloque ya dice la categoría, así que el byline
+           lleva la subcategoría (si tiene) y el estado.
+         - El resto: la categoría (su hoja: la subcategoría si tiene, si no la
+           categoría) y, salvo por estado, el estado. Por tipo, sin el tipo
+           (lo dice el bloque).
+         Por objetivo no se arrastra: un proyecto puede salir en varios. */
+      // `enTipo`: la misma fila en una pestaña de tipo (Quiero, Necesito…),
+      // donde el tipo nunca va en el byline (lo dice la pestaña) y solo hay
+      // dos vistas, por categoría y por estado.
+      function todosVariante(agrupar, enTipo) {
+        const porCat = agrupar === "categoria";
+        const LABEL = {
+          categoria: "Agrupado por categoría (por defecto) · ordenados a mano",
+          estado: "Agrupado por estado · ordenados a mano",
+          tipo: "Agrupado por tipo · ordenados a mano",
+          plazo: "Agrupado por plazo · ordenados a mano",
+          objetivo: "Agrupado por objetivo · no se reordena (un proyecto puede salir en varios)",
+        };
+        const controles = porCat
+          ? [{ id: "subcat", label: "Subcategoría", on: true }]
+          : [
+              { id: "cat", label: "Categoría", on: true },
+              {
+                id: "subcat",
+                label: "Subcategoría",
+                on: true,
+                depende: {
+                  id: "cat",
+                  motivo: "Sin categoría no puede haber subcategoría: activa «Categoría» para usarlo.",
+                },
+              },
+            ];
+        controles.push(
+          { id: "tareas", label: "Tareas", on: true },
+          { id: "desorden", label: "Desorden", on: true },
+          {
+            id: "listas",
+            label: "En listas",
+            on: true,
+            depende: {
+              id: "tareas",
+              motivo: "Sin tareas no puede haber ninguna en una lista: activa «Tareas» para usarlo.",
+            },
+          },
+          { id: "objetivos", label: "Objetivos", on: true }
+        );
+        return {
+          label: LABEL[agrupar],
+          list: "proyecto-list",
+          controles: controles,
+          pintar: (e) => {
+            const partes = [];
+            if (porCat) {
+              if (e.subcat) partes.push({ cls: "proyecto-cat", text: "Terraza", cat: "hogar" });
+              partes.push({ cls: "proyecto-estado", text: "Empezado" });
+            } else {
+              if (e.cat) partes.push({ cls: "proyecto-cat", text: e.subcat ? "Terraza" : "Hogar", cat: "hogar" });
+              // Por tipo, plazo u objetivo, el estado detrás (el bloque no lo
+              // dice; por estado, sí)
+              if (agrupar !== "estado") partes.push({ cls: "proyecto-estado", text: "Empezado" });
+            }
+            if (agrupar !== "tipo" && !enTipo) partes.push({ cls: "proyecto-tipo", text: "Quiero" });
+            if (e.tareas) partes.push({ cls: "proyecto-prog", text: "✅ 1/5" });
+            return proyecto({
+              text: "Huerto en la terraza",
+              todos: true,
+              desorden: e.desorden,
+              listas: e.listas ? 2 : 0,
+              objetivos: e.objetivos ? 1 : 0,
+              byline: partes,
+            });
+          },
+        };
+      }
+
+      /* ---------- Pestaña Proyectos ---------- */
+      const proys = document.querySelector('[data-cards-panel="proyectos"]');
+      proys.append(
+        grupo(
+          "Empezados",
+          null,
+          [
+            {
+              label: "Agrupado por categoría, con los destacados primero · ordenados a mano",
+              list: "proyecto-list",
+              // Empezados agrupa por categoría: el byline solo lleva la
+              // subcategoría (si tiene), el tipo y el progreso
+              controles: [
+                { id: "subcat", label: "Subcategoría", on: true },
+                { id: "tareas", label: "Tareas", on: true },
+                { id: "desorden", label: "Desorden", on: true },
+                {
+                  id: "listas",
+                  label: "En listas",
+                  on: true,
+                  depende: {
+                    id: "tareas",
+                    motivo: "Sin tareas no puede haber ninguna en una lista: activa «Tareas» para usarlo.",
+                  },
+                },
+                { id: "objetivos", label: "Objetivos", on: true },
+                { id: "destacado", label: "Destacado", on: false },
+              ],
+              pintar: (e) => {
+                const partes = [];
+                if (e.subcat) partes.push({ cls: "proyecto-cat", text: "Terraza", cat: "hogar" });
+                // Sin tareas no hay progreso en el byline ni accionables que
+                // estén en una lista
+                partes.push({ cls: "proyecto-tipo", text: "Quiero" });
+                if (e.tareas) partes.push({ cls: "proyecto-prog", text: "✅ 1/5" });
+                return proyecto({
+                  text: "Huerto en la terraza",
+                  empezados: true,
+                  slotObj: true,
+                  star: e.destacado,
+                  destacado: "hogar",
+                  desorden: e.desorden,
+                  listas: e.listas ? 2 : 0,
+                  objetivos: e.objetivos ? 1 : 0,
+                  byline: partes,
+                });
+              },
+            },
+          ]
+        ),
+        grupo(
+          "Todos",
+          null,
+          [
+            todosVariante("categoria"),
+            todosVariante("estado"),
+            todosVariante("tipo"),
+            todosVariante("plazo"),
+            todosVariante("objetivo"),
+          ]
+        ),
+        grupo(
+          "Pestañas de tipo (Quiero, Necesito, Tengo, Otros)",
+          null,
+          [
+            todosVariante("categoria", true),
+            todosVariante("estado", true),
+          ]
+        ),
+        grupo(
+          "En espera",
+          null,
+          [
+            {
+              label: "Agrupado por categoría · ordenados a mano",
+              list: "proyecto-list",
+              // Apartados a mano, agrupados por categoría: como "Todos". El
+              // byline lleva la subcategoría (si tiene), el estado, el tipo
+              // y el progreso, y debajo, en su línea, el motivo. A la derecha, el ⚙️ y las chips
+              // (🔥, ✅ N, 🎯 N). Sin estrella.
+              controles: [
+                { id: "subcat", label: "Subcategoría", on: true },
+                { id: "tareas", label: "Tareas", on: true },
+                { id: "motivo", label: "Motivo", on: true },
+                { id: "desorden", label: "Desorden", on: true },
+                {
+                  id: "listas",
+                  label: "En listas",
+                  on: true,
+                  depende: {
+                    id: "tareas",
+                    motivo: "Sin tareas no puede haber ninguna en una lista: activa «Tareas» para usarlo.",
+                  },
+                },
+                { id: "objetivos", label: "Objetivos", on: true },
+              ],
+              pintar: (e) => {
+                const partes = [];
+                if (e.subcat) partes.push({ cls: "proyecto-cat", text: "Terraza", cat: "hogar" });
+                partes.push({ cls: "proyecto-estado", text: "Empezado" }, { cls: "proyecto-tipo", text: "Quiero" });
+                if (e.tareas) partes.push({ cls: "proyecto-prog", text: "✅ 1/5" });
+                return proyecto({
+                  text: "Huerto en la terraza",
+                  motivo: e.motivo ? "Hasta la primavera" : "",
+                  todos: true,
+                  desorden: e.desorden,
+                  listas: e.listas ? 2 : 0,
+                  objetivos: e.objetivos ? 1 : 0,
+                  byline: partes,
+                });
+              },
+            },
+          ]
+        ),
+        grupo(
+          "Búsqueda",
+          "Resultados de la sección 🔍 del rail (busquedaProyectoEl): la categoría (u hoja) en su color, el tipo y el estado, y el ⚙️ al final. Sin chips ni estrella.",
+          [
+            {
+              list: "proyecto-list",
+              controles: [
+                { id: "cat", label: "Categoría", on: true },
+                { id: "espera", label: "En espera", on: false },
+              ],
+              pintar: (e) => {
+                const partes = [];
+                if (e.cat) partes.push({ cls: "proyecto-cat", text: "Terraza", cat: "hogar" });
+                partes.push(
+                  { cls: "proyecto-tipo", text: "Quiero" },
+                  { cls: "proyecto-estado", text: e.espera ? "🕑 En espera" : "Empezado" }
+                );
+                return proyecto({ text: "Huerto en la terraza", byline: partes });
+              },
+            },
+          ]
+        )
+      );
+
+      /* ---------- Pestaña Objetivos ---------- */
+      const objs = document.querySelector('[data-cards-panel="objetivos"]');
+      objs.append(
+        grupo(
+          "Todos",
+          null,
+          [
+            {
+              label: "Agrupado por categoría",
+              list: "proyecto-list",
+              controles: [
+                { id: "subcat", label: "Subcategoría", on: true },
+                { id: "proyectos", label: "Proyectos", on: true },
+              ],
+              pintar: (e) => {
+                const partes = [];
+                if (e.subcat) partes.push({ cls: "proyecto-cat", text: "Terraza", cat: "hogar" });
+                partes.push({ cls: "proyecto-estado", text: "En curso" });
+                return objetivo({ text: "Una terraza para estar", prog: e.proyectos ? "1/3" : "", byline: partes });
+              },
+            },
+            {
+              label: "Agrupado por estado",
+              list: "proyecto-list",
+              controles: [
+                { id: "cat", label: "Categoría", on: true },
+                {
+                  id: "subcat",
+                  label: "Subcategoría",
+                  on: true,
+                  depende: {
+                    id: "cat",
+                    motivo: "Sin categoría no puede haber subcategoría: activa «Categoría» para usarlo.",
+                  },
+                },
+                { id: "proyectos", label: "Proyectos", on: true },
+              ],
+              pintar: (e) =>
+                objetivo({
+                  text: "Una terraza para estar",
+                  prog: e.proyectos ? "1/3" : "",
+                  // La hoja de su categoría: la subcategoría si tiene y, si
+                  // no, la categoría
+                  byline: e.cat ? [{ cls: "proyecto-cat", text: e.subcat ? "Terraza" : "Hogar", cat: "hogar" }] : [],
+                }),
+            },
+          ]
+        ),
+        grupo(
+          "En curso",
+          null,
+          [
+            {
+              label: "Ordenados a mano",
+              list: "proyecto-list objetivo-lista-orden",
+              controles: [
+                { id: "cat", label: "Categoría", on: true },
+                {
+                  id: "subcat",
+                  label: "Subcategoría",
+                  on: true,
+                  depende: {
+                    id: "cat",
+                    motivo: "Sin categoría no puede haber subcategoría: activa «Categoría» para usarlo.",
+                  },
+                },
+                { id: "proyectos", label: "Proyectos", on: true },
+              ],
+              pintar: (e) =>
+                objetivo({
+                  pos: 1,
+                  text: "Una terraza para estar",
+                  prog: e.proyectos ? "1/3" : "",
+                  // La hoja de su categoría: la subcategoría si tiene y, si
+                  // no, la categoría
+                  byline: e.cat ? [{ cls: "proyecto-cat", text: e.subcat ? "Terraza" : "Hogar", cat: "hogar" }] : [],
+                }),
+            },
+          ]
+        ),
+        grupo(
+          "En espera",
+          null,
+          [
+            {
+              label: "Agrupado por categoría",
+              list: "proyecto-list",
+              controles: [
+                { id: "subcat", label: "Subcategoría", on: true },
+                { id: "proyectos", label: "Proyectos", on: true },
+              ],
+              pintar: (e) =>
+                objetivo({
+                  text: "Una terraza para estar",
+                  prog: e.proyectos ? "1/3" : "",
+                  byline: e.subcat ? [{ cls: "proyecto-cat", text: "Terraza", cat: "hogar" }] : [],
+                }),
+            },
+          ]
+        ),
+        grupo(
+          "Búsqueda",
+          "Resultados de la sección 🔍 del rail (objetivoItemEl con estado): la subcategoría, si tiene, y el estado.",
+          [
+            {
+              list: "proyecto-list",
+              controles: [
+                { id: "subcat", label: "Subcategoría", on: true },
+                { id: "proyectos", label: "Proyectos", on: true },
+              ],
+              pintar: (e) => {
+                const partes = [];
+                if (e.subcat) partes.push({ cls: "proyecto-cat", text: "Terraza", cat: "hogar" });
+                partes.push({ cls: "proyecto-estado", text: "En curso" });
+                return objetivo({ text: "Una terraza para estar", prog: e.proyectos ? "1/3" : "", byline: partes });
+              },
+            },
+          ]
+        )
+      );
+
+      /* ---------- Navegación: Colores / Cards y sus pestañas ---------- */
+      const CARDS_TABS = ["tareas", "rutinas", "proyectos", "objetivos"];
+
+      function aplicarHash() {
+        const partes = (location.hash || "#colores").slice(1).split("/");
+        const vista = ["cards", "postits"].indexOf(partes[0]) !== -1 ? partes[0] : "colores";
+        document.querySelectorAll(".ds-view").forEach((v) => {
+          v.hidden = v.id !== vista;
+        });
+        document.querySelectorAll(".ds-nav [data-ds-vista]").forEach((a) => {
+          const on = a.dataset.dsVista === vista;
+          a.classList.toggle("is-active", on);
+          if (on) a.setAttribute("aria-current", "page");
+          else a.removeAttribute("aria-current");
+        });
+        document.title =
+          vista === "cards"
+            ? "Cards · Sistema de diseño"
+            : vista === "postits"
+            ? "Post-it · Sistema de diseño"
+            : "Sistema de diseño";
+        if (vista !== "cards") return;
+        const tab = CARDS_TABS.indexOf(partes[1]) !== -1 ? partes[1] : "tareas";
+        document.querySelectorAll("[data-cards-tab]").forEach((b) => {
+          const on = b.dataset.cardsTab === tab;
+          b.classList.toggle("is-active", on);
+          b.setAttribute("aria-selected", on ? "true" : "false");
+        });
+        document.querySelectorAll("[data-cards-panel]").forEach((p) => {
+          p.hidden = p.dataset.cardsPanel !== tab;
+        });
+      }
+
+      document.querySelectorAll("[data-cards-tab]").forEach((b) => {
+        b.addEventListener("click", () => {
+          location.hash = "cards/" + b.dataset.cardsTab;
+        });
+      });
+      window.addEventListener("hashchange", aplicarHash);
+      aplicarHash();
+    })();
+  </script>
 </body>
 </html>
