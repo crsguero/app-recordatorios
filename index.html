@@ -46,14 +46,18 @@
          escritorio va en vertical a la izquierda de la barra lateral; en móvil,
          en horizontal arriba, por encima de la barra inferior. -->
     <nav class="app-rail" id="app-rail" aria-label="Secciones">
-      <button type="button" class="rail-item is-active" data-section="tareas" aria-label="Tareas" title="Tareas">✅</button>
-      <!-- Rutinas: la vista `repeticiones`, sin barra lateral -->
-      <button type="button" class="rail-item" data-section="rutinas" aria-label="Rutinas" title="Rutinas">🔁</button>
-      <button type="button" class="rail-item" data-section="proyectos" aria-label="Proyectos" title="Proyectos">📁</button>
-      <!-- Objetivos: lo mismo que Proyectos > Objetivos, en su propia sección -->
-      <button type="button" class="rail-item" data-section="objetivos" aria-label="Objetivos" title="Objetivos">🎯</button>
+      <!-- En este orden: Búsqueda, Planificación, Objetivos, Proyectos,
+           Rutinas y Tareas -->
       <!-- Búsqueda general: títulos de objetivos, proyectos y tareas -->
       <button type="button" class="rail-item" data-section="busqueda" aria-label="Búsqueda" title="Búsqueda">🔍</button>
+      <!-- Planificación: calendario mensual de objetivos y proyectos -->
+      <button type="button" class="rail-item" data-section="planificacion" aria-label="Planificación" title="Planificación">🗓️</button>
+      <!-- Objetivos: lo mismo que Proyectos > Objetivos, en su propia sección -->
+      <button type="button" class="rail-item" data-section="objetivos" aria-label="Objetivos" title="Objetivos">🎯</button>
+      <button type="button" class="rail-item" data-section="proyectos" aria-label="Proyectos" title="Proyectos">📁</button>
+      <!-- Rutinas: la vista `repeticiones`, sin barra lateral -->
+      <button type="button" class="rail-item" data-section="rutinas" aria-label="Rutinas" title="Rutinas">🔁</button>
+      <button type="button" class="rail-item is-active" data-section="tareas" aria-label="Tareas" title="Tareas">✅</button>
       <!-- Al fondo del rail: disponibles desde cualquier sección -->
       <!-- GTD: la app GTD 2 entera (carpeta gtd/), en un iframe -->
       <button type="button" class="rail-item rail-bottom" data-section="gtd" aria-label="GTD" title="GTD">ℹ️</button>
@@ -127,10 +131,10 @@
       <div class="app-nav-head">
         <span class="app-nav-brand">Objetivos</span>
       </div>
-      <button type="button" class="app-nav-item" data-view="objetivos-curso">En curso</button>
-      <hr class="app-nav-sep" />
       <button type="button" class="app-nav-item" data-view="objetivos">Todos</button>
+      <button type="button" class="app-nav-item" data-view="objetivos-curso">En curso</button>
       <button type="button" class="app-nav-item" data-view="objetivos-espera">En espera</button>
+      <button type="button" class="app-nav-item" data-view="objetivos-sin">Sin planificar</button>
     </nav>
 
     <!-- Barra de navegación inferior (solo móvil) -->
@@ -647,6 +651,50 @@
         <iframe id="gtd-frame" class="gtd-frame" title="GTD" data-src="gtd/index.html"></iframe>
       </section>
 
+      <!-- Vista: Planificación (sección 🗓️ del rail, sin barra lateral). Un
+           calendario mensual con objetivos y proyectos puestos en días o en
+           tramos de días, y su listado. Lo pinta renderPlanObjetivos. -->
+      <section class="view" id="view-planificacion" hidden>
+        <header class="app-header">
+          <div class="header-top">
+            <h1>Planificación</h1>
+            <div class="header-actions">
+              <button type="button" class="header-add-btn" id="plan-add-btn" aria-label="Añadir al calendario" title="Añadir al calendario">+</button>
+            </div>
+          </div>
+        </header>
+        <!-- Dos vistas: el calendario y el listado (En curso / En espera) -->
+        <div class="task-tabs" id="plan-vista-tabs" role="tablist" aria-label="Vista">
+          <button type="button" class="task-tab is-active" data-plan-vista="calendario" role="tab" aria-selected="true">Calendario</button>
+          <button type="button" class="task-tab" data-plan-vista="listado" role="tab" aria-selected="false">Listado</button>
+        </div>
+        <!-- Listado: lo de esta semana y lo del resto (lo pinta renderPlanListado) -->
+        <div class="plan-listado" id="plan-listado" hidden></div>
+        <div class="plan-cal" id="plan-cal">
+          <!-- El paginado de meses en el centro y Hoy a la derecha -->
+          <div class="plan-cal-nav">
+            <div class="plan-cal-pag">
+              <button type="button" class="plan-cal-flecha" id="plan-prev" aria-label="Mes anterior">‹</button>
+              <h2 class="plan-cal-mes" id="plan-mes"></h2>
+              <button type="button" class="plan-cal-flecha" id="plan-next" aria-label="Mes siguiente">›</button>
+            </div>
+            <button type="button" class="plan-cal-hoy" id="plan-hoy">Hoy</button>
+          </div>
+          <div class="plan-cal-dias" aria-hidden="true">
+            <span class="plan-cal-sem"></span><span>Lun</span><span>Mar</span><span>Mié</span><span>Jue</span><span>Vie</span><span>Sáb</span><span>Dom</span>
+          </div>
+          <div class="plan-cal-semanas" id="plan-semanas"></div>
+        </div>
+        <!-- Debajo del calendario (solo en esa pestaña): qué es una entrada -->
+        <aside class="plan-cal-nota" id="plan-cal-nota">
+          <strong>Bloques de tiempo, no fechas límite.</strong>
+          Una entrada del calendario no significa que el objetivo o el proyecto
+          tenga que estar completado en esas fechas: es un bloque de tiempo para
+          trabajar en él. Si no se termina en ese bloque, siempre se puede
+          añadir uno nuevo y reajustar la planificación.
+        </aside>
+      </section>
+
       <!-- Vista: Búsqueda (sección 🔍 del rail). Busca en los títulos de los
            objetivos, los proyectos y las tareas de todas las listas. -->
       <section class="view" id="view-busqueda" hidden>
@@ -702,6 +750,20 @@
                     <option value="estado">Por estado</option>
                   </select>
                 </label>
+                <!-- Solo en Objetivos > En curso (por tipo o por categoría), En
+                     espera y Sin planificar (lista única o por categoría). Las
+                     opciones de cada una las pone el JS (OBJ_PLAN_AGRUPAR_OPS). -->
+                <label class="proyectos-agrupar" id="objetivos-plan-agrupar" hidden>
+                  <span class="proyectos-agrupar-label">Agrupar por:</span>
+                  <select id="objetivos-plan-agrupar-select" class="date-mode">
+                    <option value="ninguno">Sin agrupar</option>
+                    <option value="categoria">Por categoría</option>
+                  </select>
+                </label>
+                <!-- Solo en Objetivos > Todos: filtrar por Planificación -->
+                <button type="button" class="header-icon-btn filtro-btn" id="objetivos-filtro-btn" aria-expanded="false" aria-label="Mostrar filtros" title="Filtros" hidden>
+                  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 5h18l-7 8.5V19l-4 2v-7.5L3 5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+                </button>
                 <button
                   type="button"
                   class="header-add-btn"
@@ -720,10 +782,10 @@
           <!-- Pestañas de la sección Objetivos, solo en móvil (en escritorio van
                en su barra lateral). La marcada la pone renderObjetivos. -->
           <div class="task-tabs rutinas-tabs" id="objetivos-tabs" role="tablist" aria-label="Objetivos">
-            <button type="button" class="task-tab" data-objetivos-view="objetivos-curso" role="tab" aria-selected="false">En curso</button>
-            <span class="task-tabs-sep" aria-hidden="true"></span>
             <button type="button" class="task-tab" data-objetivos-view="objetivos" role="tab" aria-selected="false">Todos</button>
+            <button type="button" class="task-tab" data-objetivos-view="objetivos-curso" role="tab" aria-selected="false">En curso</button>
             <button type="button" class="task-tab" data-objetivos-view="objetivos-espera" role="tab" aria-selected="false">En espera</button>
+            <button type="button" class="task-tab" data-objetivos-view="objetivos-sin" role="tab" aria-selected="false">Sin planificar</button>
           </div>
 
           <!-- Solo en las pestañas de tipo: agrupar por categoría o por estado
@@ -1636,6 +1698,51 @@
         <div class="fab-actions">
           <button type="button" class="fab-cancel" id="objetivo-cancel">Cancelar</button>
           <button type="submit" class="fab-submit" id="objetivo-submit">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Planificación: poner un objetivo en el calendario (uno o varios días) -->
+  <div class="fab-overlay" id="plan-overlay" hidden>
+    <div class="fab-box" role="dialog" aria-modal="true" aria-labelledby="plan-title">
+      <h2 class="fab-title" id="plan-title">Añadir al calendario</h2>
+      <form id="plan-form" autocomplete="off">
+        <!-- Qué se pone: un objetivo o un proyecto -->
+        <span class="fab-label">Tipo</span>
+        <div class="task-tabs plazo-tabs" id="plan-tipo" role="radiogroup" aria-label="Tipo">
+          <button type="button" class="task-tab is-active" data-tipo="objetivo" role="radio" aria-checked="true">🎯 Objetivo</button>
+          <button type="button" class="task-tab" data-tipo="proyecto" role="radio" aria-checked="false">📁 Proyecto</button>
+        </div>
+
+        <label class="fab-label" for="plan-objetivo">Objetivo</label>
+        <select id="plan-objetivo" class="date-mode"></select>
+        <p class="plan-aviso" id="plan-sin-objetivos" hidden>Todavía no hay objetivos: créalos en Todos.</p>
+
+        <!-- Su papel esos días: Protagonista (relleno, arriba) o Mantenimiento (borde) -->
+        <span class="fab-label">Papel</span>
+        <div class="task-tabs plazo-tabs" id="plan-rol" role="radiogroup" aria-label="Papel">
+          <button type="button" class="task-tab is-active" data-rol="protagonista" role="radio" aria-checked="true">Protagonista</button>
+          <button type="button" class="task-tab" data-rol="mantenimiento" role="radio" aria-checked="false">Mantenimiento</button>
+        </div>
+
+        <div class="plan-fechas">
+          <div>
+            <label class="fab-label" for="plan-desde">Desde</label>
+            <input type="date" id="plan-desde" class="date-input" required />
+          </div>
+          <div>
+            <label class="fab-label" for="plan-hasta">Hasta</label>
+            <input type="date" id="plan-hasta" class="date-input" required />
+          </div>
+        </div>
+
+        <button class="plan-abrir" id="plan-abrir" type="button" hidden>🎯 Abrir el objetivo</button>
+        <button class="detail-delete" id="plan-delete" type="button" hidden>🗑 Quitar del calendario</button>
+
+        <div class="fab-actions">
+          <button type="button" class="fab-cancel" id="plan-cancel">Cancelar</button>
+          <button type="submit" class="fab-submit" id="plan-submit">Añadir</button>
         </div>
       </form>
     </div>

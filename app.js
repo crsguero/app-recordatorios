@@ -1195,8 +1195,14 @@
   // Sección propia de Hoy en la que se pinta una tarea con "Añadir a Hoy"
   // (la copia de una rutina con sección elegida), o null si va a "Durante el
   // día": sin sección, o con una que ya se borró.
+  // Si la copia de una rutina no la trae (la creó un dispositivo o una
+  // pestaña con una versión anterior de la app, que no la copiaba), se toma
+  // en vivo la de su rutina, mientras esta siga con "Añadir a Hoy".
   function hoySeccionDeTarea(t) {
-    return t && t.hoyDia ? hoySeccionPropia(t.hoySeccion) : null;
+    if (!t || !t.hoyDia) return null;
+    if (t.hoySeccion) return hoySeccionPropia(t.hoySeccion);
+    const p = plannedOf(t);
+    return p && p.addToHoy ? hoySeccionPropia(p.hoySeccion) : null;
   }
   // Categorías de las tareas temporales (el color va en el CSS: .cat-<id>)
   const HOY_CATEGORIES = [
@@ -3571,8 +3577,10 @@
     saveOpen();
     // Una tarea fijada sale de "Cuanto antes" y entra en Hoy, así que hay que
     // repintar todas las listas, no solo la suya.
-    if (esRutina) renderPlanned();
-    else renderAllLists();
+    if (esRutina) {
+      renderPlanned();
+      renderHoyView(); // las copias sin sección propia siguen a la rutina
+    } else renderAllLists();
   });
 
   // "Sección de Hoy" de una rutina: solo con "Añadir a Hoy" puesto. Ofrece
@@ -3610,6 +3618,7 @@
       else delete entity.hoySeccion;
       saveOpen();
       renderPlanned();
+      renderHoyView(); // las copias sin sección propia siguen a la rutina
     });
 
   // "Posponer a mañana" en una tarea de "Durante el día": sale del progreso de
@@ -5920,9 +5929,15 @@
     const out = {};
     Object.keys(OBJETIVOS_VISTA_ESTADO).forEach((v) => {
       const e = OBJETIVOS_VISTA_ESTADO[v];
-      out[v] = e
-        ? objetivos.filter((o) => objetivoEstado(o) === e).length
-        : objetivos.filter((o) => objetivoEstado(o) !== "completado").length;
+      // En curso / En espera: sus bloques de Planificación, como su pestaña
+      const plan = PLAN_VISTA_BLOQUES && PLAN_VISTA_BLOQUES[e];
+      out[v] = plan
+          ? objetivos.filter(
+              (o) => plan.indexOf(planEstadoDe(o, "objetivo")) !== -1
+            ).length
+          : e
+          ? objetivos.filter((o) => objetivoEstado(o) === e).length
+          : objetivos.filter((o) => objetivoEstado(o) !== "completado").length;
     });
     return out;
   }
@@ -7664,6 +7679,8 @@
     "objetivos",
     "objetivos-curso",
     "objetivos-espera",
+    "objetivos-sin", // Objetivos > Sin planificar
+    "planificacion", // Planificación: calendario de objetivos y proyectos
     "busqueda", // Búsqueda: en los títulos de objetivos, proyectos y tareas
     "gtd",
   ];
@@ -7679,6 +7696,8 @@
     objetivos: "objetivos",
     "objetivos-curso": "objetivos",
     "objetivos-espera": "objetivos",
+    "objetivos-sin": "objetivos",
+    planificacion: "planificacion",
     busqueda: "busqueda",
     gtd: "gtd",
   }; // el resto: tareas
@@ -7691,12 +7710,16 @@
     objetivos: "",
     "objetivos-curso": "curso",
     "objetivos-espera": "espera",
+    // No es un estado del objetivo: el bloque "Sin planificar" de
+    // Planificación (`PLAN_VISTA_BLOQUES`)
+    "objetivos-sin": "sin",
   };
   const SECTION_HOME = {
     tareas: "tareas",
     rutinas: "repeticiones",
     proyectos: "proyectos",
-    objetivos: "objetivos-curso", // En curso, la primera de su barra
+    objetivos: "objetivos", // Todos, la primera de su barra
+    planificacion: "planificacion",
     busqueda: "busqueda",
     gtd: "gtd",
   };
@@ -7706,7 +7729,8 @@
     tareas: "tareas",
     rutinas: "repeticiones",
     proyectos: "proyectos",
-    objetivos: "objetivos-curso",
+    objetivos: "objetivos",
+    planificacion: "planificacion",
     busqueda: "busqueda",
     gtd: "gtd",
   };
@@ -7718,6 +7742,10 @@
     rutinas: { title: "Rutinas", icon: "favicon-rutinas.svg" },
     proyectos: { title: "Proyectos", icon: "favicon-proyectos.svg" },
     objetivos: { title: "Objetivos", icon: "favicon-objetivo.svg" },
+    planificacion: {
+      title: "Planificación",
+      icon: "favicon-planificacion.svg",
+    },
     busqueda: { title: "Búsqueda", icon: "favicon-busqueda.svg" },
     gtd: { title: "GTD", icon: "gtd/favicon.svg" },
   };
@@ -7742,6 +7770,17 @@
   // `proyectoId` (opcional) solo cuenta en la vista Proyectos: entra directa a
   // ese proyecto, que es como se vuelve al mismo sitio al recargar la página.
   function activateView(view, proyectoId) {
+    // Planificación era una pestaña de Objetivos ("#objetivos-plan"): pasa
+    // a su sección
+    if (view === "objetivos-plan") {
+      view = "planificacion";
+      proyectoId = "";
+      try {
+        history.replaceState(null, "", "#planificacion");
+      } catch (e) {
+        /* sin history: la URL vieja se queda, y lleva al mismo sitio */
+      }
+    }
     if (VIEWS.indexOf(view) === -1) view = "tareas"; // por defecto
     // Un objetivo ya no se abre en Proyectos, sino en su sección: los enlaces
     // viejos ("#proyectos/objetivo/<id>") pasan allí
@@ -7804,7 +7843,9 @@
     if (main)
       main.classList.toggle(
         "is-wide",
-        vistaEl === "proyectos" || view === "gtd"
+        vistaEl === "proyectos" ||
+          vistaEl === "planificacion" ||
+          view === "gtd"
       );
     if (view === "hoy") renderHoy();
     else if (view === "agenda") renderAgenda();
@@ -7833,6 +7874,9 @@
       const frame = document.getElementById("gtd-frame");
       if (frame && !frame.getAttribute("src"))
         frame.setAttribute("src", frame.dataset.src);
+    } else if (view === "planificacion") {
+      planListadoSemana = 0; // el Listado se abre siempre por la de ahora
+      renderPlanObjetivos();
     } else if (view === "proyectos" || enSeccionObjetivos(view)) {
       // Sin id en el hash se entra por el índice; con él, al proyecto, o al
       // objetivo si es "objetivo/<id>"
@@ -10742,6 +10786,7 @@
     updateNavCounts();
     renderCompletados(); // cuenta también los proyectos completados
     renderBusqueda(); // y en los resultados de la búsqueda
+    renderPlanObjetivos(); // y en el calendario de Planificación
     // El título de la pestaña sigue a si hay un objetivo abierto
     if (currentView === "proyectos" || enSeccionObjetivos())
       applySectionTab(sectionOfView(currentView));
@@ -14432,7 +14477,17 @@
     proyectosDoneItems = [];
     if (proyectosDoneSection) proyectosDoneSection.hidden = true;
     // El "Agrupar por:" de los objetivos solo lo enseña `renderObjetivos`
+    // (y su filtro por Planificación, también)
     if (objetivosAgruparEl) objetivosAgruparEl.hidden = true;
+    // (sin cerrar su desplegable: este repintado llega también al marcar
+    // una opción, y `renderObjetivos` la vuelve a enseñar). El + de la
+    // cabecera, a la vista; Objetivos > En curso lo esconde
+    if (proyectosAddBtn) proyectosAddBtn.hidden = false;
+    if (objPlanAgruparEl) objPlanAgruparEl.hidden = true;
+    if (objPlanFiltroBtn) {
+      objPlanFiltroBtn.hidden = true;
+      objPlanFiltro.barra.hidden = true;
+    }
     // La sección Objetivos enseña siempre los objetivos, cambie lo que cambie
     // `proyectosSel` por el camino
     if (enSeccionObjetivos())
@@ -14758,19 +14813,11 @@
     const e = o && o.estado;
     return OBJETIVO_ESTADOS.some((x) => x.id === e) ? e : OBJETIVO_ESTADO_DEF;
   }
-  // Posición de un objetivo En curso en la lista de su pestaña (1, 2…; el
-  // orden del array `objetivos`), o 0 si no está en curso
-  function objetivoPosicion(o) {
-    if (!o || objetivoEstado(o) !== "curso") return 0;
-    const enCurso = objetivos.filter((x) => objetivoEstado(x) === "curso");
-    return enCurso.indexOf(o) + 1;
-  }
-  // Cómo se nombra un objetivo donde se le menciona: uno En curso lleva
-  // delante su posición en esa lista ("#1 - Título"); el resto, su texto
+  // Cómo se nombra un objetivo donde se le menciona: su texto. (Los En curso
+  // llevaban delante su posición, "#1 - Título"; se quitó. Se queda como
+  // punto único por si vuelve a hacer falta.)
   function objetivoNombre(o) {
-    if (!o) return "";
-    const pos = objetivoPosicion(o);
-    return pos ? "#" + pos + " - " + o.text : o.text;
+    return o ? o.text : "";
   }
 
   function setObjetivoEstado(o, estado) {
@@ -14796,27 +14843,178 @@
   // objetivos que lleva y con qué se crea uno desde su +.
   // `soloEstado` (En curso / En espera): solo los de ese estado, y siempre por
   // categoría
+  /* ---------- Filtro de Objetivos > Todos por Planificación ----------
+     El embudo de la cabecera (`objetivos-filtro-btn`) enseña u oculta una
+     barra con un selector, **Planificación**, como los de las listas
+     (`crearSelectorFiltro`; solo "contiene" / "no contiene"), con las cuatro
+     opciones del byline (`PLAN_ESTADOS`) y su número de objetivos. En
+     memoria. Con `var`: `renderProyectos` puede llegar antes que esto. */
+  var objPlanFiltroBtn = document.getElementById("objetivos-filtro-btn");
+  var objPlanFiltro = { modo: "incluye", elegidos: new Set(), barra: null, sel: null };
+  if (objPlanFiltroBtn) {
+    objPlanFiltro.barra = document.createElement("div");
+    objPlanFiltro.barra.className = "filtro-barra";
+    objPlanFiltro.barra.hidden = true;
+    objPlanFiltro.sel = crearSelectorFiltro(
+      "Planificación",
+      "Seleccionar una o varias…",
+      ["incluye", "excluye"]
+    );
+    objPlanFiltro.barra.appendChild(objPlanFiltro.sel.wrap);
+    objPlanFiltroBtn.closest(".app-header").appendChild(objPlanFiltro.barra);
+    objPlanFiltroBtn.addEventListener("click", () =>
+      mostrarObjPlanFiltro(objPlanFiltro.barra.hidden)
+    );
+    conectarSelectorFiltro(objPlanFiltro.sel, {
+      setModo: (m) => (objPlanFiltro.modo = m),
+      elegidos: objPlanFiltro.elegidos,
+      quitar: quitarObjPlanFiltro,
+      repintar: () => renderProyectos(),
+    });
+  }
+  function quitarObjPlanFiltro() {
+    objPlanFiltro.modo = "incluye";
+    objPlanFiltro.elegidos.clear();
+  }
+  // Lo que filtra de verdad ("" = nada)
+  function objPlanFiltroEfectivo() {
+    return objPlanFiltro && objPlanFiltro.elegidos.size ? objPlanFiltro.modo : "";
+  }
+  // Enseña u oculta la barra (ocultarla no quita el filtro). `soloBarra`:
+  // fuera de Todos, se esconde sin tocar el estado del botón
+  function mostrarObjPlanFiltro(mostrar, soloBarra) {
+    if (!objPlanFiltro || !objPlanFiltro.barra) return;
+    if (soloBarra) {
+      objPlanFiltro.barra.hidden = true;
+      abrirSelectorFiltro(objPlanFiltro.sel, false);
+      return;
+    }
+    objPlanFiltro.barra.hidden = !mostrar;
+    objPlanFiltroBtn.setAttribute("aria-expanded", mostrar ? "true" : "false");
+    if (!mostrar) abrirSelectorFiltro(objPlanFiltro.sel, false);
+  }
+  function pintarObjPlanFiltro() {
+    if (!PLAN_ESTADOS) return; // aún sin llegar a su definición
+    const efectivo = objPlanFiltroEfectivo();
+    objPlanFiltroBtn.classList.toggle("is-filtrando", !!efectivo);
+    // Al volver a Todos, la barra como se dejó
+    objPlanFiltro.barra.hidden =
+      objPlanFiltroBtn.getAttribute("aria-expanded") !== "true";
+    const cuenta = new Map();
+    objetivos.forEach((o) => {
+      const e = planEstadoDe(o, "objetivo");
+      cuenta.set(e, (cuenta.get(e) || 0) + 1);
+    });
+    pintarSelectorFiltro(
+      objPlanFiltro.sel,
+      objPlanFiltro.modo,
+      objPlanFiltro.elegidos,
+      PLAN_ESTADOS.map((e) => ({ id: e.id, name: e.name, n: cuenta.get(e.id) || 0 })),
+      !!efectivo
+    );
+  }
+
+  // "Agrupar por:" de En curso, En espera y Sin planificar. En curso: "tipo"
+  // (Protagonista / Mantenimiento, la de entrada) o "categoria"; las otras
+  // dos: "ninguno" (lista única, la de entrada) o "categoria". Uno por
+  // pestaña, en memoria. Sus opciones, en `OBJ_PLAN_AGRUPAR_OPS`.
+  var objPlanAgrupar = { curso: "tipo", espera: "ninguno", sin: "ninguno" };
+  var OBJ_PLAN_AGRUPAR_OPS = {
+    curso: [
+      { id: "tipo", name: "Por tipo" },
+      { id: "categoria", name: "Por categoría" },
+    ],
+    espera: [
+      { id: "ninguno", name: "Sin agrupar" },
+      { id: "categoria", name: "Por categoría" },
+    ],
+    sin: [
+      { id: "ninguno", name: "Sin agrupar" },
+      { id: "categoria", name: "Por categoría" },
+    ],
+  };
+  var objPlanAgruparEl = document.getElementById("objetivos-plan-agrupar");
+  var objPlanAgruparSelect = document.getElementById("objetivos-plan-agrupar-select");
+  if (objPlanAgruparSelect)
+    objPlanAgruparSelect.addEventListener("change", () => {
+      const v = OBJETIVOS_VISTA_ESTADO[currentView];
+      if (v in objPlanAgrupar) objPlanAgrupar[v] = objPlanAgruparSelect.value;
+      renderProyectos();
+    });
+
+  // Las pestañas En curso y En espera de Objetivos: qué bloques de
+  // Planificación (`PLAN_ESTADOS`) enseñan
+  var PLAN_VISTA_BLOQUES = {
+    curso: ["protagonista", "mantenimiento"],
+    espera: ["espera"],
+    sin: ["sin"],
+  };
+
   function objetivosBloques(soloEstado) {
-    const orden = objetivosEnOrden().filter(
-      (o) => !soloEstado || objetivoEstado(o) === soloEstado
-    ); // estado a estado
-    if (!soloEstado && objetivosAgrupar === "estado")
-      return OBJETIVO_ESTADOS.map((e) => {
-        // Completado va plegado por defecto: para él se apunta lo contrario,
-        // que está desplegado ("objestado-abierto:"), así que el toggle de
-        // siempre le vale
-        const plegadoDef = e.id === "completado";
-        return {
+    // En Todos, el filtro por Planificación (`objPlanFiltro`)
+    const planModo = soloEstado ? "" : objPlanFiltroEfectivo();
+    // En curso / En espera: lo de Todos agrupado por Planificación, solo sus
+    // bloques ("En curso · …" / "En espera"; no el estado del objetivo)
+    const planBloques = PLAN_VISTA_BLOQUES && PLAN_VISTA_BLOQUES[soloEstado];
+    // En espera / Sin planificar: sin agrupar, una lista única (un bloque sin
+    // cabecera); o por categoría, abajo
+    const agruparPlan = objPlanAgrupar && objPlanAgrupar[soloEstado];
+    if (planBloques && agruparPlan === "ninguno")
+      return [
+        {
+          id: soloEstado,
+          name: "",
+          col: null,
+          clave: "objplan-lista:" + soloEstado,
+          plegadoDef: false,
+          items: objetivosEnOrden().filter(
+            (o) => planBloques.indexOf(planEstadoDe(o, "objetivo")) !== -1
+          ),
+          nuevo: null,
+          siempre: false,
+          sinCabecera: true,
+        },
+      ];
+    if (planBloques && agruparPlan !== "categoria")
+      return (PLAN_ESTADOS || [])
+        .filter((e) => planBloques.indexOf(e.id) !== -1)
+        .map((e) => ({
           id: e.id,
           name: e.name,
           col: null,
-          clave: (plegadoDef ? "objestado-abierto:" : "objestado:") + e.id,
-          plegadoDef: plegadoDef,
-          items: orden.filter((o) => objetivoEstado(o) === e.id),
-          nuevo: () => openObjetivoNew(e.id, ""),
-          siempre: true, // los tres, aunque estén vacíos
-        };
-      });
+          clave: "objplan-" + soloEstado + ":" + e.id,
+          plegadoDef: false,
+          items: objetivosEnOrden().filter(
+            (o) => planEstadoDe(o, "objetivo") === e.id
+          ),
+          nuevo: null, // sin + en estas pestañas
+          siempre: true,
+        }));
+    const orden = objetivosEnOrden().filter(
+      (o) =>
+        // En espera / Sin planificar por categoría: los de su bloque de
+        // Planificación, no los del estado del objetivo
+        (planBloques
+          ? planBloques.indexOf(planEstadoDe(o, "objetivo")) !== -1
+          : !soloEstado || objetivoEstado(o) === soloEstado) &&
+        (!planModo ||
+          objPlanFiltro.elegidos.has(planEstadoDe(o, "objetivo")) ===
+            (planModo === "incluye"))
+    ); // estado a estado
+    // Por estado: el de Planificación esta semana (`planEstadoDe`), un bloque
+    // por cada uno de `PLAN_ESTADOS`, siempre los cuatro. Solo "Sin
+    // planificar" lleva +: uno nuevo nace sin periodos.
+    if (!soloEstado && objetivosAgrupar === "estado")
+      return (PLAN_ESTADOS || []).map((e) => ({
+        id: e.id,
+        name: e.name,
+        col: null,
+        clave: "objplan:" + e.id,
+        plegadoDef: false,
+        items: orden.filter((o) => planEstadoDe(o, "objetivo") === e.id),
+        nuevo: e.id === "sin" ? () => openObjetivoNew("", "") : null,
+        siempre: true, // los cuatro, aunque estén vacíos
+      }));
     // Por categoría: una por categoría padre (las de una subcategoría caen en
     // la de la suya) y "Sin categoría" al final. Las vacías no salen.
     const grupoDe = (o) => {
@@ -14830,10 +15028,11 @@
         id: c.id,
         name: c.name,
         col: c.id ? proyectoCatColores(c.id) : null,
-        clave: "objcat:" + c.id,
+        clave: (planBloques ? "objcat-" + soloEstado + ":" : "objcat:") + c.id,
         plegadoDef: false,
         items: orden.filter((o) => grupoDe(o) === c.id),
-        nuevo: () => openObjetivoNew(soloEstado || "", c.id),
+        // Sin + en En espera / Sin planificar
+        nuevo: planBloques ? null : () => openObjetivoNew(soloEstado || "", c.id),
         siempre: false,
       }));
   }
@@ -14844,12 +15043,24 @@
     // En curso / En espera: Todos filtrado por ese estado, sin "Agrupar por:"
     // (siempre por categoría)
     const soloEstado = OBJETIVOS_VISTA_ESTADO[currentView] || "";
-    const nombreEstado = soloEstado
-      ? OBJETIVO_ESTADOS.find((x) => x.id === soloEstado).name
+    // El nombre de la pestaña (Sin planificar no es un estado del objetivo)
+    const estadoObj = OBJETIVO_ESTADOS.find((x) => x.id === soloEstado);
+    const nombreEstado = !soloEstado
+      ? ""
+      : estadoObj
+      ? estadoObj.name
+      : soloEstado === "sin"
+      ? "Sin planificar"
       : "";
     if (objetivosAgruparEl) {
       objetivosAgruparEl.hidden = !!soloEstado;
       objetivosAgruparSelect.value = objetivosAgrupar;
+    }
+    // El filtro por Planificación, solo en Todos
+    if (objPlanFiltroBtn) {
+      objPlanFiltroBtn.hidden = !!soloEstado;
+      if (soloEstado) mostrarObjPlanFiltro(false, true);
+      else pintarObjPlanFiltro();
     }
     // Pestañas de móvil (sin barra lateral): la de ahora, marcada, y cada una
     // con su número, como las de Proyectos ("Todos (5)")
@@ -14864,39 +15075,53 @@
     });
     // El título es el de su pestaña
     if (proyectosTitleEl) proyectosTitleEl.textContent = nombreEstado || "Todos";
-    const porEstado = !soloEstado && objetivosAgrupar === "estado";
+    // En curso y En espera se pintan como Todos agrupado por estado (de
+    // Planificación), con solo sus bloques
+    const enCursoPlan = !!(PLAN_VISTA_BLOQUES && PLAN_VISTA_BLOQUES[soloEstado]);
+    // Sin el + de la cabecera: uno nuevo nace sin planificar y no saldría
+    // (en Sin planificar, sí)
+    if (proyectosAddBtn) proyectosAddBtn.hidden = enCursoPlan;
+    // "Agrupar por:" propio de En espera y Sin planificar
+    if (objPlanAgruparEl) {
+      const tieneAgrupar = !!objPlanAgrupar && soloEstado in objPlanAgrupar;
+      objPlanAgruparEl.hidden = !tieneAgrupar;
+      if (tieneAgrupar) {
+        // Las opciones de esta pestaña
+        const ops = OBJ_PLAN_AGRUPAR_OPS[soloEstado];
+        if (objPlanAgruparSelect.dataset.de !== soloEstado) {
+          objPlanAgruparSelect.innerHTML = "";
+          ops.forEach((op) => {
+            const opt = document.createElement("option");
+            opt.value = op.id;
+            opt.textContent = op.name;
+            objPlanAgruparSelect.appendChild(opt);
+          });
+          objPlanAgruparSelect.dataset.de = soloEstado;
+        }
+        objPlanAgruparSelect.value = objPlanAgrupar[soloEstado];
+      }
+    }
+    const comoTodos = !soloEstado || enCursoPlan;
+    // (En curso por categoría: el byline sí dice su tipo, "En curso ·
+    // Protagonista", que el bloque ya no dice)
+    const porEstado =
+      (enCursoPlan &&
+        !(
+          soloEstado === "curso" &&
+          objPlanAgrupar &&
+          objPlanAgrupar.curso === "categoria"
+        )) ||
+      (!soloEstado && objetivosAgrupar === "estado");
     const bloques = objetivosBloques(soloEstado);
     if (proyectosEmpty) {
-      // Por estado, los tres bloques siempre a la vista bastan
+      // Con bloques que salen siempre (por estado), estos bastan
       proyectosEmpty.hidden =
-        porEstado || bloques.some((b) => b.items.length);
+        bloques.some((b) => b.siempre) || bloques.some((b) => b.items.length);
       proyectosEmpty.textContent = soloEstado
         ? "Ningún objetivo " + nombreEstado.toLowerCase() + "."
+        : objPlanFiltroEfectivo()
+        ? "Ningún objetivo con ese filtro."
         : "Todavía no hay objetivos.";
-    }
-
-    // En curso: una lista única, sin bloques, que se reordena arrastrando
-    if (soloEstado === "curso") {
-      const enCurso = objetivosEnOrden().filter(
-        (o) => objetivoEstado(o) === "curso"
-      );
-      if (proyectosEmpty) proyectosEmpty.hidden = enCurso.length !== 0;
-      const ul = document.createElement("ul");
-      ul.className = "proyecto-list objetivo-lista-orden";
-      enCurso.forEach((o, i) => {
-        const li = objetivoItemEl(o, true, true); // con su categoría
-        li.dataset.id = o.id;
-        // A la izquierda del todo, su posición en la lista
-        const pos = document.createElement("span");
-        pos.className = "objetivo-pos";
-        pos.textContent = i + 1;
-        pos.setAttribute("aria-label", "Posición " + (i + 1));
-        li.insertBefore(pos, li.firstChild);
-        ul.appendChild(li);
-      });
-      proyectosListEl.appendChild(ul);
-      enableObjetivosOrden(ul);
-      return;
     }
 
     bloques.forEach((bloque) => {
@@ -14905,6 +15130,19 @@
 
       const wrap = document.createElement("section");
       wrap.className = "proyecto-sec objetivo-sec";
+      // Lista única (sin agrupar): solo las filas, sin cabecera ni plegado
+      if (bloque.sinCabecera) {
+        const ulU = document.createElement("ul");
+        ulU.className = "proyecto-list";
+        items.forEach((o) => {
+          const li = objetivoItemEl(o, porEstado, true, comoTodos);
+          if (comoTodos) li.insertBefore(avatarCardEl("objetivo", o.category), li.firstChild);
+          ulU.appendChild(li);
+        });
+        wrap.appendChild(ulU);
+        proyectosListEl.appendChild(wrap);
+        return;
+      }
       const clavePlegada = bloque.clave;
       const plegada = seccionesPlegadas.has(clavePlegada) !== bloque.plegadoDef;
       if (plegada) wrap.classList.add("is-plegada");
@@ -14952,14 +15190,19 @@
         bloque.nuevo();
       });
       add.addEventListener("keydown", (e) => e.stopPropagation());
-      head.appendChild(add);
+      if (bloque.nuevo) head.appendChild(add);
       wrap.appendChild(head);
 
       const ul = document.createElement("ul");
       ul.className = "proyecto-list";
-      items.forEach((o) =>
-        ul.appendChild(objetivoItemEl(o, porEstado, !!soloEstado))
-      );
+      items.forEach((o) => {
+        // Sin el estado (en En espera lo dice la pestaña; en Todos se
+        // quitó) y, en Todos y En curso, sin el "📁 N/M"
+        const li = objetivoItemEl(o, porEstado, true, comoTodos);
+        // En Todos y En curso, con el avatar de Planificación > Listado
+        if (comoTodos) li.insertBefore(avatarCardEl("objetivo", o.category), li.firstChild);
+        ul.appendChild(li);
+      });
       wrap.appendChild(ul);
       if (!items.length) {
         const hint = document.createElement("p");
@@ -15054,14 +15297,6 @@
         ul.appendChild(item);
         movido = true;
       }
-      // Los números de posición siguen al arrastre
-      [...ul.children].forEach((el, i) => {
-        const pos = el.querySelector(".objetivo-pos");
-        if (pos) {
-          pos.textContent = i + 1;
-          pos.setAttribute("aria-label", "Posición " + (i + 1));
-        }
-      });
     });
     ul.addEventListener("pointerup", soltar);
     ul.addEventListener("pointercancel", soltar);
@@ -15071,7 +15306,9 @@
   // en el byline de un proyecto: por estado, su categoría (u hoja) en su
   // color; por categoría, su estado y, si está en una subcategoría, esta.
   // `sinEstado`: en En curso / En espera, el estado lo dice la pestaña.
-  function objetivoItemEl(o, porEstado, sinEstado) {
+  // `sinProg` (Objetivos > Todos): sin el "📁 N/M" del final del byline y,
+  // en su lugar, sus periodos en Planificación (`planPeriodosEl`)
+  function objetivoItemEl(o, porEstado, sinEstado, sinProg) {
     const li = document.createElement("li");
     li.className = "objetivo-item";
     li.tabIndex = 0;
@@ -15084,8 +15321,9 @@
     main.appendChild(txt);
     const partes = [];
     const catO = proyectoCatDe(o.category);
-    // Primero la categoría (o subcategoría) y detrás el estado
-    if (catO && (porEstado || catO.parent)) {
+    // Primero la categoría (o subcategoría) y detrás el estado. En Todos
+    // (`sinProg`), siempre: la subcategoría si tiene y, si no, la categoría
+    if (catO && (porEstado || catO.parent || sinProg)) {
       const catEl = document.createElement("span");
       catEl.className = "proyecto-cat";
       catEl.textContent = catO.name;
@@ -15105,7 +15343,7 @@
     const suyos = objetivoProyectoIds(o)
       .map((id) => proyectos.find((x) => x.id === id))
       .filter(Boolean);
-    if (suyos.length) {
+    if (suyos.length && !sinProg) {
       const hechos = suyos.filter(
         (p) => proyectoEstado(p) === "completado"
       ).length;
@@ -15119,6 +15357,9 @@
         (suyos.length === 1 ? " proyecto completado" : " proyectos completados");
       partes.push(progEl);
     }
+    // Objetivos > Todos: en su lugar, sus periodos en Planificación
+    // (agrupando por ese estado, lo dice el bloque: solo "2 periodos")
+    if (sinProg) partes.push(planPeriodosEl(o, !porEstado, "objetivo"));
     if (partes.length) {
       const byline = document.createElement("span");
       byline.className = "proyecto-byline";
@@ -15160,6 +15401,1055 @@
     });
     return li;
   }
+
+  /* ---------- Planificación (sección 🗓️ del rail) ----------
+     Calendario mensual con objetivos y proyectos puestos en él. Cada uno
+     puede ir varias veces, cada una un tramo de días (`planes: [{id, desde,
+     hasta}]`, ISO, en el propio objetivo o proyecto: viaja con
+     recordatorios/objetivos o recordatorios/proyectos y con la copia). Un tramo de varios días es una sola barra; si cruza de
+     semana, sigue en la fila siguiente. Varios en un mismo día se apilan.
+     Con `var`: `renderProyectos` puede llamar a `renderPlanObjetivos` antes
+     de que el script llegue aquí. */
+  var planMes = null; // "AAAA-MM" del mes que se ve (null: el de hoy)
+  var planEditando = null; // {tipo, id, planId} del que se edita, o null
+  var planTipo = "objetivo"; // lo que se elige en el modal: objetivo | proyecto
+  var planRolElegido = "protagonista"; // y su papel: protagonista | mantenimiento
+  var planArrastre = null; // días que se están eligiendo: {desde, hasta}
+  // Barra que se está arrastrando (moverla, o estirar su inicio o su fin):
+  // {tipo, id, planId, modo, isoAgarre, desde, hasta, x, y, movido}
+  var planMoviendo = null;
+  var planTragarClic = false; // el clic que sigue a un arrastre no abre nada
+  var planVista = "calendario"; // pestaña de Planificación: calendario | listado
+  // Semana del Listado, en semanas desde la de ahora (0, la de entrada; 1, la
+  // próxima; -1, la pasada…)
+  var planListadoSemana = 0;
+  var PLAN_MESES = [
+    "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio",
+    "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+  ];
+  var PLAN_MESES_CORTOS = [
+    "ene", "feb", "mar", "abr", "may", "jun",
+    "jul", "ago", "sep", "oct", "nov", "dic",
+  ];
+
+  function planesDe(o) {
+    return Array.isArray(o && o.planes)
+      ? o.planes.filter((p) => p && p.id && p.desde && p.hasta)
+      : [];
+  }
+
+  // Papel de un tramo: Protagonista (relleno de color, arriba) o
+  // Mantenimiento (con borde, debajo). Se guarda en el tramo, `rol`; los de
+  // antes de que existiera no lo llevan, y conservan su pinta de entonces:
+  // los de objetivos, Protagonista; los de proyectos, Mantenimiento.
+  var PLAN_ROLES = ["protagonista", "mantenimiento"];
+  function planRol(tipo, p) {
+    // (sin `PLAN_ROLES` aún: los contadores pueden llegar antes que esto)
+    if (p && PLAN_ROLES && PLAN_ROLES.indexOf(p.rol) !== -1) return p.rol;
+    return tipo === "proyecto" ? "mantenimiento" : "protagonista";
+  }
+
+  // Lo que va en el calendario: un objetivo o un proyecto
+  function planLista(tipo) {
+    return tipo === "proyecto" ? proyectos : objetivos;
+  }
+  function planDueno(tipo, id) {
+    return planLista(tipo).find((x) => x.id === id) || null;
+  }
+  function planNombre(tipo, o) {
+    return tipo === "proyecto" ? o.text : objetivoNombre(o);
+  }
+  function planCompletado(tipo, o) {
+    return tipo === "proyecto"
+      ? proyectoEstado(o) === "completado"
+      : objetivoEstado(o) === "completado";
+  }
+  function planGuardar(tipo) {
+    if (tipo === "proyecto") saveProyectos();
+    else saveObjetivos();
+  }
+
+  // Todos los tramos del calendario, con su dueño (y desde <= hasta)
+  function planEventos() {
+    const out = [];
+    ["objetivo", "proyecto"].forEach((tipo) =>
+      planLista(tipo).forEach((o, orden) =>
+        planesDe(o).forEach((p) => {
+          const a = p.desde <= p.hasta ? p.desde : p.hasta;
+          const b = p.desde <= p.hasta ? p.hasta : p.desde;
+          out.push({ tipo, o, p, orden, desde: a, hasta: b, rol: planRol(tipo, p) });
+        })
+      )
+    );
+    return out;
+  }
+
+  function planMesActual() {
+    return planMes || todayISO().slice(0, 7);
+  }
+
+  function planCambiarMes(n) {
+    const [y, m] = planMesActual().split("-").map(Number);
+    const d = new Date(y, m - 1 + n, 1);
+    planMes = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+    renderPlanObjetivos();
+  }
+
+  // Días de `a` a `b` (b - a)
+  function planDiasEntre(a, b) {
+    const pa = a.split("-").map(Number);
+    const pb = b.split("-").map(Number);
+    return Math.round(
+      (Date.UTC(pb[0], pb[1] - 1, pb[2]) - Date.UTC(pa[0], pa[1] - 1, pa[2])) /
+        86400000
+    );
+  }
+
+  // "1 – 7 dic 2026", "28 nov – 3 dic 2026" o "3 dic 2026"
+  function planRangoTexto(a, b) {
+    const pa = a.split("-").map(Number);
+    const pb = b.split("-").map(Number);
+    const fin = pb[2] + " " + PLAN_MESES_CORTOS[pb[1] - 1] + " " + pb[0];
+    if (a === b) return fin;
+    if (pa[0] !== pb[0])
+      return pa[2] + " " + PLAN_MESES_CORTOS[pa[1] - 1] + " " + pa[0] + " – " + fin;
+    if (pa[1] !== pb[1])
+      return pa[2] + " " + PLAN_MESES_CORTOS[pa[1] - 1] + " – " + fin;
+    return pa[2] + " – " + fin;
+  }
+
+  // Semana(s) del año de un tramo: "S45", o "S45–S46" si cruza de semana
+  // (ISO, por su jueves: `compNumSemana`, la misma que el calendario)
+  function planSemanasTexto(a, b) {
+    const sa = compNumSemana(addDaysISO(a, 1 - dowOf(a)));
+    const lb = addDaysISO(b, 1 - dowOf(b));
+    const sb = compNumSemana(lb);
+    return lb === addDaysISO(a, 1 - dowOf(a)) ? "S" + sa : "S" + sa + "–S" + sb;
+  }
+
+  function renderPlanObjetivos() {
+    if (currentView !== "planificacion") return;
+    // Pestañas Calendario / Listado
+    document.querySelectorAll("[data-plan-vista]").forEach((b) => {
+      const on = b.dataset.planVista === planVista;
+      b.classList.toggle("is-active", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    const calEl = document.getElementById("plan-cal");
+    const listadoEl = document.getElementById("plan-listado");
+    if (calEl) calEl.hidden = planVista !== "calendario";
+    const notaEl = document.getElementById("plan-cal-nota");
+    if (notaEl) notaEl.hidden = planVista !== "calendario";
+    if (listadoEl) listadoEl.hidden = planVista !== "listado";
+    if (planVista === "listado") {
+      renderPlanListado();
+      return;
+    }
+    const cont = document.getElementById("plan-semanas");
+    const mesEl = document.getElementById("plan-mes");
+    if (!cont) return;
+    const mes = planMesActual();
+    const [y, m] = mes.split("-").map(Number);
+    if (mesEl) mesEl.textContent = PLAN_MESES[m - 1] + " " + y;
+    const primero = mes + "-01";
+    const ultimo =
+      mes + "-" + String(new Date(y, m, 0).getDate()).padStart(2, "0");
+    const inicio = addDaysISO(primero, 1 - dowOf(primero)); // su lunes
+    const fin = addDaysISO(ultimo, 7 - dowOf(ultimo)); // su domingo
+    const hoy = todayISO();
+    const eventos = planEventos();
+    cont.innerHTML = "";
+    for (let lunes = inicio; lunes <= fin; lunes = addDaysISO(lunes, 7)) {
+      const domingo = addDaysISO(lunes, 6);
+      const semana = document.createElement("div");
+      semana.className = "plan-semana";
+      // Los días, de fondo (ocupan todas las filas de la semana)
+      for (let i = 0; i < 7; i++) {
+        const iso = addDaysISO(lunes, i);
+        const cel = document.createElement("div");
+        cel.className = "plan-dia";
+        cel.classList.toggle("is-fuera", iso.slice(0, 7) !== mes);
+        cel.classList.toggle("is-hoy", iso === hoy);
+        cel.classList.toggle("is-finde", i >= 5);
+        cel.dataset.iso = iso;
+        cel.style.gridColumn = String(i + 1);
+        cel.style.gridRow = "1 / -1";
+        const num = document.createElement("span");
+        num.className = "plan-dia-num";
+        const dia = Number(iso.slice(8));
+        // El día 1 lleva su mes, para no perderse en los días de fuera
+        num.textContent =
+          dia === 1
+            ? "1 " + PLAN_MESES_CORTOS[Number(iso.slice(5, 7)) - 1]
+            : String(dia);
+        cel.appendChild(num);
+        semana.appendChild(cel);
+      }
+      // Los tramos que tocan esta semana, recortados a ella, en carriles:
+      // cada uno en el primero que tenga libre su hueco. Los Protagonistas
+      // van siempre en los de arriba y los de Mantenimiento, debajo de todos
+      const trozos = eventos
+        .filter((ev) => ev.desde <= domingo && ev.hasta >= lunes)
+        .map((ev) => {
+          const a = ev.desde < lunes ? lunes : ev.desde;
+          const b = ev.hasta > domingo ? domingo : ev.hasta;
+          return {
+            ev,
+            col: planDiasEntre(lunes, a),
+            span: planDiasEntre(a, b) + 1,
+            corteIzq: ev.desde < lunes,
+            corteDer: ev.hasta > domingo,
+          };
+        })
+        .sort(
+          (x, z) =>
+            x.col - z.col ||
+            z.span - x.span ||
+            // a igualdad, los objetivos antes que los proyectos
+            (x.ev.tipo === z.ev.tipo ? 0 : x.ev.tipo === "objetivo" ? -1 : 1) ||
+            x.ev.orden - z.ev.orden
+        );
+      const carrilesProta = []; // por carril, la última columna ocupada
+      const carrilesMant = [];
+      const carrilDe = (carriles, t) => {
+        let c = carriles.findIndex((ult) => ult < t.col);
+        if (c === -1) {
+          c = carriles.length;
+          carriles.push(-1);
+        }
+        carriles[c] = t.col + t.span - 1;
+        return c;
+      };
+      trozos.forEach((t) => {
+        if (t.ev.rol === "protagonista") t.carril = carrilDe(carrilesProta, t);
+      });
+      trozos.forEach((t) => {
+        if (t.ev.rol !== "protagonista")
+          t.carril = carrilesProta.length + carrilDe(carrilesMant, t);
+      });
+      trozos.forEach((t) => {
+        const c = t.carril;
+        const bar = document.createElement("button");
+        bar.type = "button";
+        bar.className =
+          "plan-evento " +
+          (t.ev.tipo === "proyecto" ? "is-proyecto" : "is-objetivo") +
+          " is-" + t.ev.rol;
+        bar.style.gridColumn = t.col + 1 + " / span " + t.span;
+        bar.style.gridRow = String(c + 2);
+        const col = proyectoCatColores(t.ev.o.category);
+        // Protagonista: relleno del color de su categoría. Mantenimiento: en
+        // blanco, con el borde y el texto de ese color (ver
+        // `.plan-evento.is-mantenimiento`)
+        if (col) {
+          bar.style.setProperty("--plan-bg", col.bg);
+          bar.style.setProperty("--plan-fg", col.text);
+        }
+        bar.classList.toggle("is-corte-izq", t.corteIzq);
+        bar.classList.toggle("is-corte-der", t.corteDer);
+        bar.classList.toggle("is-completado", planCompletado(t.ev.tipo, t.ev.o));
+        const nombre = planNombre(t.ev.tipo, t.ev.o);
+        const ico = document.createElement("span");
+        ico.className = "plan-evento-ico";
+        ico.setAttribute("aria-hidden", "true");
+        ico.innerHTML = planIcono(t.ev.tipo); // en el color del texto de la barra
+        const txt = document.createElement("span");
+        txt.className = "plan-evento-txt";
+        txt.textContent = nombre;
+        bar.append(ico, txt);
+        // Asas para estirar el tramo desde un extremo (no en el lado cortado,
+        // que sigue en otra semana). Solo con ratón: ver `.plan-evento-asa`
+        if (!t.corteIzq) bar.appendChild(planAsa("inicio"));
+        if (!t.corteDer) bar.appendChild(planAsa("fin"));
+        bar.dataset.tipo = t.ev.tipo;
+        bar.dataset.id = t.ev.o.id;
+        bar.dataset.planId = t.ev.p.id;
+        bar.classList.toggle(
+          "is-arrastrando",
+          !!planMoviendo && planMoviendo.movido && planMoviendo.planId === t.ev.p.id
+        );
+        bar.title =
+          (t.ev.tipo === "proyecto" ? "Proyecto: " : "Objetivo: ") +
+          nombre +
+          (t.ev.rol === "protagonista" ? " (Protagonista)" : " (Mantenimiento)") +
+          " · " +
+          planRangoTexto(t.ev.desde, t.ev.hasta);
+        bar.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (planTragarClic) return;
+          openPlanEdit(t.ev.tipo, t.ev.o.id, t.ev.p.id);
+        });
+        semana.appendChild(bar);
+      });
+      const n = carrilesProta.length + carrilesMant.length;
+      semana.style.gridTemplateRows =
+        "28px " + (n ? "repeat(" + n + ", auto) " : "") + "1fr";
+      // A la izquierda, el número de semana del año (ISO, la de su jueves:
+      // `compNumSemana`, el mismo de Completados), fuera de la rejilla
+      const fila = document.createElement("div");
+      fila.className = "plan-semana-fila";
+      fila.classList.toggle("is-actual", hoy >= lunes && hoy <= domingo);
+      const numSem = document.createElement("span");
+      numSem.className = "plan-semana-num";
+      numSem.textContent = "S" + compNumSemana(lunes);
+      numSem.title = "Semana " + compNumSemana(lunes);
+      fila.append(numSem, semana);
+      cont.appendChild(fila);
+    }
+    planMarcarSeleccion();
+  }
+
+  /* Listado: lo que tiene algún tramo en la semana de ahora (de lunes a
+     domingo), en dos bloques según su papel ahí: "Protagonistas" (si alguno
+     de esos tramos lo es) y "Mantenimiento" (el resto); y "En espera", con lo
+     que solo tiene tramos en otras semanas (antes o después), sin separar por
+     papel. Objetivos y proyectos juntos, cada uno una vez, con sus tramos en
+     el byline. */
+  // El lunes de la semana del Listado
+  function planListadoLunes() {
+    const hoy = todayISO();
+    return addDaysISO(hoy, 1 - dowOf(hoy) + 7 * planListadoSemana);
+  }
+
+  function planListadoEntradas() {
+    const lunes = planListadoLunes();
+    const domingo = addDaysISO(lunes, 6);
+    const porDueno = new Map();
+    planEventos().forEach((ev) => {
+      const clave = ev.tipo + ":" + ev.o.id;
+      if (!porDueno.has(clave))
+        porDueno.set(clave, { tipo: ev.tipo, o: ev.o, orden: ev.orden, tramos: [] });
+      porDueno.get(clave).tramos.push(ev);
+    });
+    const curso = [];
+    const espera = [];
+    const prota = [];
+    const mant = [];
+    porDueno.forEach((e) => {
+      e.tramos.sort((a, b) => (a.desde < b.desde ? -1 : a.desde > b.desde ? 1 : 0));
+      const deEsta = e.tramos.filter((t) => t.desde <= domingo && t.hasta >= lunes);
+      if (deEsta.length) {
+        e.clave = deEsta[0].desde;
+        curso.push(e);
+        if (deEsta.some((t) => t.rol === "protagonista")) prota.push(e);
+        else mant.push(e);
+      } else {
+        // Primero lo que viene (el más cercano antes); al final lo pasado,
+        // lo más reciente antes
+        const prox = e.tramos.find((t) => t.desde > domingo);
+        e.futuro = !!prox;
+        e.clave = prox ? prox.desde : e.tramos[e.tramos.length - 1].hasta;
+        espera.push(e);
+      }
+    });
+    const tipoOrden = (a, b) =>
+      (a.tipo === b.tipo ? 0 : a.tipo === "objetivo" ? -1 : 1) || a.orden - b.orden;
+    const porClave = (a, b) =>
+      a.clave < b.clave ? -1 : a.clave > b.clave ? 1 : tipoOrden(a, b);
+    curso.sort(porClave);
+    prota.sort(porClave);
+    mant.sort(porClave);
+    espera.sort((a, b) => {
+      if (a.futuro !== b.futuro) return a.futuro ? -1 : 1;
+      if (a.clave !== b.clave)
+        return (a.clave < b.clave) === a.futuro ? -1 : 1;
+      return tipoOrden(a, b);
+    });
+    return { curso, prota, mant, espera };
+  }
+
+  // Iconos del avatar del Listado, en trazo y del color del texto (el de la
+  // categoría): una diana (objetivo) y un documento con texto (proyecto)
+  // (Función y no constante: el calendario puede pintarse antes de que el
+  // script llegue aquí.) Lo usan el avatar del Listado y las barras.
+  function planIcono(tipo) {
+    if (tipo === "calendario") // el del byline del Listado
+      return '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>';
+    return tipo === "proyecto"
+      ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h6M9 9h2"/></svg>'
+      : '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></svg>';
+  }
+
+  // Cómo está un objetivo o proyecto en Planificación la semana de ahora:
+  // "protagonista" (algún periodo de esta semana lo es), "mantenimiento" (los
+  // de esta semana, todos de mantenimiento), "espera" (solo en otras
+  // semanas) o "sin" (sin ninguno). Lo dicen el byline y el filtro de
+  // Objetivos > Todos.
+  var PLAN_ESTADOS = [
+    { id: "protagonista", name: "En curso · Protagonista" },
+    { id: "mantenimiento", name: "En curso · Mantenimiento" },
+    { id: "espera", name: "En espera" },
+    { id: "sin", name: "Sin planificar" },
+  ];
+  function planEstadoDe(o, tipo) {
+    const tramos = planesDe(o);
+    if (!tramos.length) return "sin";
+    const hoy = todayISO();
+    const lunes = addDaysISO(hoy, 1 - dowOf(hoy));
+    const domingo = addDaysISO(lunes, 6);
+    const deEsta = tramos.filter((p) => {
+      const a = p.desde <= p.hasta ? p.desde : p.hasta;
+      const b = p.desde <= p.hasta ? p.hasta : p.desde;
+      return a <= domingo && b >= lunes;
+    });
+    if (!deEsta.length) return "espera";
+    return deEsta.some((p) => planRol(tipo, p) === "protagonista")
+      ? "protagonista"
+      : "mantenimiento";
+  }
+
+  // Los periodos de un objetivo o proyecto en el calendario, para el byline
+  // (Planificación > Listado y Objetivos > Todos): un calendario en trazo y
+  // "2 periodos", con las fechas de cada uno en un tooltip al pasar por
+  // encima (una por línea, `data-tip`; cada una con su semana del año
+  // delante: "S45 (2 – 8 nov 2026)", o "S45–S46 (…)" si ocupa más de una).
+  // Sin ninguno, "Sin planificar" (sin tooltip).
+  // `conEstado` (Objetivos > Todos; `tipo` dice el papel por defecto): en vez
+  // de "2 periodos", cómo está en la semana de ahora, como los bloques del
+  // Listado: "En curso · Protagonista" (algún periodo de esta semana lo es),
+  // "En curso · Mantenimiento" o "En espera" (solo en otras semanas); el
+  // número de periodos pasa a la primera línea del tooltip.
+  function planPeriodosEl(o, conEstado, tipo) {
+    const tramos = planesDe(o)
+      .map((p) =>
+        p.desde <= p.hasta
+          ? { desde: p.desde, hasta: p.hasta, rol: planRol(tipo, p) }
+          : { desde: p.hasta, hasta: p.desde, rol: planRol(tipo, p) }
+      )
+      .sort((a, b) => (a.desde < b.desde ? -1 : a.desde > b.desde ? 1 : 0));
+    const fechas = document.createElement("span");
+    fechas.className = "proyecto-prog plan-item-fechas";
+    fechas.innerHTML = planIcono("calendario");
+    if (!tramos.length) {
+      fechas.classList.add("is-sin");
+      fechas.appendChild(document.createTextNode("Sin planificar"));
+      return fechas;
+    }
+    const rangos = tramos.map((t) => planRangoTexto(t.desde, t.hasta));
+    const conSemana = tramos.map(
+      (t, i) => planSemanasTexto(t.desde, t.hasta) + " (" + rangos[i] + ")"
+    );
+    const cuantos =
+      rangos.length + (rangos.length === 1 ? " periodo" : " periodos");
+    let texto = cuantos;
+    if (conEstado) {
+      const e = PLAN_ESTADOS.find((x) => x.id === planEstadoDe(o, tipo));
+      texto = e ? e.name : cuantos;
+    }
+    fechas.appendChild(document.createTextNode(texto));
+    fechas.dataset.tip = (conEstado ? [cuantos + ":"] : [])
+      .concat(conSemana)
+      .join("\n");
+    fechas.setAttribute("aria-label", rangos.join(", "));
+    return fechas;
+  }
+
+  // Avatar de una card (Planificación > Listado y Objetivos > Todos): un
+  // cuadrado redondeado con la diana (objetivo) o el documento (proyecto), en
+  // el color de su categoría y sobre su fondo; sin ella, gris
+  function avatarCardEl(tipo, categoria) {
+    const cat = proyectoCatDe(categoria);
+    const col = cat ? proyectoCatColores(cat.id) : null;
+    const avatar = document.createElement("span");
+    avatar.className = "plan-item-avatar";
+    avatar.setAttribute("aria-hidden", "true");
+    avatar.innerHTML = planIcono(tipo);
+    if (col) {
+      avatar.style.background = col.bg;
+      avatar.style.color = col.text;
+    }
+    return avatar;
+  }
+
+  // `papel`: el bloque en el que va, como su barra en el calendario:
+  // "protagonista" (fondo del color de su categoría) o "mantenimiento" (borde
+  // de ese color); sin él (En espera), la card de siempre
+  function planListadoItemEl(e, papel) {
+    const li = document.createElement("li");
+    li.className =
+      "proyecto-item plan-item " +
+      (e.tipo === "proyecto" ? "is-proyecto" : "is-objetivo");
+    li.tabIndex = 0;
+    li.setAttribute("role", "button");
+    li.classList.toggle("is-completado", planCompletado(e.tipo, e.o));
+    // A la izquierda, el avatar
+    const cat = proyectoCatDe(e.o.category);
+    const avatar = avatarCardEl(e.tipo, e.o.category);
+    const colP = proyectoCatColores(e.o.category);
+    if (papel === "protagonista") {
+      li.classList.add("is-protagonista");
+      if (colP) {
+        li.style.setProperty("--plan-bg", colP.bg);
+        li.style.setProperty("--plan-fg", colP.text); // el borde
+      }
+      // Sobre el fondo de color, el avatar en blanco
+      avatar.style.background = "var(--card)";
+    } else if (papel === "mantenimiento") {
+      li.classList.add("is-mantenimiento");
+      if (colP) li.style.setProperty("--plan-fg", colP.text);
+    }
+    li.appendChild(avatar);
+    const main = document.createElement("div");
+    main.className = "proyecto-main";
+    const txt = document.createElement("span");
+    txt.className = "proyecto-text";
+    txt.textContent = planNombre(e.tipo, e.o);
+    main.appendChild(txt);
+    // Byline: la categoría (u hoja) en su color y los tramos
+    const partes = [];
+    if (cat) {
+      const catEl = document.createElement("span");
+      catEl.className = "proyecto-cat";
+      catEl.textContent = cat.name;
+      const col = proyectoCatColores(cat.id);
+      if (col) catEl.style.color = col.text;
+      partes.push(catEl);
+    }
+    partes.push(planPeriodosEl(e.o, false, e.tipo));
+    const byline = document.createElement("span");
+    byline.className = "proyecto-byline";
+    partes.forEach((el, i) => {
+      if (i) {
+        const sep = document.createElement("span");
+        sep.className = "proyecto-byline-sep";
+        sep.textContent = "·";
+        sep.setAttribute("aria-hidden", "true");
+        byline.appendChild(sep);
+      }
+      byline.appendChild(el);
+    });
+    main.appendChild(byline);
+    li.appendChild(main);
+    // Ajustes del objetivo o del proyecto, a la derecha (con ratón, solo al
+    // pasar por encima: la regla común de `.proyecto-item .proyecto-ajustes`)
+    const ajustes = document.createElement("button");
+    ajustes.type = "button";
+    ajustes.className = "proyecto-ajustes";
+    ajustes.textContent = "⚙️";
+    ajustes.title =
+      e.tipo === "proyecto" ? "Ajustes del proyecto" : "Ajustes del objetivo";
+    ajustes.setAttribute("aria-label", "Ajustes de " + e.o.text);
+    ajustes.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      if (e.tipo === "proyecto") openProyectoDetail(e.o.id);
+      else openObjetivoEdit(e.o.id);
+    });
+    ajustes.addEventListener("keydown", (ev) => ev.stopPropagation());
+    li.appendChild(ajustes);
+    const abrir = () => {
+      if (e.tipo === "proyecto") openProyectoTasks(e.o.id);
+      else openObjetivoPagina(e.o.id);
+    };
+    li.addEventListener("click", abrir);
+    li.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" || ev.key === " ") {
+        ev.preventDefault();
+        abrir();
+      }
+    });
+    return li;
+  }
+
+  function renderPlanListado() {
+    const cont = document.getElementById("plan-listado");
+    if (!cont) return;
+    const { prota, mant, espera } = planListadoEntradas();
+    cont.innerHTML = "";
+    // Qué semana se ve: ‹ / su nombre, número y fechas / ›, y "Hoy" para
+    // volver a la de ahora (solo si se está en otra)
+    const lunes = planListadoLunes();
+    const barra = document.createElement("div");
+    barra.className = "plan-listado-semana";
+    const flecha = (txt, label, delta) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "plan-cal-flecha";
+      b.textContent = txt;
+      b.setAttribute("aria-label", label);
+      b.addEventListener("click", () => {
+        planListadoSemana += delta;
+        renderPlanListado();
+      });
+      return b;
+    };
+    const centro = document.createElement("div");
+    centro.className = "plan-listado-rango";
+    const nombre = document.createElement("strong");
+    nombre.textContent =
+      planListadoSemana === 0
+        ? "Esta semana"
+        : planListadoSemana === 1
+        ? "Próxima semana"
+        : planListadoSemana === -1
+        ? "Semana pasada"
+        : "Semana " + compNumSemana(lunes);
+    const fechasSem = document.createElement("span");
+    fechasSem.textContent =
+      "S" + compNumSemana(lunes) + " · " + planRangoTexto(lunes, addDaysISO(lunes, 6));
+    centro.append(nombre, fechasSem);
+    // El paginado en el centro (como el de meses) y Hoy a la derecha
+    const pag = document.createElement("div");
+    pag.className = "plan-cal-pag";
+    pag.append(
+      flecha("‹", "Semana anterior", -1),
+      centro,
+      flecha("›", "Semana siguiente", 1)
+    );
+    barra.appendChild(pag);
+    if (planListadoSemana !== 0) {
+      const hoyBtn = document.createElement("button");
+      hoyBtn.type = "button";
+      hoyBtn.className = "plan-cal-hoy";
+      hoyBtn.textContent = "Hoy";
+      hoyBtn.title = "Volver a esta semana";
+      hoyBtn.addEventListener("click", () => {
+        planListadoSemana = 0;
+        renderPlanListado();
+      });
+      barra.appendChild(hoyBtn);
+    }
+    cont.appendChild(barra);
+    // Los bloques vacíos no se enseñan; si no hay nada en ninguno, un aviso
+    const bloques = [
+      { titulo: "Protagonistas", items: prota, papel: "protagonista" },
+      { titulo: "Mantenimiento", items: mant, papel: "mantenimiento" },
+      { titulo: "En espera", items: espera },
+    ].filter((b) => b.items.length);
+    if (!bloques.length) {
+      const p = document.createElement("p");
+      p.className = "plan-bloque-vacio";
+      p.textContent = "Nada planificado en el calendario todavía.";
+      cont.appendChild(p);
+      return;
+    }
+    bloques.forEach((b) => {
+      const sec = document.createElement("section");
+      sec.className = "busqueda-bloque plan-bloque";
+      const h = document.createElement("h2");
+      h.className = "busqueda-bloque-title";
+      h.textContent = b.titulo;
+      const n = document.createElement("span");
+      n.className = "busqueda-bloque-count";
+      n.textContent = b.items.length;
+      h.appendChild(n);
+      sec.appendChild(h);
+      const ul = document.createElement("ul");
+      ul.className = "proyecto-list";
+      b.items.forEach((e) => ul.appendChild(planListadoItemEl(e, b.papel)));
+      sec.appendChild(ul);
+      cont.appendChild(sec);
+    });
+  }
+
+  document.querySelectorAll("[data-plan-vista]").forEach((b) =>
+    b.addEventListener("click", () => {
+      if (planVista === b.dataset.planVista) return;
+      planVista = b.dataset.planVista;
+      renderPlanObjetivos();
+    })
+  );
+
+  function planAsa(modo) {
+    const asa = document.createElement("span");
+    asa.className = "plan-evento-asa is-" + modo;
+    asa.dataset.modo = modo;
+    asa.setAttribute("aria-hidden", "true");
+    return asa;
+  }
+
+  // El día que hay bajo el puntero, por la geometría de la rejilla (encima
+  // de los días están las barras, así que `elementFromPoint` no sirve).
+  // Fuera del calendario, el día más cercano.
+  function planDiaEn(x, y) {
+    const semanas = document.querySelectorAll("#plan-semanas .plan-semana");
+    if (!semanas.length) return null;
+    let fila = semanas[semanas.length - 1];
+    for (const sem of semanas) {
+      if (y < sem.getBoundingClientRect().bottom) {
+        fila = sem;
+        break;
+      }
+    }
+    const r = fila.getBoundingClientRect();
+    const col = Math.max(0, Math.min(6, Math.floor(((x - r.left) / r.width) * 7)));
+    const lunes = fila.querySelector(".plan-dia");
+    return lunes ? addDaysISO(lunes.dataset.iso, col) : null;
+  }
+
+  // El tramo que se arrastra, tal como está ahora en los datos
+  function planTramoMoviendo() {
+    const m = planMoviendo;
+    const o = m && planDueno(m.tipo, m.id);
+    return (o && planesDe(o).find((x) => x.id === m.planId)) || null;
+  }
+
+  // Arrastrar una barra (con ratón): por el medio la mueve entera; por sus
+  // asas, cambia solo el inicio o el fin. Se ve al momento y se guarda al
+  // soltar; Escape lo deja como estaba.
+  {
+    const cont = document.getElementById("plan-semanas");
+    const UMBRAL_PX = 5;
+    if (cont) {
+      cont.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0 || e.pointerType !== "mouse") return;
+        const bar = e.target.closest(".plan-evento");
+        if (!bar) return;
+        const o = planDueno(bar.dataset.tipo, bar.dataset.id);
+        const p = o && planesDe(o).find((x) => x.id === bar.dataset.planId);
+        const iso = planDiaEn(e.clientX, e.clientY);
+        if (!p || !iso) return;
+        e.preventDefault(); // sin seleccionar texto
+        const asa = e.target.closest(".plan-evento-asa");
+        planMoviendo = {
+          tipo: bar.dataset.tipo,
+          id: bar.dataset.id,
+          planId: p.id,
+          modo: asa ? asa.dataset.modo : "mover",
+          isoAgarre: iso,
+          desde: p.desde <= p.hasta ? p.desde : p.hasta,
+          hasta: p.desde <= p.hasta ? p.hasta : p.desde,
+          x: e.clientX,
+          y: e.clientY,
+          movido: false,
+        };
+      });
+    }
+    document.addEventListener("pointermove", (e) => {
+      const m = planMoviendo;
+      if (!m) return;
+      if (!m.movido) {
+        if (Math.hypot(e.clientX - m.x, e.clientY - m.y) < UMBRAL_PX) return;
+        m.movido = true;
+        document.body.classList.add(
+          m.modo === "mover" ? "is-plan-moviendo" : "is-plan-estirando"
+        );
+      }
+      const p = planTramoMoviendo();
+      const iso = planDiaEn(e.clientX, e.clientY);
+      if (!p || !iso) return;
+      const delta = planDiasEntre(m.isoAgarre, iso);
+      let desde = m.desde;
+      let hasta = m.hasta;
+      if (m.modo === "mover") {
+        desde = addDaysISO(m.desde, delta);
+        hasta = addDaysISO(m.hasta, delta);
+      } else if (m.modo === "inicio") {
+        desde = addDaysISO(m.desde, delta);
+        if (desde > m.hasta) desde = m.hasta; // como mucho, un día
+      } else {
+        hasta = addDaysISO(m.hasta, delta);
+        if (hasta < m.desde) hasta = m.desde;
+      }
+      if (desde === p.desde && hasta === p.hasta) return;
+      p.desde = desde;
+      p.hasta = hasta;
+      renderPlanObjetivos();
+    });
+    function terminar(guardar) {
+      const m = planMoviendo;
+      if (!m) return;
+      planMoviendo = null;
+      document.body.classList.remove("is-plan-moviendo", "is-plan-estirando");
+      if (!m.movido) return; // un clic: abre la barra
+      planTragarClic = true;
+      setTimeout(() => (planTragarClic = false), 0);
+      const o = planDueno(m.tipo, m.id);
+      const tramo = o && planesDe(o).find((x) => x.id === m.planId);
+      if (tramo) {
+        if (!guardar) {
+          tramo.desde = m.desde;
+          tramo.hasta = m.hasta;
+        } else if (tramo.desde !== m.desde || tramo.hasta !== m.hasta) {
+          planGuardar(m.tipo);
+        }
+      }
+      renderPlanObjetivos();
+    }
+    document.addEventListener("pointerup", () => terminar(true));
+    document.addEventListener("pointercancel", () => terminar(false));
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && planMoviendo) terminar(false);
+    });
+  }
+
+  // Los días que se están eligiendo arrastrando, resaltados
+  function planMarcarSeleccion() {
+    const a = planArrastre
+      ? planArrastre.desde <= planArrastre.hasta
+        ? planArrastre.desde
+        : planArrastre.hasta
+      : null;
+    const b = planArrastre
+      ? planArrastre.desde <= planArrastre.hasta
+        ? planArrastre.hasta
+        : planArrastre.desde
+      : null;
+    document.querySelectorAll("#plan-semanas .plan-dia").forEach((cel) => {
+      const iso = cel.dataset.iso;
+      cel.classList.toggle("is-seleccion", !!a && iso >= a && iso <= b);
+    });
+  }
+
+  // Elegir días: un toque en un día lo elige; arrastrar (con ratón) elige
+  // del primero al último. Al soltar se abre el modal con ese tramo.
+  {
+    const cont = document.getElementById("plan-semanas");
+    const diaBajo = (e) => {
+      const el = document.elementFromPoint(e.clientX, e.clientY);
+      const cel = el && el.closest ? el.closest("#plan-semanas .plan-dia") : null;
+      return cel ? cel.dataset.iso : null;
+    };
+    if (cont) {
+      cont.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return;
+        const cel = e.target.closest(".plan-dia");
+        if (!cel) return; // una barra: abre la suya
+        if (e.pointerType === "mouse") e.preventDefault(); // sin seleccionar texto
+        planArrastre = { desde: cel.dataset.iso, hasta: cel.dataset.iso };
+        planMarcarSeleccion();
+      });
+      document.addEventListener("pointermove", (e) => {
+        if (!planArrastre) return;
+        const iso = diaBajo(e);
+        if (iso && iso !== planArrastre.hasta) {
+          planArrastre.hasta = iso;
+          planMarcarSeleccion();
+        }
+      });
+      document.addEventListener("pointerup", () => {
+        if (!planArrastre) return;
+        const { desde, hasta } = planArrastre;
+        planArrastre = null;
+        planMarcarSeleccion();
+        openPlanNew(desde <= hasta ? desde : hasta, desde <= hasta ? hasta : desde);
+      });
+      // En el móvil, empezar a hacer scroll no elige nada
+      document.addEventListener("pointercancel", () => {
+        if (!planArrastre) return;
+        planArrastre = null;
+        planMarcarSeleccion();
+      });
+    }
+    const prev = document.getElementById("plan-prev");
+    const next = document.getElementById("plan-next");
+    const hoyBtn = document.getElementById("plan-hoy");
+    const addBtn = document.getElementById("plan-add-btn");
+    if (prev) prev.addEventListener("click", () => planCambiarMes(-1));
+    if (next) next.addEventListener("click", () => planCambiarMes(1));
+    if (hoyBtn)
+      hoyBtn.addEventListener("click", () => {
+        planMes = null;
+        renderPlanObjetivos();
+      });
+    if (addBtn)
+      addBtn.addEventListener("click", () => {
+        // Hoy, si se está en su mes; si no, el día 1 del que se ve
+        const hoy = todayISO();
+        const dia =
+          hoy.slice(0, 7) === planMesActual() ? hoy : planMesActual() + "-01";
+        openPlanNew(dia, dia);
+      });
+  }
+
+  /* Modal: poner un objetivo o un proyecto en el calendario, o cambiar /
+     quitar un tramo */
+  const planOverlay = document.getElementById("plan-overlay");
+  const planForm = document.getElementById("plan-form");
+  const planTitle = document.getElementById("plan-title");
+  const planObjetivoSel = document.getElementById("plan-objetivo");
+  const planObjetivoLabel = document.querySelector('label[for="plan-objetivo"]');
+  const planTipoTabs = document.getElementById("plan-tipo");
+  const planRolTabs = document.getElementById("plan-rol");
+  const planSinObjetivos = document.getElementById("plan-sin-objetivos");
+  const planDesde = document.getElementById("plan-desde");
+  const planHasta = document.getElementById("plan-hasta");
+  const planAbrir = document.getElementById("plan-abrir");
+  const planDelete = document.getElementById("plan-delete");
+  const planCancel = document.getElementById("plan-cancel");
+  const planSubmit = document.getElementById("plan-submit");
+  colorSelect(planObjetivoSel, { buscar: "Buscar…" });
+
+  // Pastillas Objetivo / Proyecto
+  // Pastillas Protagonista / Mantenimiento
+  function pintarPlanRol() {
+    planRolTabs.querySelectorAll("[data-rol]").forEach((b) => {
+      const on = b.dataset.rol === planRolElegido;
+      b.classList.toggle("is-active", on);
+      b.setAttribute("aria-checked", on ? "true" : "false");
+    });
+  }
+  planRolTabs.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-rol]");
+    if (!b) return;
+    planRolElegido = b.dataset.rol;
+    pintarPlanRol();
+  });
+
+  function pintarPlanTipo() {
+    planTipoTabs.querySelectorAll("[data-tipo]").forEach((b) => {
+      const on = b.dataset.tipo === planTipo;
+      b.classList.toggle("is-active", on);
+      b.setAttribute("aria-checked", on ? "true" : "false");
+    });
+    if (planObjetivoLabel)
+      planObjetivoLabel.textContent =
+        planTipo === "proyecto" ? "Proyecto" : "Objetivo";
+  }
+  planTipoTabs.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-tipo]");
+    if (!b || b.dataset.tipo === planTipo) return;
+    planTipo = b.dataset.tipo;
+    pintarPlanTipo();
+    planFillObjetivos("");
+  });
+
+  // Los objetivos (o proyectos) que no están completados, más el elegido
+  // aunque lo esté: los objetivos en el orden de su pestaña y los proyectos
+  // por nombre, con el color de su categoría
+  function planFillObjetivos(elegido) {
+    planObjetivoSel.innerHTML = "";
+    const base =
+      planTipo === "proyecto"
+        ? proyectos
+            .slice()
+            .sort((a, b) => (a.text || "").localeCompare(b.text || "", "es"))
+        : objetivosEnOrden();
+    const lista = base.filter(
+      (o) => !planCompletado(planTipo, o) || o.id === elegido
+    );
+    lista.forEach((o) => {
+      const opt = document.createElement("option");
+      opt.value = o.id;
+      opt.textContent = planNombre(planTipo, o);
+      const col = proyectoCatColores(o.category);
+      if (col) opt.dataset.punto = col.text;
+      planObjetivoSel.appendChild(opt);
+    });
+    if (elegido && lista.some((o) => o.id === elegido))
+      planObjetivoSel.value = elegido;
+    pintarSelectElegido(planObjetivoSel);
+    const vacio = !lista.length;
+    planSinObjetivos.textContent =
+      planTipo === "proyecto"
+        ? "No hay proyectos sin completar."
+        : "Todavía no hay objetivos: créalos en Todos.";
+    planSinObjetivos.hidden = !vacio;
+    planSubmit.disabled = vacio;
+  }
+
+  function openPlanNew(desde, hasta) {
+    planEditando = null;
+    planTitle.textContent = "Añadir al calendario";
+    planSubmit.textContent = "Añadir";
+    pintarPlanTipo(); // se queda en el último tipo elegido
+    pintarPlanRol(); // y en el último papel
+    planFillObjetivos("");
+    planDesde.value = desde;
+    planHasta.value = hasta;
+    planAbrir.hidden = true;
+    planDelete.hidden = true;
+    planOverlay.hidden = false;
+  }
+
+  function openPlanEdit(tipo, id, planId) {
+    const o = planDueno(tipo, id);
+    const p = o && planesDe(o).find((x) => x.id === planId);
+    if (!p) return;
+    planEditando = { tipo, id, planId };
+    planTipo = tipo;
+    planTitle.textContent = "En el calendario";
+    planSubmit.textContent = "Guardar";
+    pintarPlanTipo();
+    planRolElegido = planRol(tipo, p);
+    pintarPlanRol();
+    planFillObjetivos(id);
+    planAbrir.textContent =
+      tipo === "proyecto" ? "📁 Abrir el proyecto" : "🎯 Abrir el objetivo";
+    planDesde.value = p.desde <= p.hasta ? p.desde : p.hasta;
+    planHasta.value = p.desde <= p.hasta ? p.hasta : p.desde;
+    planAbrir.hidden = false;
+    planDelete.hidden = false;
+    planOverlay.hidden = false;
+  }
+
+  function closePlanModal() {
+    if (planOverlay.hidden) return;
+    planOverlay.hidden = true;
+    planEditando = null;
+  }
+
+  // Quita un tramo de su objetivo (sin el campo si no le queda ninguno)
+  function planQuitar(o, planId) {
+    const resto = planesDe(o).filter((x) => x.id !== planId);
+    if (resto.length) o.planes = resto;
+    else delete o.planes;
+  }
+
+  // "Desde" después de "Hasta": este lo sigue (y al revés)
+  planDesde.addEventListener("change", () => {
+    if (planDesde.value && planHasta.value && planHasta.value < planDesde.value)
+      planHasta.value = planDesde.value;
+  });
+  planHasta.addEventListener("change", () => {
+    if (planDesde.value && planHasta.value && planHasta.value < planDesde.value)
+      planDesde.value = planHasta.value;
+  });
+
+  planCancel.addEventListener("click", closePlanModal);
+  planOverlay.addEventListener("click", (e) => {
+    if (e.target === planOverlay) closePlanModal();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !planOverlay.hidden) closePlanModal();
+  });
+
+  planAbrir.addEventListener("click", () => {
+    const ed = planEditando;
+    closePlanModal();
+    if (!ed || !planDueno(ed.tipo, ed.id)) return;
+    if (ed.tipo === "proyecto") openProyectoTasks(ed.id);
+    else openObjetivoPagina(ed.id);
+  });
+
+  planDelete.addEventListener("click", () => {
+    const ed = planEditando;
+    const o = ed && planDueno(ed.tipo, ed.id);
+    if (!o || !confirm("¿Quitar «" + o.text + "» de estos días del calendario?"))
+      return;
+    closePlanModal();
+    planQuitar(o, ed.planId);
+    planGuardar(ed.tipo);
+    renderPlanObjetivos();
+  });
+
+  planForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const o = planDueno(planTipo, planObjetivoSel.value);
+    let desde = planDesde.value;
+    let hasta = planHasta.value || desde;
+    if (!o || !desde) return;
+    if (hasta < desde) [desde, hasta] = [hasta, desde];
+    const ed = planEditando;
+    const antes = ed && planDueno(ed.tipo, ed.id);
+    const p = antes && planesDe(antes).find((x) => x.id === ed.planId);
+    const rol = planRolElegido;
+    if (p && antes === o) {
+      p.desde = desde;
+      p.hasta = hasta;
+      p.rol = rol;
+    } else {
+      // Nuevo, o pasa a otro objetivo o proyecto (con el mismo id)
+      if (p) planQuitar(antes, p.id);
+      o.planes = planesDe(o).concat([
+        { id: p ? p.id : newId(), desde, hasta, rol },
+      ]);
+    }
+    const tipo = planTipo;
+    closePlanModal();
+    planGuardar(tipo);
+    if (ed && p && ed.tipo !== tipo) planGuardar(ed.tipo);
+    renderPlanObjetivos();
+  });
 
   /* ---------- Modal de un objetivo (crear, editar y eliminar) ---------- */
   const objetivoOverlay = document.getElementById("objetivo-overlay");
@@ -17410,7 +18700,12 @@
       openProyectoNew(undefined, undefined, desdeListaObjetivo());
     // En En curso / En espera, ya con ese estado
     else if (proyectosSel.eje === "objetivos")
-      openObjetivoNew(OBJETIVOS_VISTA_ESTADO[currentView] || "");
+      openObjetivoNew(
+        // (solo si es un estado del objetivo: Sin planificar no lo es)
+        OBJETIVO_ESTADOS.some((x) => x.id === OBJETIVOS_VISTA_ESTADO[currentView])
+          ? OBJETIVOS_VISTA_ESTADO[currentView]
+          : ""
+      );
     else openProyectoNew();
   });
   proyectoNewCancel.addEventListener("click", closeProyectoNew);
@@ -18261,6 +19556,7 @@
         if (migratedP || revividas) savePlanned();
         clearError();
         renderPlanned();
+        renderHoyView(); // la sección de Hoy de una copia puede venir de su rutina
         plannedSynced = true;
         maybeMaterialize();
       },

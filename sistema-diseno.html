@@ -1194,17 +1194,108 @@
       }
 
       /* ---------- Objetivo (objetivoItemEl) ----------
-         o: text, byline, pos (En curso), prog ("N/M": proyectos completados,
+         o: avatar y periodos (solo en Todos), text, byline, prog ("N/M": proyectos completados,
          al final del byline como "📁 N/M") */
       function objetivo(o) {
         const li = el("li", "objetivo-item");
         li.tabIndex = 0;
-        if (o.pos) li.appendChild(el("span", "objetivo-pos", String(o.pos)));
+        // `avatar` (Objetivos > Todos): el de Planificación > Listado, con la
+        // categoría de su color (`avatar: "hogar"`) o gris (`avatar: true`)
+        if (o.avatar) {
+          const av = el("span", "plan-item-avatar");
+          av.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></svg>';
+          if (CAT[o.avatar]) {
+            av.style.background = CAT[o.avatar].bg;
+            av.style.color = CAT[o.avatar].text;
+          }
+          li.appendChild(av);
+        }
         const main = el("div", "proyecto-main");
         main.appendChild(el("span", "proyecto-text", o.text));
         const partes = (o.byline || []).slice();
         if (o.prog) partes.push({ cls: "proyecto-prog", text: "📁 " + o.prog });
-        if (partes.length) main.appendChild(byline(partes));
+        if (partes.length || o.periodos) {
+          const b = byline(partes);
+          // `periodos` (Objetivos > Todos): los de Planificación
+          // (planPeriodosEl con estado): ["S49 (…)", …] o [] = "Sin
+          // planificar"; `planEstado`, el texto ("En curso · Protagonista"…)
+          if (o.periodos) {
+            const f = el("span", "proyecto-prog plan-item-fechas");
+            f.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>';
+            if (o.periodos.length) {
+              const cuantos = o.periodos.length + (o.periodos.length === 1 ? " periodo" : " periodos");
+              f.appendChild(document.createTextNode(o.planEstado || cuantos));
+              f.dataset.tip = [cuantos + ":"].concat(o.periodos).join("\n");
+            } else {
+              f.classList.add("is-sin");
+              f.appendChild(document.createTextNode("Sin planificar"));
+            }
+            if (b.childNodes.length) {
+              const sp = el("span", "proyecto-byline-sep", "·");
+              sp.setAttribute("aria-hidden", "true");
+              b.appendChild(sp);
+            }
+            b.appendChild(f);
+          }
+          main.appendChild(b);
+        }
+        li.appendChild(main);
+        li.appendChild(ajustesBtn());
+        return li;
+      }
+
+      /* ---------- Fila del Listado de Planificación (planListadoItemEl) ----------
+         o: tipo ("objetivo" | "proyecto"), cat (la del avatar; sin ella,
+         gris), text, byline, fechas (los tramos, uno por texto), completado. El ⚙️ al final
+         (con ratón, solo al pasar por encima); el resto de la fila abre el
+         objetivo o el proyecto. */
+      function planItem(o) {
+        const li = el(
+          "li",
+          "proyecto-item plan-item " + (o.tipo === "proyecto" ? "is-proyecto" : "is-objetivo")
+        );
+        li.tabIndex = 0;
+        if (o.completado) li.classList.add("is-completado");
+        // En Protagonistas: fondo del color de su categoría y avatar blanco.
+        // En Mantenimiento: borde de ese color.
+        if (o.protagonista) {
+          li.classList.add("is-protagonista");
+          if (o.cat) {
+            li.style.setProperty("--plan-bg", CAT[o.cat].bg);
+            li.style.setProperty("--plan-fg", CAT[o.cat].text);
+          }
+        } else if (o.mantenimiento) {
+          li.classList.add("is-mantenimiento");
+          if (o.cat) li.style.setProperty("--plan-fg", CAT[o.cat].text);
+        }
+        // Los mismos SVG que planIcono de app.js
+        const avatar = el("span", "plan-item-avatar");
+        avatar.innerHTML =
+          o.tipo === "proyecto"
+            ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h6M9 9h2"/></svg>'
+            : '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></svg>';
+        if (o.cat) {
+          avatar.style.background = CAT[o.cat].bg;
+          avatar.style.color = CAT[o.cat].text;
+        }
+        if (o.protagonista) avatar.style.background = "var(--card)";
+        li.appendChild(avatar);
+        const main = el("div", "proyecto-main");
+        main.appendChild(el("span", "proyecto-text", o.text));
+        const b = byline(o.byline || []);
+        // "N periodos", con el calendario de planIcono("calendario") y las
+        // fechas en el tooltip (`data-tip`, una por línea)
+        const f = el("span", "proyecto-prog plan-item-fechas");
+        f.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>';
+        f.appendChild(document.createTextNode(o.fechas.length + (o.fechas.length === 1 ? " periodo" : " periodos")));
+        f.dataset.tip = o.fechas.join("\n");
+        if (b.childNodes.length) {
+          const s = el("span", "proyecto-byline-sep", "·");
+          s.setAttribute("aria-hidden", "true");
+          b.appendChild(s);
+        }
+        b.appendChild(f);
+        main.appendChild(b);
         li.appendChild(main);
         li.appendChild(ajustesBtn());
         return li;
@@ -1981,6 +2072,38 @@
               },
             },
           ]
+        ),
+        grupo(
+          "Planificación",
+          "Listado de Planificación (planListadoItemEl; con Protagonista, la del bloque Protagonistas: fondo del color de su categoría, su borde rebajado y avatar blanco; con Mantenimiento, la del bloque Mantenimiento: borde de ese color; Protagonista manda): a la izquierda, un avatar con un documento (SVG) en el color de su categoría y sobre su fondo (sin ella, gris); en el byline, la categoría (u hoja) en su color y cuántos periodos tiene en el calendario («N periodos», con sus fechas en un tooltip; sin el estado), y el ⚙️ al final (con ratón, al pasar por encima). Sin chips.",
+          [
+            {
+              list: "proyecto-list",
+              controles: [
+                { id: "cat", label: "Categoría", on: true },
+                { id: "varios", label: "Varios tramos", on: false },
+                { id: "fin", label: "Completado", on: false },
+                { id: "prota", label: "Protagonista", on: false },
+                { id: "mant", label: "Mantenimiento", on: false },
+              ],
+              pintar: (e) => {
+                const partes = [];
+                if (e.cat) partes.push({ cls: "proyecto-cat", text: "Terraza", cat: "hogar" });
+                return planItem({
+                  tipo: "proyecto",
+                  cat: e.cat ? "hogar" : null,
+                  text: "Huerto en la terraza",
+                  byline: partes,
+                  fechas: e.varios
+                    ? ["S49–S50 (1 – 7 dic 2026)", "S51 (15 dic 2026)"]
+                    : ["S49–S50 (1 – 7 dic 2026)"],
+                  completado: e.fin,
+                  protagonista: e.prota,
+                  mantenimiento: !e.prota && e.mant,
+                });
+              },
+            },
+          ]
         )
       );
 
@@ -1996,13 +2119,31 @@
               list: "proyecto-list",
               controles: [
                 { id: "subcat", label: "Subcategoría", on: true },
-                { id: "proyectos", label: "Proyectos", on: true },
+                { id: "plan", label: "Planificado", on: true },
+                {
+                  id: "mant",
+                  label: "Mantenimiento",
+                  on: false,
+                  depende: { id: "plan", motivo: "Sin periodos no hay papel: activa «Planificado» para usarlo." },
+                },
+                {
+                  id: "espera",
+                  label: "En espera",
+                  on: false,
+                  depende: { id: "plan", motivo: "Sin periodos no hay espera: activa «Planificado» para usarlo." },
+                },
               ],
               pintar: (e) => {
                 const partes = [];
-                if (e.subcat) partes.push({ cls: "proyecto-cat", text: "Terraza", cat: "hogar" });
-                partes.push({ cls: "proyecto-estado", text: "En curso" });
-                return objetivo({ text: "Una terraza para estar", prog: e.proyectos ? "1/3" : "", byline: partes });
+                // La subcategoría si tiene y, si no, la categoría
+                partes.push({ cls: "proyecto-cat", text: e.subcat ? "Terraza" : "Hogar", cat: "hogar" });
+                return objetivo({
+                  avatar: "hogar",
+                  text: "Una terraza para estar",
+                  byline: partes,
+                  periodos: e.plan ? ["S49–S50 (1 – 7 dic 2026)", "S51 (15 dic 2026)"] : [],
+                  planEstado: e.plan ? (e.espera ? "En espera" : e.mant ? "En curso · Mantenimiento" : "En curso · Protagonista") : "",
+                });
               },
             },
             {
@@ -2019,12 +2160,13 @@
                     motivo: "Sin categoría no puede haber subcategoría: activa «Categoría» para usarlo.",
                   },
                 },
-                { id: "proyectos", label: "Proyectos", on: true },
+                { id: "plan", label: "Planificado", on: true },
               ],
               pintar: (e) =>
                 objetivo({
+                  avatar: e.cat ? "hogar" : true,
                   text: "Una terraza para estar",
-                  prog: e.proyectos ? "1/3" : "",
+                  periodos: e.plan ? ["S49–S50 (1 – 7 dic 2026)", "S51 (15 dic 2026)"] : [],
                   // La hoja de su categoría: la subcategoría si tiene y, si
                   // no, la categoría
                   byline: e.cat ? [{ cls: "proyecto-cat", text: e.subcat ? "Terraza" : "Hogar", cat: "hogar" }] : [],
@@ -2037,8 +2179,9 @@
           null,
           [
             {
-              label: "Ordenados a mano",
-              list: "proyecto-list objetivo-lista-orden",
+              label: "Por Planificación (En curso · Protagonista / Mantenimiento)",
+              note: "La card de Todos agrupado por estado: avatar, categoría (u hoja) y «N periodos».",
+              list: "proyecto-list",
               controles: [
                 { id: "cat", label: "Categoría", on: true },
                 {
@@ -2050,13 +2193,13 @@
                     motivo: "Sin categoría no puede haber subcategoría: activa «Categoría» para usarlo.",
                   },
                 },
-                { id: "proyectos", label: "Proyectos", on: true },
+                { id: "varios", label: "Varios periodos", on: true },
               ],
               pintar: (e) =>
                 objetivo({
-                  pos: 1,
+                  avatar: e.cat ? "hogar" : true,
                   text: "Una terraza para estar",
-                  prog: e.proyectos ? "1/3" : "",
+                  periodos: e.varios ? ["S49–S50 (1 – 7 dic 2026)", "S51 (15 dic 2026)"] : ["S49–S50 (1 – 7 dic 2026)"],
                   // La hoja de su categoría: la subcategoría si tiene y, si
                   // no, la categoría
                   byline: e.cat ? [{ cls: "proyecto-cat", text: e.subcat ? "Terraza" : "Hogar", cat: "hogar" }] : [],
@@ -2069,17 +2212,58 @@
           null,
           [
             {
-              label: "Agrupado por categoría",
+              label: "Por Planificación (En espera)",
+              note: "La card de Todos agrupado por estado: avatar, categoría (u hoja) y «N periodos».",
               list: "proyecto-list",
               controles: [
-                { id: "subcat", label: "Subcategoría", on: true },
-                { id: "proyectos", label: "Proyectos", on: true },
+                { id: "cat", label: "Categoría", on: true },
+                {
+                  id: "subcat",
+                  label: "Subcategoría",
+                  on: true,
+                  depende: {
+                    id: "cat",
+                    motivo: "Sin categoría no puede haber subcategoría: activa «Categoría» para usarlo.",
+                  },
+                },
+                { id: "varios", label: "Varios periodos", on: false },
               ],
               pintar: (e) =>
                 objetivo({
+                  avatar: e.cat ? "hogar" : true,
                   text: "Una terraza para estar",
-                  prog: e.proyectos ? "1/3" : "",
-                  byline: e.subcat ? [{ cls: "proyecto-cat", text: "Terraza", cat: "hogar" }] : [],
+                  periodos: e.varios ? ["S51 (15 dic 2026)", "S2 (5 – 9 ene 2027)"] : ["S51 (15 dic 2026)"],
+                  byline: e.cat ? [{ cls: "proyecto-cat", text: e.subcat ? "Terraza" : "Hogar", cat: "hogar" }] : [],
+                }),
+            },
+          ]
+        ),
+        grupo(
+          "Sin planificar",
+          null,
+          [
+            {
+              label: "Por Planificación (Sin planificar)",
+              note: "La card de Todos agrupado por estado, sin periodos: avatar, categoría (u hoja) y «Sin planificar».",
+              list: "proyecto-list",
+              controles: [
+                { id: "cat", label: "Categoría", on: true },
+                {
+                  id: "subcat",
+                  label: "Subcategoría",
+                  on: true,
+                  depende: {
+                    id: "cat",
+                    motivo: "Sin categoría no puede haber subcategoría: activa «Categoría» para usarlo.",
+                  },
+                },
+              ],
+              pintar: (e) =>
+                objetivo({
+                  avatar: e.cat ? "hogar" : true,
+                  text: "Una terraza para estar",
+                  periodos: [],
+                  byline: e.cat ? [{ cls: "proyecto-cat", text: e.subcat ? "Terraza" : "Hogar", cat: "hogar" }] : [],
                 }),
             },
           ]
@@ -2099,6 +2283,38 @@
                 if (e.subcat) partes.push({ cls: "proyecto-cat", text: "Terraza", cat: "hogar" });
                 partes.push({ cls: "proyecto-estado", text: "En curso" });
                 return objetivo({ text: "Una terraza para estar", prog: e.proyectos ? "1/3" : "", byline: partes });
+              },
+            },
+          ]
+        ),
+        grupo(
+          "Planificación",
+          "Listado de Planificación (planListadoItemEl; con Protagonista, la del bloque Protagonistas: fondo del color de su categoría, su borde rebajado y avatar blanco; con Mantenimiento, la del bloque Mantenimiento: borde de ese color; Protagonista manda): a la izquierda, un avatar con una diana (SVG) en el color de su categoría y sobre su fondo (sin ella, gris); el nombre; en el byline, la categoría (u hoja) en su color y cuántos periodos tiene en el calendario («N periodos», con sus fechas en un tooltip; sin el estado), y el ⚙️ al final (con ratón, al pasar por encima).",
+          [
+            {
+              list: "proyecto-list",
+              controles: [
+                { id: "cat", label: "Categoría", on: true },
+                { id: "varios", label: "Varios tramos", on: false },
+                { id: "fin", label: "Completado", on: false },
+                { id: "prota", label: "Protagonista", on: false },
+                { id: "mant", label: "Mantenimiento", on: false },
+              ],
+              pintar: (e) => {
+                const partes = [];
+                if (e.cat) partes.push({ cls: "proyecto-cat", text: "Terraza", cat: "hogar" });
+                return planItem({
+                  tipo: "objetivo",
+                  cat: e.cat ? "hogar" : null,
+                  text: "Una terraza para estar",
+                  byline: partes,
+                  fechas: e.varios
+                    ? ["S49–S50 (1 – 7 dic 2026)", "S51 (15 dic 2026)"]
+                    : ["S49–S50 (1 – 7 dic 2026)"],
+                  completado: e.fin,
+                  protagonista: e.prota,
+                  mantenimiento: !e.prota && e.mant,
+                });
               },
             },
           ]

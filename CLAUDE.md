@@ -62,8 +62,7 @@ tipo en el byline: `todosVariante(agrupar, true)`), Proyectos > En espera (Subca
 Motivo, Desorden, En listas y Objetivos; En listas depende de Tareas) y en
 Objetivos: Todos > Agrupado por
 categoría (Subcategoría y Proyectos), Todos > Agrupado por estado (Categoría,
-Subcategoría y Proyectos), En curso (Categoría, Subcategoría y Proyectos, con su posición
-delante; en las dos, Subcategoría depende de Categoría y, apagada, el
+Subcategoría y Proyectos), En curso (Categoría, Subcategoría y Proyectos; en las dos, Subcategoría depende de Categoría y, apagada, el
 byline enseña la categoría, "Hogar", en vez de "Terraza") y
 En espera (Subcategoría y Proyectos), todos encendidos al
 entrar. Una variante sin `label` (la única de su grupo) va sin título. En la vista
@@ -76,7 +75,7 @@ variantes en `sistema-diseno.html`. No hace falta pedirlo.
 ## Sección Rutinas (🔁 del rail)
 
 Rutinas ya no es una pestaña de Tareas: es una **sección del rail**, entre
-✅ Tareas y 📁 Proyectos, con el 🔁 del ＋. Se ocultan la barra lateral de
+📁 Proyectos y ✅ Tareas, con el 🔁 del ＋. Se ocultan la barra lateral de
 Tareas, la barra inferior y el ＋ de móvil (`is-otra-seccion`), y lleva **su
 propia barra lateral** (`rutinas-nav`) con dos pestañas:
 
@@ -100,7 +99,7 @@ marcada en el HTML; en escritorio se oculta.
 
 ## Sección Objetivos (🎯 del rail)
 
-La última del grupo de arriba del rail, debajo de 📁 Proyectos. Es **el único
+En el rail, entre 🗓️ Planificación y 📁 Proyectos. Es **el único
 sitio de los objetivos**: la pestaña Objetivos de Proyectos se quitó (ver
 "Pestaña Objetivos"). No tiene vista propia: sus tres vistas pintan en
 `view-proyectos` (`vistaEl` en `activateView`) con `proyectosSel` fijo en el
@@ -109,37 +108,95 @@ eje `"objetivos"`, que `proyectosTabExiste` solo da por bueno en esta sección
 ella). La pestaña del navegador dice "Objetivos", con la O
 (`favicon-objetivo.svg`).
 
-Su barra lateral (`objetivos-nav`) lleva tres pestañas, en este orden: **En
-curso**, un divisor (`app-nav-sep`), **Todos** y **En espera** (la fila de
-móvil, igual, con `task-tabs-sep`). En curso es la de entrada
+Su barra lateral (`objetivos-nav`) lleva cuatro pestañas, en este orden:
+**Todos**, **En curso**, **En espera** y **Sin planificar**, sin divisor (la
+fila de móvil, igual). (Planificación fue una cuarta pestaña, debajo de En curso; ahora es
+su propia sección del rail: ver "Sección Planificación".) Todos es la de
+entrada
 (`SECTION_HOME.objetivos` y el `lastViewBySection` inicial). Su nombre es
 también el título de la cabecera (`renderObjetivos`):
 - **Todos** (`objetivos`, `#objetivos`): todos, con "Agrupar por:" (ver
-  "Pestaña Objetivos").
-- **En curso** (`objetivos-curso`): solo los En curso, en una **lista única**
-  (sin bloques ni "Agrupar por:") que se **reordena arrastrando**, con ratón
-  (`enableObjetivosOrden`; en táctil no, para no pelear con el scroll): con el
-  botón pulsado, a partir de 5 px empieza el arrastre, y un clic quieto sigue
-  abriendo el objetivo; el ⚙️ no arrastra. Al soltar, los de la lista se
-  recolocan en los huecos que ya ocupaban en `objetivos` (el orden es el del
-  array, así que lo siguen también Todos y `objetivosEnOrden`), y se guarda.
-  Mientras se arrastra no se repinta el índice (`arrastrandoObjetivo`, al
-  principio de `renderProyectosIndex`). La fila lleva su categoría en el
-  byline, no el estado. A la izquierda del todo, su **posición** en la lista
-  (1, 2, 3…; `objetivo-pos`: grande, en negrita y en una columna de ancho
-  fijo), que se renumera mientras se arrastra.
-  **Fuera de esta lista**, donde se menciona un objetivo En curso se le
-  antepone esa posición: **"#1 - Título"** (`objetivoNombre`, con
-  `objetivoPosicion`; los de otro estado, solo el texto). Va en el byline 🎯
-  de la página de un proyecto, la chip "🎯 N" (su título), el campo Objetivos
-  de los ajustes de un proyecto (chips y selector), los bloques de "Todos →
-  Por objetivo", el selector Objetivo del filtro de las listas (y su
-  pastilla) y el nombre del objetivo en su página (barra y cabecera de
-  móvil). Las filas de las pestañas de Objetivos, no. Un objetivo nuevo que se
-  mencione en algún otro sitio debe pasar por `objetivoNombre`.
-- **En espera** (`objetivos-espera`): solo los En espera, agrupados **siempre
-  por categoría** (sin "Agrupar por:"), con los bloques de Todos por categoría
-  (`objetivosBloques(soloEstado)`); el byline no repite el estado.
+  "Pestaña Objetivos"). Cada fila lleva a la izquierda el **avatar** de
+  Planificación > Listado (`avatarCardEl("objetivo", category)`: la diana
+  sobre el color de su categoría; sin ella, gris). Solo aquí: En curso, En
+  espera y Búsqueda, no. Tampoco lleva el **estado** (ni agrupando por categoría) ni el
+  "📁 N/M" del final del byline
+  (`objetivoItemEl(…, sinProg)`; las otras tres, sí): en su lugar, cómo está en
+  **Planificación** la semana de ahora (`planPeriodosEl(o, true,
+  "objetivo")`, con el calendario en trazo): **"En curso · Protagonista"**
+  (algún periodo de esta semana lo es), **"En curso · Mantenimiento"**,
+  **"En espera"** (solo periodos en otras semanas) o, sin ninguno, **"Sin
+  planificar"** (sin tooltip). El tooltip dice el número de periodos ("2
+  periodos:") y, debajo, sus fechas, como en el Listado (allí la línea sigue
+  diciendo "2 periodos"). La card con el ratón encima
+  sube de `z-index`, para que no tape el tooltip la de debajo. Lo calcula
+  `planEstadoDe(o, tipo)` (`"protagonista"`, `"mantenimiento"`, `"espera"`,
+  `"sin"`; nombres en `PLAN_ESTADOS`).
+  **"Agrupar por: Por estado"** agrupa por ese mismo estado de
+  Planificación: un bloque por cada uno de `PLAN_ESTADOS`, en ese orden y
+  siempre los cuatro (vacío, "Sin objetivos todavía."), chip neutra,
+  plegado `"objplan:<id>"`; solo "Sin planificar" lleva + (uno nuevo nace
+  sin periodos). Ahí el byline no repite el estado: dice "2 periodos" (con
+  su tooltip), y la categoría (u hoja). El estado del objetivo (En curso, En
+  espera, Completado) ya no agrupa en Todos; sigue en sus pestañas.
+  **Filtro por Planificación** (solo en Todos): un embudo en la cabecera, a
+  la derecha de "Agrupar por:" (`objetivos-filtro-btn`), enseña u oculta una
+  barra con un selector, **Planificación**, como los de las listas
+  (`crearSelectorFiltro` + `conectarSelectorFiltro`; solo **Contiene** / **No
+  contiene**), con esas cuatro opciones, siempre, y cuántos objetivos hay en
+  cada una. Filtra los bloques de las dos agrupaciones (`objetivosBloques`);
+  sin nada marcado, no filtra, y sin resultados, "Ningún objetivo con ese
+  filtro.". Con filtro, la pastilla y el embudo se resaltan; ocultar la barra
+  no lo quita, y al volver a Todos la barra está como se dejó. Vive en
+  memoria (`objPlanFiltro`). Código: `objPlanFiltroEfectivo`,
+  `pintarObjPlanFiltro`, `mostrarObjPlanFiltro`, `quitarObjPlanFiltro`.
+- **En curso** (`objetivos-curso`): **lo mismo que Todos agrupado por
+  estado**, pero con su propio "Agrupar por:" (ver abajo), sin filtro y,
+  por defecto, con solo los dos bloques
+  **"En curso · Protagonista"** y **"En curso · Mantenimiento"** (los de
+  `planEstadoDe`, siempre los dos; plegado `"objplan-curso:<id>"`; sin +).
+  Es decir, lo que tiene periodos en Planificación esta semana, sea cual sea
+  el estado del objetivo. Las cards, las de Todos (avatar, categoría u hoja y
+  "N periodos"). Su contador cuenta eso mismo (`objetivosCounts`). **Sin el + de la
+  cabecera** (`proyectosAddBtn.hidden`, que `renderProyectosIndex` vuelve a
+  enseñar en el resto): uno nuevo nace sin planificar y no saldría aquí.
+  (Antes era una lista única de los objetivos con estado En curso que se
+  reordenaba arrastrando: `enableObjetivosOrden` y `arrastrandoObjetivo` se
+  quedan en el código, sin uso. El orden guardado del array `objetivos`
+  sigue mandando dentro de cada bloque.) La posición (retirada) de abajo era
+  de esa lista.
+  **Posición (retirada)**: la fila llevaba a la izquierda su posición en la
+  lista (1, 2, 3…, `objetivo-pos`), y donde se mencionaba un objetivo En
+  curso se le anteponía: "#1 - Título". Se quitó todo: el orden sigue
+  existiendo (el del arrastre), pero no se enseña. `objetivoNombre` se queda
+  y devuelve solo el texto; las menciones (byline 🎯 de un proyecto, chip
+  "🎯 N", campo Objetivos de sus ajustes, "Todos → Por objetivo", el filtro
+  Objetivo de las listas, la página del objetivo, Planificación) siguen
+  pasando por ella, y un sitio nuevo que nombre un objetivo, también.
+- **En espera** (`objetivos-espera`): **como En curso**, pero con un solo
+  bloque, **"En espera"** de Planificación: lo que solo tiene periodos en
+  otras semanas (no el estado En espera del objetivo). Con su propio
+  "Agrupar por:" (ver abajo), sin filtro ni +; las cards de Todos ("N periodos"); su contador
+  cuenta eso mismo. Plegado `"objplan-espera:espera"`. Los bloques de cada
+  pestaña salen de `PLAN_VISTA_BLOQUES`. (Antes enseñaba los objetivos con
+  estado En espera, agrupados por categoría.)
+- **Sin planificar** (`objetivos-sin`, `#objetivos-sin`): igual, con lo
+  que no tiene ningún periodo. Tampoco lleva ningún + (ni en la cabecera ni
+  en los bloques). En `OBJETIVOS_VISTA_ESTADO` va como `"sin"`, que no es un
+  estado del objetivo: el título sale de ahí aparte y el + de la cabecera no
+  lo pasaría a `openObjetivoNew`.
+- **"Agrupar por:" de En curso**: **Por tipo** (la de entrada: sus dos
+  bloques, Protagonista y Mantenimiento) o **Por categoría** (como abajo;
+  ahí el byline sí dice "En curso · Protagonista" / "… Mantenimiento", que el
+  bloque ya no dice). Es el mismo control que el de las dos de abajo, con
+  otras opciones (`OBJ_PLAN_AGRUPAR_OPS`, las pone `renderObjetivos`).
+- **"Agrupar por:" de En espera y Sin planificar** (`objetivos-plan-agrupar`,
+  aparte del de Todos): **Sin agrupar** (la de entrada: una **lista única**,
+  sin cabecera ni plegado, `sinCabecera`) o **Por categoría** (como Todos por
+  categoría: un bloque por categoría padre y "Sin categoría", los vacíos no
+  salen, plegado `"objcat-<espera|sin>:<id>"`, sin +). Cada pestaña recuerda
+  la suya, en memoria (`objPlanAgrupar`). Vacía, "Ningún objetivo en
+  espera." / "… sin planificar.".
 
 Cada pestaña lleva su **contador**: Todos, los que no están Completados
 (aunque los enseñe); En curso y En espera, los de su estado (`objetivosCounts`). En la barra es el `nav-count` de
@@ -168,14 +225,151 @@ sin barra lateral, el índice lleva arriba una fila con las tres
   `renderProyectosIndex` fuerza el eje `"objetivos"` en esta sección (si no,
   se pintaba Proyectos > Empezados).
 - Abrir un objetivo desde cualquier otro sitio (el byline de la página de un
-  proyecto en Proyectos) pasa a esta sección, a En curso (`openObjetivoPagina`),
+  proyecto en Proyectos) pasa a esta sección, a Todos (`openObjetivoPagina`),
   y una URL vieja `#proyectos/objetivo/<id>` se reescribe a
   `#objetivos/objetivo/<id>` (al principio de `activateView`).
 - En móvil se ocultan las pestañas del índice de Proyectos (`proyectos-tabs`).
 
+
+## Sección Planificación (🗓️ del rail)
+
+**Orden del rail** (grupo de arriba): 🔍 Búsqueda, 🗓️ Planificación,
+🎯 Objetivos, 📁 Proyectos, 🔁 Rutinas y ✅ Tareas (en `index.html`; abajo,
+GTD, Sistema de diseño y Ajustes).
+
+Era una pestaña de Objetivos (`objetivos-plan`); ahora es su propia sección:
+una sola vista (`planificacion`, `#planificacion`, `view-planificacion`, a todo
+el ancho), **sin barra lateral** (como Búsqueda, con `is-otra-seccion`). Una
+URL vieja `#objetivos-plan` se reescribe a `#planificacion` (al principio de
+`activateView`). La pestaña del navegador dice "Planificación", con un
+calendario (`favicon-planificacion.svg`). Abrir desde aquí un objetivo pasa a
+la sección Objetivos (`openObjetivoPagina`) y un proyecto, a Proyectos
+(`openProyectoTasks`): su "‹" vuelve a sus índices, no aquí.
+
+- **Dos pestañas** debajo de la cabecera (`plan-vista-tabs`,
+  `data-plan-vista`): **Calendario** (`plan-cal`, la de entrada) y
+  **Listado** (`plan-listado`). La elegida vive en memoria (`planVista`); el
+  + de la cabecera sale en las dos.
+- **Semana del Listado**: arriba y **centradas** (con las columnas del
+  paginado de meses), flechas ‹ / › para pasar de semana (hacia
+  delante y hacia atrás, sin límite), con la semana en medio: su nombre
+  ("Esta semana", "Próxima semana", "Semana pasada" o "Semana 51") y debajo
+  su número y sus fechas ("S49 · 30 nov – 6 dic 2026";
+  `plan-listado-semana`, `plan-listado-rango`). Fuera de la de ahora, un
+  "Hoy" a la derecha vuelve a ella. Vive en memoria (`planListadoSemana`,
+  semanas desde la de ahora; `planListadoLunes`) y vuelve a la de ahora
+  cada vez que se entra en la sección. "La semana de ahora" de abajo es la
+  elegida.
+- **Listado** (`renderPlanListado`, lo llama `renderPlanObjetivos`): tres
+  bloques con la pinta de los de Búsqueda (`busqueda-bloque`, con su
+  número). Un bloque **vacío no se enseña**; si lo están los tres, solo el
+  aviso "Nada planificado en el calendario todavía.". **Protagonistas** y **Mantenimiento**: lo que
+  tiene algún tramo que toca la **semana de ahora** (lunes a domingo), por
+  el inicio de ese tramo; va en Protagonistas si alguno de esos tramos lo es
+  y, si no, en Mantenimiento.
+  **En espera**: lo que solo tiene tramos en **otras semanas**: primero lo
+  que viene (el más cercano antes) y al final lo ya pasado (lo más reciente
+  antes). Cada objetivo o proyecto sale **una vez**, en uno de los dos
+  (`planListadoEntradas`); a igualdad, los objetivos antes. Fila
+  (`planListadoItemEl`, `proyecto-item plan-item` + `is-objetivo` /
+  `is-proyecto`): a la izquierda del todo, un **avatar** (`plan-item-avatar`, `avatarCardEl`, común con Objetivos > Todos:
+  cuadrado de esquinas redondeadas con un icono en trazo en el centro,
+  `planIcono(tipo)`: una **diana** de tres círculos para un objetivo y un
+  **documento con texto** para un proyecto; el icono va en el color de su
+  categoría y el cuadrado, en su fondo; sin ella, gris), el nombre (en semibold, 600) y en el
+  byline la categoría (u hoja) en su color y **cuántos periodos** tiene
+  en el calendario (sin el estado): un calendario en trazo
+  (`planIcono("calendario")`) y "2 periodos" / "1 periodo"
+  (`plan-item-fechas`), con las fechas de cada uno en un **tooltip** al
+  pasar por encima, con su semana del año delante: "S45 (2 – 8 nov 2026)",
+  o "S45–S46 (…)" si cruza de semana (`planSemanasTexto`) (`data-tip`, una
+  por línea, **debajo** del texto; la card con el ratón
+  encima sube de `z-index` para que no la tape la siguiente; el cursor es
+  el de la card, la mano); uno
+  Completado, tachado. En el bloque **Protagonistas**, la card va con el
+  **fondo del color de su categoría** (sin ella, gris) y su borde rebajado
+  al 25 %, como su barra en el calendario, y el avatar en blanco (`is-protagonista`,
+  `--plan-bg`). En **Mantenimiento**, blanca con el **borde del color de su
+  categoría** (`is-mantenimiento`, `--plan-fg`; rebajado al 25 % con
+  `color-mix`, como el de la barra del calendario). En En espera, la de
+  siempre. A la derecha, el ⚙️ (`proyecto-ajustes`; con
+  ratón, solo al pasar por encima), que abre los ajustes del objetivo
+  (`openObjetivoEdit`) o del proyecto (`openProyectoDetail`) sin salir de
+  aquí. El resto de la fila abre el objetivo (en su sección) o el
+  proyecto (en Proyectos). En el Sistema de diseño: grupos "Planificación" en Cards >
+  Proyectos y Cards > Objetivos (`planItem`).
+- **Datos**: en el propio objetivo o proyecto, `planes: [{id, desde,
+  hasta}]` (ISO; sin ninguno, sin el campo), así que viajan con
+  `recordatorios/objetivos` o `recordatorios/proyectos` y con la copia, y se
+  van con su dueño. Cada uno puede ir **varias veces** y un día puede tener
+  **varios**. Helpers: `planLista(tipo)`, `planDueno`, `planNombre`,
+  `planCompletado`, `planGuardar` (`tipo`: `"objetivo"` | `"proyecto"`).
+- **Pinta** (`renderPlanObjetivos`, al final de `renderProyectos` y solo con
+  el calendario delante): arriba, ‹ / mes y año / › en el centro
+  (`plan-cal-pag`) y "Hoy" a la derecha (`planMes`, en memoria;
+  null = el de hoy), semanas de lunes a domingo con los días de fuera del
+  mes apagados, el de hoy en un círculo y el día 1 con su mes. A la
+  izquierda de cada semana, su **número de semana del año** ("S48",
+  `plan-semana-num`, ISO por su jueves con `compNumSemana`, el de
+  Completados; la de ahora, en el color de acento), en una columna propia
+  con la cabecera vacía (`--plan-sem-w`). **Debajo del calendario** (solo
+  en esa pestaña), una nota (`plan-cal-nota`, en el morado claro de
+  acento): las entradas son **bloques de tiempo** para trabajar en el
+  objetivo o proyecto, no fechas en las que deba estar completado; si no se
+  termina, se añade otro bloque. Cada semana va en una fila
+  (`plan-semana-fila`) con ese número y su rejilla. Cada semana
+  es una rejilla (`plan-semana`): los días de fondo (`plan-dia`, en todas
+  las filas) y una fila por **carril** con las barras (`plan-evento`), que
+  abarcan sus días como **un solo evento**; cada tramo va en el primer
+  carril libre (`planEventos`: por inicio, el más largo primero y, a
+  igualdad, los objetivos antes). Si cruza de semana se parte, y el lado
+  cortado va sin redondear (`is-corte-izq`/`is-corte-der`), con el mismo
+  margen que los extremos de verdad. Uno Completado,
+  tachado y apagado.
+- **Papel de cada tramo** (campo Papel del modal, `plan-rol`; se guarda en
+  el tramo, `rol`): **Protagonista** o **Mantenimiento** (`planRol`; los
+  tramos de antes, sin `rol`, conservan su pinta: los de objetivos,
+  Protagonista; los de proyectos, Mantenimiento). Uno nuevo nace con el
+  último papel elegido (`planRolElegido`; al principio, Protagonista).
+- **A la vista**: el **Protagonista** (`is-protagonista`) va con relleno del
+  color de su categoría y su borde rebajado al 25 %; el de **Mantenimiento** (`is-mantenimiento`), en
+  blanco, con texto de ese color y el borde también, rebajado al 25 %
+  (`color-mix`) (sin categoría, gris). Los colores
+  van en `--plan-bg` / `--plan-fg`. Objetivo o proyecto lo dice el icono
+  delante del nombre (`plan-evento-ico`, los SVG en trazo de
+  `planIcono`: diana / documento con texto), en el color del texto de la
+  barra (`is-objetivo` / `is-proyecto`, sin estilo propio). En cada
+  semana, los Protagonistas van **siempre encima**: llenan sus carriles
+  primero y los de Mantenimiento empiezan debajo del último
+  (`carrilesProta`, `carrilesMant`). Texto: el nombre del objetivo
+  (`objetivoNombre`) o del proyecto; el `title` dice "Objetivo:" / "Proyecto:", el
+  papel y las fechas.
+- **Añadir**: el + de la cabecera (hoy, o el día 1 del mes que se ve), un
+  toque en un día o, con ratón, **arrastrar** de un día a otro (resalta el
+  tramo, `planArrastre`, `is-seleccion`) abren el modal (`plan-overlay`,
+  `openPlanNew(desde, hasta)`): **Tipo** (pastillas 🎯 Objetivo / 📁
+  Proyecto, `plan-tipo`, `planTipo`; se queda en el último elegido), el
+  selector (con color y buscador; los no completados: objetivos en el orden
+  de `objetivosEnOrden`, proyectos por nombre), Desde y Hasta (si uno se
+  pasa del otro, el otro lo sigue).
+- **Editar**: tocar una barra (`openPlanEdit(tipo, id, planId)`): los mismos
+  campos (cambiar el objetivo o proyecto, incluso de tipo, mueve el tramo,
+  con el mismo id), "🎯 Abrir el objetivo" / "📁 Abrir el proyecto" y
+  "🗑 Quitar del calendario" (con confirmación).
+- **Arrastrar una barra** (con ratón; en táctil no, para no pelear con el
+  scroll): a partir de 5 px empieza el arrastre, y un clic quieto sigue
+  abriendo el modal (`planTragarClic`). Por el medio la **mueve entera**
+  (mismos días de duración); por sus **asas** de los extremos
+  (`plan-evento-asa`, 8 px, cursor ↔; no en el lado cortado de una semana)
+  cambia **solo el inicio o el fin**, sin pasar del otro (como poco, un
+  día). El día bajo el puntero sale de la geometría de la rejilla
+  (`planDiaEn`; fuera, el más cercano). Se ve al momento (repinta con la
+  barra levantada, `is-arrastrando`), se guarda al soltar y Escape lo
+  deja como estaba. Estado: `planMoviendo`.
+
 ## Sección Búsqueda (🔍 del rail)
 
-Debajo de 🎯 Objetivos, la última del grupo de arriba. Una sola vista
+La primera del rail, encima de 🗓️ Planificación. Una sola vista
 (`busqueda`, `#busqueda`, `view-busqueda`), sin barra lateral (como GTD, con
 `is-otra-seccion`) y en la columna estrecha de siempre. La pestaña del
 navegador dice "Búsqueda", con una B (`favicon-busqueda.svg`).
@@ -856,6 +1050,12 @@ rutina; quitar "Añadir a Hoy" lo borra.
 - Como `hoyDia`, es una **instantánea**: la copia (automática o "Crear
   ocurrencia") nace con `hoySeccion`, y cambiarlo en la rutina solo afecta a
   las siguientes.
+- **Salvo** la copia que nace sin `hoySeccion` (la creó un dispositivo o una
+  pestaña abierta con una versión anterior, que no la copiaba; pasó el
+  30/11/2026): esa toma **en vivo** la de su rutina mientras siga con
+  "Añadir a Hoy" (`hoySeccionDeTarea`, con `plannedOf`). Por eso cambiar la
+  sección o el "Añadir a Hoy" de la rutina, o que lleguen rutinas de la nube,
+  repinta Hoy.
 - En Hoy, la copia con sección se pinta en esa sección y no en "Durante el
   día" (`hoySeccionDeTarea`; `hoyPinnedEntries` la deja fuera): en su propia
   lista (`hoy-rutinas-list`), delante de los ítems de la sección y fuera de
@@ -1166,10 +1366,12 @@ la lleva) y ahora es la pestaña **Todos** de la sección 🎯 Objetivos del rai
   - **Por categoría**: un bloque por categoría padre, en su orden, y "Sin
     categoría" al final; los de una subcategoría caen en el de la suya. La
     chip del bloque va en su color. Las vacías no salen. El byline de la fila
-    lleva, si está en una subcategoría, esta en su color y, detrás, el estado
-    ("Terraza · En espera"). Plegado:
+    lleva su subcategoría en su color o, si no tiene, su categoría (el
+    estado se quitó), y cómo está en Planificación ("Terraza · En
+    curso · Protagonista", "Hogar · Sin planificar"). Plegado:
     `"objcat:<id>"`.
-  - **Por estado**: un bloque por estado, en ese orden y **siempre los tres**
+  - **Por estado** (en Todos, **el de Planificación**: ver abajo; lo que
+    sigue era el de antes, por el estado del objetivo): un bloque por estado, en ese orden y **siempre los tres**
     (vacío, "Sin objetivos todavía."), con chip neutra. El byline lleva la
     categoría (u hoja) en su color; sin categoría, no hay byline. Plegado:
     `"objestado:<id>"`; **Completado** va plegado por defecto: para él se
@@ -1189,7 +1391,7 @@ la lleva) y ahora es la pestaña **Todos** de la sección 🎯 Objetivos del rai
   todo eso; los datos se conservan: `objetivoSecciones` se sigue cargando,
   escuchando, guardando y entrando en la copia, y cada objetivo conserva su
   `seccion`. Nada los lee para pintar.
-- Cada objetivo lleva al final del byline **"📁 N/M"** (texto suelto,
+- Cada objetivo (salvo en Todos) lleva al final del byline **"📁 N/M"** (texto suelto,
   `proyecto-prog`): de los M proyectos asignados que aún existen, N están
   Completados. Sin proyectos, no sale. Antes era una chip "✅ N/M" a la
   derecha de la fila; se quitó.

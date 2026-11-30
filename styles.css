@@ -2291,6 +2291,12 @@ body {
   justify-content: center;
 }
 
+/* El `display: flex` de arriba pisaba el atributo `hidden`: el embudo de
+   Objetivos > Todos salía también en En curso, En espera y Proyectos */
+.filtro-btn[hidden] {
+  display: none;
+}
+
 .filtro-btn.is-filtrando {
   color: var(--primary);
   border-color: var(--primary);
@@ -4376,20 +4382,6 @@ body.is-colocando .proyecto-canvas * {
 .objetivo-lista-orden .objetivo-item {
   -webkit-user-select: none;
   user-select: none;
-}
-
-/* Su posición en la lista, a la izquierda del todo: un número grande y en
-   negrita, en una columna de ancho fijo para que los nombres queden
-   alineados también a partir del 10 */
-.objetivo-pos {
-  flex: 0 0 auto;
-  min-width: 1.6em;
-  font-size: 1.35rem;
-  font-weight: 700;
-  line-height: 1;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-soft);
 }
 
 #proyectos-index .objetivo-item.dragging {
@@ -6557,4 +6549,566 @@ select.date-mode,
 .comp-dia-byline {
   font-size: 0.8rem;
   color: var(--text-soft);
+}
+
+/* --- Planificación (sección Objetivos): calendario mensual ---
+   Cada semana es una rejilla de 7 columnas: los días de fondo (ocupan todas
+   sus filas) y, encima, una fila por carril con las barras de los objetivos,
+   que abarcan las columnas de sus días. */
+.plan-cal {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Tres columnas: una vacía, el paginado (centrado de verdad, aunque Hoy
+   ocupe sitio) y Hoy, pegado a la derecha */
+.plan-cal-nav {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.plan-cal-pag {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.plan-cal-mes {
+  min-width: 170px;
+  font-size: 1.1rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.plan-cal-flecha,
+.plan-cal-hoy {
+  font-family: inherit;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.plan-cal-flecha {
+  width: 34px;
+  height: 34px;
+  font-size: 1.3rem;
+  line-height: 1;
+}
+
+.plan-cal-hoy {
+  grid-column: 3;
+  justify-self: end;
+  padding: 6px 14px;
+  font-size: 0.9rem;
+}
+
+.plan-cal-flecha:hover,
+.plan-cal-hoy:hover {
+  background: var(--bg);
+}
+
+/* La primera columna, el número de semana del año (cabecera vacía y una
+   celda por semana, `plan-semana-num`), fuera de la rejilla de los días */
+.plan-cal {
+  --plan-sem-w: 44px;
+}
+
+.plan-cal-dias {
+  display: grid;
+  grid-template-columns: var(--plan-sem-w) repeat(7, minmax(0, 1fr));
+  border-bottom: 1px solid var(--border);
+}
+
+.plan-cal-dias span {
+  padding: 8px 10px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.plan-cal-dias .plan-cal-sem {
+  padding-left: 0;
+  padding-right: 0;
+  text-align: center;
+}
+
+.plan-semana-fila {
+  display: flex;
+  border-bottom: 1px solid var(--border);
+}
+
+.plan-semana-fila:last-child {
+  border-bottom: none;
+}
+
+.plan-semana-num {
+  flex: 0 0 var(--plan-sem-w);
+  padding-top: 9px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-align: center;
+  color: var(--text-soft);
+  border-right: 1px solid var(--border);
+}
+
+/* La semana de ahora, en el color de acento */
+.plan-semana-fila.is-actual .plan-semana-num {
+  color: var(--primary);
+}
+
+.plan-semana {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  row-gap: 3px;
+  min-height: 112px;
+  padding-bottom: 8px;
+}
+
+.plan-dia {
+  margin-bottom: -8px; /* hasta el borde de la semana, sobre su padding */
+  padding: 6px 8px;
+  border-left: 1px solid var(--border);
+  cursor: pointer;
+  transition: background 0.1s ease;
+}
+
+.plan-dia:first-child {
+  border-left: none;
+}
+
+.plan-dia.is-finde {
+  background: rgba(0, 0, 0, 0.015);
+}
+
+.plan-dia:hover {
+  background: rgba(125, 80, 186, 0.04);
+}
+
+.plan-dia.is-seleccion {
+  background: var(--star-bg);
+}
+
+.plan-dia-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 4px;
+  font-size: 0.85rem;
+  font-weight: 500;
+  border-radius: 12px;
+}
+
+.plan-dia.is-fuera .plan-dia-num {
+  color: var(--done);
+}
+
+.plan-dia.is-hoy .plan-dia-num {
+  color: #fff;
+  background: var(--primary);
+}
+
+/* La barra de un objetivo: un único "evento" de varios días. Si sigue en
+   la semana de antes o en la de después, ese lado va sin redondear. */
+.plan-evento {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  margin: 0 4px;
+  padding: 3px 8px;
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1.3;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--plan-fg, var(--cat-general-text));
+  background: var(--plan-bg, var(--cat-general-bg));
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: filter 0.1s ease;
+}
+
+/* Asas de los extremos: estirar el inicio o el fin arrastrando (con ratón;
+   en táctil no se ven) */
+.plan-evento-asa {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: ew-resize;
+}
+
+.plan-evento-asa.is-inicio {
+  left: 0;
+}
+
+.plan-evento-asa.is-fin {
+  right: 0;
+}
+
+@media (hover: none) {
+  .plan-evento-asa {
+    display: none;
+  }
+}
+
+/* Mientras se arrastra: la barra levantada y el cursor fijo en toda la
+   página (si no, cambia según lo que haya debajo) */
+.plan-evento.is-arrastrando {
+  z-index: 2;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+}
+
+body.is-plan-moviendo,
+body.is-plan-moviendo * {
+  cursor: grabbing !important;
+}
+
+body.is-plan-estirando,
+body.is-plan-estirando * {
+  cursor: ew-resize !important;
+}
+
+/* El icono (diana o documento, en SVG de trazo) en el color del texto de
+   la barra, es decir, el de su categoría */
+.plan-evento-ico {
+  display: inline-block;
+  margin-right: 4px;
+  vertical-align: -0.15em;
+}
+
+.plan-evento-ico svg {
+  display: block;
+  width: 1.1em;
+  height: 1.1em;
+}
+
+/* Protagonista: relleno del color de su categoría. Mantenimiento: en
+   blanco, con borde y texto de ese color. (Objetivo o proyecto lo dice el
+   icono, 🎯 / 📁.) */
+/* Protagonista: además del relleno, el borde rebajado como el de
+   Mantenimiento */
+.plan-evento.is-protagonista {
+  border-color: color-mix(in srgb, var(--plan-fg, var(--cat-general-text)) 25%, transparent);
+}
+
+.plan-evento.is-mantenimiento {
+  background: var(--card);
+  /* El borde, el color de su categoría rebajado (el texto, entero) */
+  border-color: color-mix(in srgb, var(--plan-fg, var(--cat-general-text)) 25%, transparent);
+}
+
+.plan-evento:hover {
+  filter: brightness(0.96);
+}
+
+.plan-evento.is-mantenimiento:hover {
+  background: var(--plan-bg, var(--cat-general-bg));
+  filter: none;
+}
+
+/* El lado cortado va sin redondear, pero con el mismo margen que los
+   extremos de verdad */
+.plan-evento.is-corte-izq {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.plan-evento.is-corte-der {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.plan-evento.is-completado {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+/* Nota debajo del calendario: las entradas son bloques de tiempo */
+.plan-cal-nota {
+  margin-top: 16px;
+  padding: 14px 16px;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--text-soft);
+  background: var(--star-bg);
+  border-radius: 12px;
+}
+
+.plan-cal-nota strong {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--primary-dark);
+  font-weight: 600;
+}
+
+.plan-cal-nota[hidden] {
+  display: none;
+}
+
+/* Pestañas Calendario / Listado */
+#plan-vista-tabs {
+  margin-bottom: 16px;
+}
+
+/* Listado: los bloques Protagonistas / Mantenimiento / En espera (pinta de
+   los de Búsqueda) con filas de objetivos y proyectos mezclados, cada una
+   con su avatar (🎯 o 📁) a la izquierda */
+.plan-item {
+  cursor: pointer;
+}
+
+/* Avatar a la izquierda de la fila: una diana (objetivo) o un documento
+   (proyecto), en SVG de trazo, del color de su categoría y sobre su fondo
+   (sin ella, gris) */
+.plan-item-avatar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin-right: 4px;
+  line-height: 1;
+  color: var(--cat-general-text);
+  background: var(--cat-general-bg);
+  border-radius: 10px;
+}
+
+.plan-item-avatar svg {
+  display: block;
+}
+
+/* Bloque Protagonistas: la card con el fondo del color de su categoría (sin
+   ella, gris) y su borde rebajado; el avatar, en blanco (ver
+   planListadoItemEl) */
+.busqueda-bloque .plan-item.is-protagonista,
+#proyectos-index .plan-item.is-protagonista {
+  background: var(--plan-bg, var(--cat-general-bg));
+  border-color: color-mix(in srgb, var(--plan-fg, var(--cat-general-text)) 25%, transparent);
+}
+
+/* Bloque Mantenimiento: la card blanca con el borde del color de su
+   categoría (sin ella, gris), como su barra en el calendario */
+.busqueda-bloque .plan-item.is-mantenimiento,
+#proyectos-index .plan-item.is-mantenimiento {
+  /* Rebajado, como el de la barra del calendario */
+  border-color: color-mix(in srgb, var(--plan-fg, var(--cat-general-text)) 25%, transparent);
+}
+
+/* En una card de objetivo (Objetivos > Todos) ya hay 10px de hueco */
+.objetivo-item .plan-item-avatar {
+  margin-right: 0;
+}
+
+.plan-item.is-completado .plan-item-avatar {
+  opacity: 0.6;
+}
+
+.plan-item.is-completado .proyecto-text {
+  text-decoration: line-through;
+  color: var(--text-soft);
+}
+
+/* "N periodos" del byline: un calendario en trazo delante y, al pasar por
+   encima, un tooltip con las fechas de cada periodo, una por línea, debajo
+   del texto. El cursor es el de la card (la mano: tocarla la abre). */
+.plan-item-fechas {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: center;
+}
+
+/* La card con el ratón encima va por delante de las de debajo, para que su
+   tooltip no quede tapado por la siguiente */
+.plan-item {
+  position: relative;
+}
+
+.plan-item:hover {
+  z-index: 2;
+}
+
+.plan-item-fechas svg {
+  display: block;
+  flex: 0 0 auto;
+}
+
+.plan-item-fechas::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  z-index: 10;
+  width: max-content;
+  max-width: 260px;
+  padding: 7px 10px;
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.45;
+  white-space: pre-line;
+  color: #fff;
+  background: #1f2937;
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+
+.plan-item-fechas:not([data-tip])::after {
+  content: none; /* "Sin planificar": sin tooltip */
+}
+
+/* La card de un objetivo (Objetivos > Todos) con el ratón encima, por
+   delante de las de debajo, como `.plan-item`, para que no tapen el tooltip */
+#proyectos-index .objetivo-item {
+  position: relative;
+}
+
+#proyectos-index .objetivo-item:hover {
+  z-index: 2;
+}
+
+.plan-item-fechas:hover::after {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* Arriba del Listado: ‹ / la semana (nombre, y debajo número y fechas) / ›
+   centrado, y "Hoy" a la derecha si se está en otra (botones y columnas del
+   paginado del calendario: `plan-cal-pag`, `plan-cal-hoy`) */
+.plan-listado-semana {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.plan-listado-rango {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 190px;
+  line-height: 1.25;
+}
+
+.plan-listado-rango strong {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.plan-listado-rango span {
+  font-size: 0.8rem;
+  color: var(--text-soft);
+}
+
+
+
+.plan-bloque-vacio {
+  font-size: 0.9rem;
+  color: var(--text-soft);
+}
+
+/* Modal */
+.plan-fechas {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.plan-aviso {
+  margin-top: 6px;
+  font-size: 0.85rem;
+  color: var(--text-soft);
+}
+
+.plan-abrir {
+  display: block;
+  width: 100%;
+  margin-top: 20px;
+  padding: 12px;
+  font-family: inherit;
+  font-size: 0.95rem;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.plan-abrir:hover {
+  background: var(--bg);
+}
+
+.plan-abrir + .detail-delete {
+  margin-top: 10px;
+}
+
+#plan-form .detail-delete {
+  display: block;
+  width: 100%;
+}
+
+@media (max-width: 767px) {
+  .plan-cal {
+    --plan-sem-w: 26px;
+  }
+  .plan-semana-num {
+    padding-top: 6px;
+    font-size: 0.6rem;
+  }
+  .plan-cal-mes {
+    min-width: 130px; /* que las flechas no bailen al cambiar de mes */
+    font-size: 1rem;
+  }
+  .plan-cal-dias span {
+    padding: 6px 2px;
+    text-align: center;
+    font-size: 0.65rem;
+  }
+  .plan-semana {
+    min-height: 80px;
+  }
+  .plan-dia {
+    padding: 4px 2px;
+    text-align: center;
+  }
+  .plan-dia-num {
+    min-width: 20px;
+    height: 20px;
+    font-size: 0.75rem;
+  }
+  .plan-evento {
+    margin: 0 2px;
+    padding: 2px 4px;
+    font-size: 0.68rem;
+  }
+  .plan-evento-ico {
+    margin-right: 2px;
+  }
 }
