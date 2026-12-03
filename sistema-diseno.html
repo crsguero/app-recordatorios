@@ -882,7 +882,7 @@
               <tr>
                 <td><span class="ds-shadow-demo"></span></td>
                 <td class="ds-col-name"><span class="ds-name">--shadow</span></td>
-                <td class="ds-use">Sombra de tarjetas y elementos flotantes.</td>
+                <td class="ds-use">Sombra de las filas de Planificadas y de elementos flotantes. Las cards de tareas, proyectos y objetivos van sin ella.</td>
                 <td class="ds-val">0 1px 3px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.04)</td>
                 <td class="ds-val">0 1px 3px rgba(0,0,0,.3)</td>
               </tr>
@@ -914,7 +914,9 @@
       </div>
 
       <!-- `proyectos-index`: las reglas de las cards de Proyectos y Objetivos
-           (borde suave, sin sombra, suben al pasar el ratón) cuelgan de él -->
+           (borde suave, sin sombra, suben al pasar el ratón) cuelgan de él.
+           Las de tareas llevan el mismo estilo, pero en su propia clase
+           (`.task-item`, `.hoy-view-item`) -->
       <div id="proyectos-index">
         <div class="ds-panel" data-cards-panel="tareas" role="tabpanel"></div>
         <div class="ds-panel" data-cards-panel="rutinas" role="tabpanel" hidden></div>
@@ -1056,13 +1058,7 @@
         }
         li.appendChild(main);
 
-        if (o.piensos != null && !o.done) {
-          const b = el("button", "piensos-btn" + (o.piensos ? "" : " is-cero"));
-          b.type = "button";
-          b.appendChild(el("span", "piensos-emoji", "🤔"));
-          if (o.piensos) b.appendChild(el("span", "piensos-num", String(o.piensos)));
-          li.appendChild(b);
-        }
+        if (o.piensos != null && !o.done) li.appendChild(piensosBtn(o.piensos));
         if (o.desorden) li.appendChild(el("span", "task-desorden", "🔥"));
         if (!o.noStar && !o.previa) {
           const star = el(
@@ -1074,6 +1070,15 @@
           li.appendChild(star);
         }
         return li;
+      }
+
+      // "🤔 N" de una tarea o de un proyecto (crearPiensosBtn)
+      function piensosBtn(n) {
+        const b = el("button", "piensos-btn" + (n ? "" : " is-cero"));
+        b.type = "button";
+        b.appendChild(el("span", "piensos-emoji", "🤔"));
+        if (n) b.appendChild(el("span", "piensos-num", String(n)));
+        return b;
       }
 
       /* ---------- Rutina en Planificadas (renderPlanned) ---------- */
@@ -1120,7 +1125,20 @@
         return b;
       }
 
+      // "Abrir en una pestaña nueva", delante del ⚙️ (solo en las listas de las
+      // secciones Proyectos y Objetivos)
+      function abrirBtn() {
+        const b = el("button", "proyecto-ajustes proyecto-abrir");
+        b.type = "button";
+        b.title = "Abrir en una pestaña nueva";
+        b.innerHTML =
+          '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+        return b;
+      }
+
       /* ---------- Proyecto (proyectoItemEl) ----------
+         sinAbrir: sin el botón de abrir en una pestaña (Búsqueda).
+         piensos: los 🤔 (0: solo al pasar por encima; sin él, no lleva).
          o: text, byline, motivo (línea propia, pestaña "En espera"),
          empezados (chips en sus huecos, detrás del ⚙️),
          todos (el ⚙️ delante de las chips, que van a la derecha del todo),
@@ -1137,6 +1155,7 @@
         li.appendChild(main);
         const chip = (txt) => el("span", "proyecto-en-listas", txt);
         if (o.empezados) {
+          if (!o.sinAbrir) li.appendChild(abrirBtn());
           li.appendChild(ajustesBtn());
           if (o.desorden) li.appendChild(el("span", "proyecto-desorden", "🔥 Desorden"));
           const slot = el("span", "proyecto-en-listas-slot");
@@ -1151,6 +1170,7 @@
           // "Todos" y las de tipo: el ⚙️ delante y las chips a la derecha del
           // todo, con 6px más de aire hasta el borde
           li.classList.add("is-chips-al-final");
+          if (!o.sinAbrir) li.appendChild(abrirBtn());
           li.appendChild(ajustesBtn());
           if (o.desorden) li.appendChild(el("span", "proyecto-desorden", "🔥 Desorden"));
           if (o.listas) li.appendChild(chip("✅ " + o.listas));
@@ -1176,8 +1196,12 @@
             slot.appendChild(el("span", "proyecto-count", o.count));
             li.appendChild(slot);
           }
+          if (!o.sinAbrir) li.appendChild(abrirBtn());
           li.appendChild(ajustesBtn());
         }
+        // Los 🤔, detrás del ⚙️ y delante de las chips
+        if (o.piensos != null)
+          li.querySelector(".proyecto-ajustes:not(.proyecto-abrir)").after(piensosBtn(o.piensos));
         if (o.star != null) {
           if (o.star) {
             li.classList.add("is-destacado");
@@ -1240,6 +1264,7 @@
           main.appendChild(b);
         }
         li.appendChild(main);
+        if (!o.sinAbrir) li.appendChild(abrirBtn());
         li.appendChild(ajustesBtn());
         return li;
       }
@@ -1906,7 +1931,8 @@
               motivo: "Sin tareas no puede haber ninguna en una lista: activa «Tareas» para usarlo.",
             },
           },
-          { id: "objetivos", label: "Objetivos", on: true }
+          { id: "objetivos", label: "Objetivos", on: true },
+          { id: "piensos", label: "Pensamientos", on: true },
         );
         return {
           label: LABEL[agrupar],
@@ -1931,6 +1957,7 @@
               desorden: e.desorden,
               listas: e.listas ? 2 : 0,
               objetivos: e.objetivos ? 1 : 0,
+              piensos: e.piensos ? 4 : 0,
               byline: partes,
             });
           },
@@ -1963,6 +1990,7 @@
                   },
                 },
                 { id: "objetivos", label: "Objetivos", on: true },
+                { id: "piensos", label: "Pensamientos", on: true },
                 { id: "destacado", label: "Destacado", on: false },
               ],
               pintar: (e) => {
@@ -1981,6 +2009,7 @@
                   desorden: e.desorden,
                   listas: e.listas ? 2 : 0,
                   objetivos: e.objetivos ? 1 : 0,
+                  piensos: e.piensos ? 4 : 0,
                   byline: partes,
                 });
               },
@@ -2032,6 +2061,7 @@
                   },
                 },
                 { id: "objetivos", label: "Objetivos", on: true },
+                { id: "piensos", label: "Pensamientos", on: true },
               ],
               pintar: (e) => {
                 const partes = [];
@@ -2045,6 +2075,7 @@
                   desorden: e.desorden,
                   listas: e.listas ? 2 : 0,
                   objetivos: e.objetivos ? 1 : 0,
+                  piensos: e.piensos ? 4 : 0,
                   byline: partes,
                 });
               },
@@ -2068,7 +2099,7 @@
                   { cls: "proyecto-tipo", text: "Quiero" },
                   { cls: "proyecto-estado", text: e.espera ? "🕑 En espera" : "Empezado" }
                 );
-                return proyecto({ text: "Huerto en la terraza", byline: partes });
+                return proyecto({ text: "Huerto en la terraza", byline: partes, sinAbrir: true });
               },
             },
           ]
@@ -2282,7 +2313,7 @@
                 const partes = [];
                 if (e.subcat) partes.push({ cls: "proyecto-cat", text: "Terraza", cat: "hogar" });
                 partes.push({ cls: "proyecto-estado", text: "En curso" });
-                return objetivo({ text: "Una terraza para estar", prog: e.proyectos ? "1/3" : "", byline: partes });
+                return objetivo({ text: "Una terraza para estar", prog: e.proyectos ? "1/3" : "", byline: partes, sinAbrir: true });
               },
             },
           ]

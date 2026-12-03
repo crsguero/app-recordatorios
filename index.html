@@ -304,6 +304,11 @@
       </div>
     </div>
 
+    <!-- Pestañas abiertas dentro de Proyectos o de Objetivos
+         (pintarProPestanas), por encima de su barra lateral y del contenido; sin ninguna, oculta. Solo
+         escritorio. -->
+    <nav class="pro-pestanas" id="proyectos-pestanas" aria-label="Pestañas abiertas" hidden></nav>
+
     <div class="app-main">
       <!-- Vista: Hoy -->
       <section class="view" id="view-hoy" hidden>
@@ -828,7 +833,8 @@
                 <button type="button" class="header-new-btn" id="proyecto-task-add-btn">
                   + Nueva tarea
                 </button>
-                <!-- Solo en la pestaña "Búsquedas": abre el modal del enlace -->
+                <!-- Solo en las pestañas "Búsquedas" y "Otras aplicaciones":
+                     abre el modal del enlace -->
                 <button
                   type="button"
                   class="header-new-btn"
@@ -853,13 +859,6 @@
                   title="Nuevo texto"
                   hidden
                 >🔤</button>
-                <button
-                  type="button"
-                  class="header-icon-btn"
-                  id="proyecto-apps-btn"
-                  aria-label="Otras aplicaciones"
-                  title="Otras aplicaciones"
-                >🔗</button>
                 <button
                   type="button"
                   class="header-icon-btn"
@@ -903,6 +902,15 @@
             <ul class="apps-list" id="proyecto-busquedas-list"></ul>
             <p class="apps-empty" id="proyecto-busquedas-empty">
               Todavía no hay búsquedas en este proyecto.
+            </p>
+          </div>
+
+          <!-- Pestaña "Otras aplicaciones" (barra lateral): enlaces a Figma,
+               Google Drive… (`apps`). Se crean con el "+ Crear" de la cabecera. -->
+          <div class="proyecto-busquedas" id="proyecto-apps" hidden>
+            <ul class="apps-list" id="proyecto-apps-list"></ul>
+            <p class="apps-empty" id="proyecto-apps-empty">
+              Todavía no hay enlaces en este proyecto.
             </p>
           </div>
 
@@ -1145,7 +1153,9 @@
         </label>
 
         <!-- Rutinas con "Añadir a Hoy": sección de Hoy donde nacen sus
-             repeticiones (opcional; sin ella, "Durante el día"). -->
+             repeticiones (opcional; sin ella, "Durante el día"). Tareas que
+             están en Hoy por "Añadir a Hoy" (también las de App tareas y App
+             lactancia): la sección en la que se ven. -->
         <div id="detail-hoysec-wrap" hidden>
           <h3 class="detail-section-label">Sección de Hoy</h3>
           <select id="detail-hoysec" class="date-mode" aria-label="Sección de Hoy"></select>
@@ -1944,6 +1954,16 @@
       <div class="proyecto-objetivos" id="proyecto-detail-objetivos" hidden></div>
       <select id="proyecto-detail-objetivo-add" class="date-mode"></select>
 
+      <!-- 🤔 Pensamientos: los mismos que suma el botón de su fila -->
+      <div class="detail-piensos proyecto-detail-switch">
+        <span class="hoy-switch-text">Pensamientos</span>
+        <div class="detail-piensos-ctrl">
+          <button type="button" class="detail-piensos-btn" id="proyecto-piensos-menos" aria-label="Quitar un pensamiento">−</button>
+          <span class="detail-piensos-num" id="proyecto-piensos-num">🤔 0</span>
+          <button type="button" class="detail-piensos-btn" id="proyecto-piensos-mas" aria-label="Añadir un pensamiento">+</button>
+        </div>
+      </div>
+
       <!-- Destacado: lo mismo que la ☆/★ de su fila en el índice -->
       <label class="hoy-switch hoy-switch-wide proyecto-detail-switch">
         <span class="hoy-switch-text">Destacado</span>
@@ -1980,31 +2000,6 @@
   </div>
 
   <!-- Historial de una tarea de "Hoy": veces completada por semana -->
-  <!-- Panel lateral de un proyecto: sus enlaces a otras aplicaciones -->
-  <div class="detail-overlay" id="proyecto-apps-overlay" hidden>
-    <div class="detail-panel" role="dialog" aria-modal="true" aria-labelledby="proyecto-apps-title">
-      <header class="detail-header">
-        <button class="detail-close" id="proyecto-apps-close" type="button" aria-label="Cerrar">‹ Volver</button>
-      </header>
-
-      <div class="detail-body">
-        <h2 class="detail-panel-title" id="proyecto-apps-title">Otras aplicaciones</h2>
-
-        <ul class="apps-list" id="proyecto-apps-list"></ul>
-        <p class="apps-empty" id="proyecto-apps-empty">
-          Todavía no hay enlaces en este proyecto.
-        </p>
-      </div>
-
-      <!-- Fuera del cuerpo (que es el que desplaza): así se queda abajo -->
-      <div class="apps-footer">
-        <button type="button" class="apps-new-btn" id="proyecto-apps-new-btn">
-          Crear
-        </button>
-      </div>
-    </div>
-  </div>
-
   <div class="detail-overlay" id="hoy-stats-overlay" hidden>
     <div class="detail-panel" role="dialog" aria-modal="true" aria-label="Veces completada por semana">
       <header class="detail-header">

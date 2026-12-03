@@ -49,7 +49,7 @@ En espera (Subtareas, Proyecto, Fecha, Motivo, Desorden, que depende de
 Proyecto, Destacada y Proyecto destacado, que depende de Proyecto; todos
 encendidos al entrar menos los dos de destacado), Hoy (Subtareas,
 encendido al entrar, Proyecto, Pospuesta y Completada) y Agenda (Subtareas y Hoy, encendidos al entrar,
-Proyecto y Completada; sin Pospuesta, que en la Agenda no se ve). Las hay en Proyectos > Empezados (Subcategoría, Tareas, Desorden,
+Proyecto y Completada; sin Pospuesta, que en la Agenda no se ve). En Proyectos, las de Empezados, Todos, Pestañas de tipo y En espera llevan además Pensamientos (🤔, encendido al entrar). Las hay en Proyectos > Empezados (Subcategoría, Tareas, Desorden,
 En listas, Objetivos y Destacado; Destacado apagado al entrar; sin Tareas,
 el byline no lleva progreso, y En listas se apaga y se deshabilita, con un ⓘ
 cuyo tooltip explica por qué), Proyectos > Todos (una card por cada
@@ -640,6 +640,15 @@ llevan.
   listas con filtro); por eso sale también en sus widgets de Tiempo libre.
   No sale en el Inbox, En espera, Destacadas, Hoy ni la Agenda.
 - No cambia el orden de la lista. Código: `sumarPensamiento(id, delta)`.
+- **También en los proyectos**: cada fila del índice (`proyectoItemEl`: todas
+  las pestañas de Proyectos y la Lista de un objetivo) que no esté Completada
+  lleva el mismo botón, detrás del ⚙️ y delante de las chips (a 0, solo al
+  pasar el ratón). Se guarda en el proyecto, `pensamientos`. En sus ajustes,
+  encima de Destacado, la fila Pensamientos con − / 🤔 N / +
+  (`renderProyectoPiensos`). No cambia el orden, no sale en Búsqueda,
+  Planificación ni los post-it, y es independiente de los de sus tareas.
+  Código: `sumarPensamientoProyecto(id, delta)`; comunes a los dos,
+  `crearPiensosBtn`, `cambiarPensamientos` y `saltoPiensos`.
 
 ### Inbox (tareas sin tipo)
 
@@ -1057,10 +1066,73 @@ rutina; quitar "Añadir a Hoy" lo borra.
   sección o el "Añadir a Hoy" de la rutina, o que lleguen rutinas de la nube,
   repinta Hoy.
 - En Hoy, la copia con sección se pinta en esa sección y no en "Durante el
-  día" (`hoySeccionDeTarea`; `hoyPinnedEntries` la deja fuera): en su propia
-  lista (`hoy-rutinas-list`), delante de los ítems de la sección y fuera de
-  su arrastre, con la fila de "Durante el día", y cuenta en su progreso
-  (las pospuestas, no). Si la sección se borra, vuelve a "Durante el día".
+  día" (`hoySeccionDeTarea`; `hoyPinnedEntries` la deja fuera), con la fila
+  de "Durante el día", y cuenta en su progreso (las pospuestas, no). Si la
+  sección se borra, vuelve a "Durante el día".
+
+### Orden de las rutinas dentro de una sección de Hoy
+
+Los ítems propios de la sección y las rutinas (y las de App tareas / App
+lactancia) que van a ella se pintan en **una sola lista**
+(`ul.hoy-items-list`, cada fila con `hoy-mix-item`), en el orden que da
+`hoySeccionMezcla(sec, secItems, secRutinas)`:
+
+- **Fuera del modo edición**, las rutinas llevan el asa ⠿ (`day-handle`,
+  como en "Durante el día") y se arrastran (`enableReorder` con `onCommit`):
+  entre sí y **entre medias de los ítems propios**, que aquí no tienen asa y
+  no se mueven. Al soltar se guarda en la sección **`orden`**: las claves de
+  la lista en su orden (`hoyOrdenClave`: el id de la tarea o, en las de otras
+  apps, su clave de `hoyFijadas`, porque el id de App tareas es su posición).
+  Va con `hoySections` (nodo de Hoy), y una sección con `orden` ya no cuenta
+  como "Hoy vacío" (`hoyIsEmpty`).
+- Los **ítems propios** siguen siempre su orden de `hoy` (el del modo
+  edición). De `orden` solo se saca, para cada rutina, **detrás de qué ítem
+  propio** quedó (el último propio que siga en la sección antes de ella), así
+  que reordenar los propios en modo edición se lleva con ellos las rutinas
+  que tienen detrás. Una rutina nueva (sin sitio en `orden`) va arriba del
+  todo.
+- **En modo edición** las rutinas se ven en su sitio, sin asa: allí solo se
+  arrastran los propios (`enableHoyItemsDrag`).
+
+### Sección de Hoy de una tarea (moverla desde su panel)
+
+El mismo campo **Sección de Hoy** (`detail-hoysec`) sale en el panel de
+**cualquier tarea que esté en Hoy por "Añadir a Hoy"**: la copia de una
+rutina, una fijada a mano y las de App tareas y App lactancia que su app
+manda a Hoy (o que se fijaron aquí; no las de "Antes de la próxima
+extracción", que ya tienen su sección). Lo pinta `renderDetailHoySecTarea`,
+colgado de `renderDetailPostpone` (sale y se va con "Posponer a mañana",
+`taskEnDuranteElDia`). Cambiarlo mueve la tarea de sección en Hoy al momento.
+
+- **Las nuestras**: en la tarea, `hoySeccion`. Elegir "Durante el día" en una
+  copia cuya rutina tiene sección guarda `hoySeccion: "auto-dia"`
+  (`HOY_AUTO_ID`), para que no la recoja en vivo la de su rutina; si no, se
+  borra el campo. Quitar "Añadir a Hoy" a la tarea lo borra también.
+- **Las de otras apps**: no admiten campos nuestros, así que va en su
+  registro de `hoyFijadas`, como el posponer: campo **`s`**
+  (`setFijadaSeccion`, `fijadaSeccionOf`, `fijadaSeccionAt`;
+  `fijadaConCampos` lo conserva). Quitarle el fijado borra el registro, y
+  con él la sección.
+- `hoySeccionDeTarea` resuelve las dos; una sección borrada cae en
+  "Durante el día".
+
+### Quitar de Hoy una tarea que va sola
+
+El interruptor **"Añadir a Hoy"** del panel se ofrece también en las tareas
+que van a Hoy solas, y apagarlo las saca de Hoy: siguen en **Rutinas**, que
+las enseña estén o no en Hoy.
+
+- **Copia de una rutina**: antes se ocultaba si la rutina lo llevaba puesto;
+  ahora sale siempre. Apagarlo borra su `hoyDia` (y su `hoySeccion`): solo
+  esa copia; la siguiente vuelve a nacer en Hoy.
+- **App tareas / App lactancia** que su app manda a Hoy (`externAutoHoyApp` =
+  `lactAutoHoy || atAutoHoy`): apagarlo apunta `x` en su registro de
+  `hoyFijadas` (`setFijadaQuitada`, `fijadaQuitadaOf`; quita antes el fijado
+  y lo demás del registro), y **`externAutoHoy` ya no la da por buena**: lo
+  usan `hoyPinnedTasks`, `isEnHoy` y `taskEnDuranteElDia`. Encenderlo quita
+  la `x`. Es por ocurrencia (la clave de App tareas lleva la fecha), así que
+  la siguiente vuelve a Hoy. Lo que su app dice sin mirar la `x` es
+  `externAutoHoyApp`.
 
 Sus repeticiones lo muestran en **solo lectura**, debajo de "Repetir" y encima
 de "Nota". **No se copia en la tarea:** se lee en vivo de la rutina
@@ -1330,6 +1402,51 @@ sombra ligera (sin movimiento con `prefers-reduced-motion`). Mientras se
 arrastra un proyecto, este conserva su sombra y las de debajo no reaccionan.
 Era el estilo de Empezados y Todos (la clase `is-cards-suaves`, retirada): las
 reglas cuelgan ahora de `#proyectos-index .proyecto-item` / `.objetivo-item`.
+
+**Las cards de tareas llevan el mismo estilo** en toda la app (listas, Inbox,
+En espera, Rutinas, Agenda, Hoy, Tiempo libre, Búsqueda, tablero y Listado de
+un proyecto, Tareas de un objetivo): `.task-item` y las propias de Hoy,
+`.hoy-view-item`, junto a `.task-item` en `styles.css`. Las previstas de la
+Agenda (`is-previa`) conservan su borde punteado, y las de App tareas
+(`is-external`), que no se abren, no suben. Las filas de **Planificadas**
+(`.planned-item`) no cambian: borde y sombra de antes.
+
+## Pestañas dentro de Proyectos y de Objetivos
+
+Como las de un navegador, pero dentro de la sección, 📁 Proyectos o 🎯
+Objetivos, **cada una con las suyas** (solo escritorio). Cada fila
+(`proyectoItemEl`, `objetivoItemEl`) lleva, delante del ⚙️ y como él solo al
+pasar por encima, un botón **"Abrir en una pestaña nueva"** (`proPestanaBtn`,
+`proyecto-ajustes proyecto-abrir`). También en la Lista de un objetivo (abre
+el proyecto en una pestaña de Objetivos, con su "‹ Objetivo"); no en Búsqueda
+ni en Planificación.
+
+- Sin pestañas no hay barra. La primera vez se crean **dos**: primero la
+  **lista** desde la que se tocó ("📁 Empezados", "🎯 En curso") y detrás la
+  de lo abierto, a la que se pasa. Las siguientes van al final. Si ya tiene
+  pestaña en esa sección, se va a ella.
+- Barra `proyectos-pestanas` (`pro-pestanas`, común a las dos), fija arriba
+  del todo, **por encima de la barra lateral** de la sección y del contenido
+  (a la derecha del rail); `is-con-pestanas` en `#app-root` los baja sus
+  44px. Cada una con su ×. Cerrar la de delante pasa a la de su izquierda; al
+  quedar una sola, la barra se va y se sigue donde se está.
+- Cada una guarda su vista (`view`: en Objetivos, Todos, En curso…), lista
+  (`sel`), plazo, proyecto, objetivo, la página de dentro de cada uno, a qué
+  objetivo vuelve el "‹" y el scroll. Navegar con una delante la cambia **a
+  ella** ("‹ Proyectos" la convierte en la lista); los "Agrupar por:", los
+  filtros y los plegados son comunes a todas.
+- Al volver a la sección desde otra se vuelve a la pestaña como se dejó. Un
+  proyecto u objetivo abierto desde fuera va a su pestaña o, con pestañas
+  abiertas, a una nueva (`entrarEnProPestana`, en `activateView`). Sin
+  pestañas, todo como siempre.
+- Cambiar de pestaña no añade historial (`replaceState`). Se guardan en
+  `sessionStorage` (`recordatorios-pestanas`): sobreviven a recargar, no a
+  cerrar la ventana; ni se sincronizan ni van en la copia. Borrar un proyecto
+  o un objetivo quita las suyas.
+- Código: `proPestanas` (por sección), `apuntarProPestana` (lo que se ve → la
+  pestaña; en cada `renderProyectosTabs`), `cargarProPestana` (al revés),
+  `irAProPestana`, `abrirEnProPestana(proyectoId, objetivoId)`,
+  `cerrarProPestana`, `pintarProPestanas`.
 
 ## Pestaña "Objetivos"
 
@@ -2034,12 +2151,13 @@ proyecto tal cual. Lo pinta `renderProyectosTabs`. En escritorio el
 "‹ Proyectos" de la cabecera de la página (`proyecto-tasks-back`) se oculta,
 porque ya está en la barra; en móvil, que no tiene barra, se queda.
 
-Sus pestañas son Plan de proyecto, un divisor (`app-nav-sep`), Tareas y
-Búsquedas. Las dos últimas llevan contador (`nav-count`, como las listas del
-rail): Tareas, solo las **pendientes** del proyecto (`proyectoTasks`, sin
-completadas); Búsquedas, todas las suyas. A diferencia del rail, sale también
+Sus pestañas son Plan de proyecto, un divisor (`app-nav-sep`), Tareas,
+Búsquedas y Otras aplicaciones. Las tres últimas llevan contador (`nav-count`,
+como las listas del rail): Tareas, solo las **pendientes** del proyecto
+(`proyectoTasks`, sin completadas); Búsquedas y Otras aplicaciones, todos sus
+enlaces. A diferencia del rail, sale también
 a 0.
-`renderProyectoBusquedas` repinta la barra para que el de Búsquedas siga al
+`renderProyectoBusquedas` / `renderProyectoApps` repintan la barra para que su contador siga al
 crear o borrar una.
 
 ## Vista "Listado" de la pestaña Tareas de un proyecto
@@ -2110,23 +2228,36 @@ cursiva, listas con puntos y numeradas, y enlaces. Sin lista de casillas.
 
 ## Pestaña "Búsquedas" de un proyecto
 
-Última pestaña de la barra lateral del proyecto, debajo de "Tareas"
-(`proyectoPagina`: `"plan"` | `"tareas"` | `"busquedas"`, en memoria; cada
+Pestaña de la barra lateral del proyecto, debajo de "Tareas"
+(`proyectoPagina`: `"plan"` | `"tareas"` | `"busquedas"` | `"apps"`, en memoria; cada
 proyecto se abre por el Plan). Guarda conversaciones con un asistente: título, enlace y
 aplicación (**ChatGPT** o **Claude**, `APPS_BUSQUEDA`, con su logo en SVG).
 
 - Se guardan en el proyecto, en `busquedas` (`{id, title, url, app}`, como
-  `apps`), y se pintan con la misma lista que "Otras aplicaciones"
+  `apps`), y se pintan con la misma lista que la pestaña "Otras aplicaciones"
   (`pintarEnlaces`): logo, título, ↗ (pestaña nueva) y 🗑.
 - En esa pestaña, la cabecera cambia "+ Nueva tarea" por **"+ Crear"**
   (`proyecto-busqueda-add-btn`) y se ocultan las pestañas Diagrama/Listas y los
   botones del lienzo (`renderProyectoTasks`).
 - "+ Crear" abre el **mismo modal** que "Otras aplicaciones"
   (`openProyectoAppNew(campo)`, `DESTINOS_ENLACE`): cambia su título y las
-  aplicaciones que ofrece. `appEnlace` busca en los dos catálogos.
+  aplicaciones que ofrece. `appEnlace` busca en todos los catálogos.
 - **Solo escritorio**: en móvil no hay barra lateral, así que no se llega.
 
-## Panel "Otras aplicaciones" (Proyectos)
+## Pestaña "Otras aplicaciones" de un proyecto
+
+La última de la barra lateral del proyecto, debajo de Búsquedas
+(`proyectoPagina` `"apps"`; `proyecto-apps` en `index.html`). Funciona igual
+que Búsquedas: misma lista (`pintarEnlaces`), mismo "+ Crear" de la cabecera
+(`proyecto-busqueda-add-btn`, que abre el modal con el campo de la pestaña
+delante) y su contador. Título, enlace y aplicación: **Figma**, **Google
+Drive** u **OneDrive** (`APPS_ENLACE`, con su logo en SVG). **Solo escritorio.**
+
+Antes era un **panel lateral** que se abría con un 🔗 en la cabecera del
+proyecto (`proyecto-apps-overlay`, `proyecto-apps-btn`); se quitó. Usa el mismo
+campo, `apps`, así que los enlaces que ya había salen aquí. **Notion** ya no se
+ofrece al crear, pero sus enlaces guardados se pintan con su logo
+(`APPS_RETIRADAS`, que también mira `appEnlace`).
 
 Enlaces de un proyecto a otras herramientas (`apps`, `renderProyectoApps`). Es
 el **único** sitio de los enlaces de un proyecto: el listado no enseña ninguno

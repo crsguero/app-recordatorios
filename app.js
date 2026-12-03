@@ -133,7 +133,7 @@
   let objetivoVuelta = null;
   let proyectoTasksTab = "grafo"; // "grafo" | "lista" | "listado" (no se persiste)
   // Pestaña de la barra lateral del proyecto abierto: "plan" | "tareas" |
-  // "busquedas" (no se persiste). Cada proyecto se abre por "plan"; en móvil,
+  // "busquedas" | "apps" (no se persiste). Cada proyecto se abre por "plan"; en móvil,
   // que no tiene barra lateral para cambiar de pestaña, por "tareas".
   function proyectoPaginaInicial() {
     return window.matchMedia("(max-width: 767px)").matches ? "tareas" : "plan";
@@ -1198,8 +1198,14 @@
   // Si la copia de una rutina no la trae (la creó un dispositivo o una
   // pestaña con una versión anterior de la app, que no la copiaba), se toma
   // en vivo la de su rutina, mientras esta siga con "Añadir a Hoy".
+  // Las de App tareas y App lactancia la guardan en su registro de
+  // `hoyFijadas` (`s`), porque no admiten campos nuestros. En una nuestra,
+  // `hoySeccion` = HOY_AUTO_ID es "Durante el día" elegido a mano en su panel
+  // (para que no la recoja la sección de su rutina).
   function hoySeccionDeTarea(t) {
-    if (!t || !t.hoyDia) return null;
+    if (!t) return null;
+    if (t._lact || t._at) return hoySeccionPropia(fijadaSeccionOf(t));
+    if (!t.hoyDia) return null;
     if (t.hoySeccion) return hoySeccionPropia(t.hoySeccion);
     const p = plannedOf(t);
     return p && p.addToHoy ? hoySeccionPropia(p.hoySeccion) : null;
@@ -1678,7 +1684,8 @@
       (s, i) =>
         s.id === HOY_DEFAULT_SECTIONS[i].id &&
         s.name === HOY_DEFAULT_SECTIONS[i].name &&
-        !s.collapsed // colapsar una sección ya es un ajuste que hay que guardar
+        !s.collapsed && // colapsar una sección ya es un ajuste que hay que guardar
+        !s.orden // y colocar en ella las rutinas, también
     );
   }
 
@@ -2021,13 +2028,46 @@
     const e = findTaskEntry(id);
     if (!e) return;
     const d = delta || 1;
-    const n = Math.max(0, (e.item.pensamientos || 0) + d);
-    if (n) e.item.pensamientos = n;
-    else delete e.item.pensamientos;
+    cambiarPensamientos(e.item, d);
     e.ctx.save();
     renderAllLists();
     if (openTaskId === id) renderDetailPiensos(e.item);
-    if (d < 0) return;
+    if (d > 0) saltoPiensos(id);
+  }
+
+  // Suma `d` al dueño (una tarea o un proyecto), sin bajar de 0
+  function cambiarPensamientos(dueno, d) {
+    const n = Math.max(0, (dueno.pensamientos || 0) + d);
+    if (n) dueno.pensamientos = n;
+    else delete dueno.pensamientos;
+  }
+
+  // El botón "🤔 N" de una fila, de una tarea o de un proyecto
+  function crearPiensosBtn(dueno, alTocar) {
+    const n = dueno.pensamientos || 0;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "piensos-btn" + (n ? "" : " is-cero");
+    btn.dataset.id = dueno.id;
+    btn.title = n
+      ? n + (n === 1 ? " pensamiento" : " pensamientos") + " · Añadir otro"
+      : "Añadir un pensamiento";
+    btn.setAttribute("aria-label", btn.title);
+    const emoji = document.createElement("span");
+    emoji.className = "piensos-emoji";
+    emoji.textContent = "🤔";
+    btn.appendChild(emoji);
+    if (n) {
+      const num = document.createElement("span");
+      num.className = "piensos-num";
+      num.textContent = n;
+      btn.appendChild(num);
+    }
+    btn.addEventListener("click", alTocar);
+    return btn;
+  }
+
+  function saltoPiensos(id) {
     document
       .querySelectorAll('.piensos-btn[data-id="' + id + '"]')
       .forEach((b) => {
@@ -2377,7 +2417,13 @@
     return !!(p && p.addToHoy);
   }
   // ¿Va sola a "Durante el día" porque lo dice su app (lactancia o App tareas)?
+  // Salvo que se haya quitado de Hoy desde su panel (`x` en su registro de
+  // `hoyFijadas`): eso manda sobre lo que diga su app.
   function externAutoHoy(task) {
+    return externAutoHoyApp(task) && !fijadaQuitadaOf(task);
+  }
+  // Lo que dice su app, sin mirar si se quitó aquí
+  function externAutoHoyApp(task) {
     return lactAutoHoy(task) || atAutoHoy(task);
   }
   // Fecha que la tarea tiene puesta en App tareas (`addedDate`, ISO). Se pinta
@@ -3551,7 +3597,13 @@
   detailAddHoy.addEventListener("change", () => {
     // Tarea de otra app: la marca no cabe en ella, va a nuestro `hoyFijadas`.
     if (openExternTask) {
-      setHoyFijada(openExternTask, detailAddHoy.checked);
+      const on = detailAddHoy.checked;
+      if (externAutoHoyApp(openExternTask)) {
+        // La manda a Hoy su app: apagarlo la quita de Hoy con la marca `x`
+        // (y sin fijado ni lo demás de su registro); encenderlo la devuelve.
+        if (!on) setHoyFijada(openExternTask, false);
+        setFijadaQuitada(openExternTask, !on);
+      } else setHoyFijada(openExternTask, on);
       renderDetailPostpone(openExternTask); // deja de estar fijada → sin posponer
       // Sigue en Destacadas y en Rutinas, pero ahí se le pone (o se le quita)
       // el distintivo de Hoy, así que hay que repintarlas también.
@@ -3572,7 +3624,10 @@
     }
     // Al dejar de estar en "Durante el día" el posponer sobra: se quita, para
     // que no reaparezca puesto si se vuelve a fijar más adelante.
-    if (!esRutina && !detailAddHoy.checked) delete entity.postponedOn;
+    if (!esRutina && !detailAddHoy.checked) {
+      delete entity.postponedOn;
+      delete entity.hoySeccion; // su sección de Hoy, igual
+    }
     if (!esRutina) renderDetailPostpone(entity);
     saveOpen();
     // Una tarea fijada sale de "Cuanto antes" y entra en Hoy, así que hay que
@@ -3594,6 +3649,29 @@
       detailHoySecWrap.hidden = true;
       return;
     }
+    llenarHoySecSelect();
+    detailHoySec.value = hoySeccionPropia(item.hoySeccion) ? item.hoySeccion : "";
+    detailHoySecWrap.hidden = false;
+  }
+
+  // "Sección de Hoy" de una tarea que está en Hoy por "Añadir a Hoy": la
+  // copia de una rutina, una fijada a mano o una de App tareas / App
+  // lactancia que su app manda a Hoy (las de "Antes de la próxima
+  // extracción" no: ya tienen su sección). Mueve la tarea de sección en Hoy.
+  function renderDetailHoySecTarea(task) {
+    if (!detailHoySecWrap) return;
+    const externa = task._lact || task._at;
+    if (!taskEnDuranteElDia(task) || (externa && !hoyExternKey(task))) {
+      detailHoySecWrap.hidden = true;
+      return;
+    }
+    llenarHoySecSelect();
+    const sec = hoySeccionDeTarea(task);
+    detailHoySec.value = sec ? sec.id : "";
+    detailHoySecWrap.hidden = false;
+  }
+
+  function llenarHoySecSelect() {
     detailHoySec.innerHTML = "";
     const def = document.createElement("option");
     def.value = "";
@@ -3605,13 +3683,34 @@
       op.textContent = s.name;
       detailHoySec.appendChild(op);
     });
-    detailHoySec.value = hoySeccionPropia(item.hoySeccion) ? item.hoySeccion : "";
-    detailHoySecWrap.hidden = false;
   }
 
   if (detailHoySec)
     detailHoySec.addEventListener("change", () => {
-      if (openPlannedId === null) return;
+      const v = detailHoySec.value;
+      // Tarea de otra app: en nuestro registro de `hoyFijadas`
+      if (openExternTask) {
+        setFijadaSeccion(openExternTask, v);
+        renderHoyView();
+        return;
+      }
+      // Tarea nuestra (no rutina): en la propia tarea
+      if (openPlannedId === null) {
+        const task = getOpenTask();
+        if (!task) return;
+        if (v) task.hoySeccion = v;
+        else {
+          // "Durante el día": si su rutina tiene sección, hay que decirlo
+          // (si no, la recogería en vivo); si no, basta con no tener campo.
+          const p = plannedOf(task);
+          if (p && p.addToHoy && hoySeccionPropia(p.hoySeccion))
+            task.hoySeccion = HOY_AUTO_ID;
+          else delete task.hoySeccion;
+        }
+        saveOpenTask();
+        renderAllLists();
+        return;
+      }
       const entity = getOpenEntity();
       if (!entity) return;
       if (detailHoySec.value) entity.hoySeccion = detailHoySec.value;
@@ -4191,9 +4290,10 @@
     // rutina que lleva el ajuste puesto: ahí se decide en la otra app.
     renderDetailInstr("none"); // las instrucciones son de nuestras rutinas
     if (detailNewOcc) detailNewOcc.hidden = true; // no es una rutina nuestra
-    detailAddHoyWrap.hidden = !hoyExternKey(task) || lactAutoHoy(task);
+    // Se ofrece también si la manda a Hoy su app: apagarlo la quita de Hoy
+    detailAddHoyWrap.hidden = !hoyExternKey(task);
     renderDetailHoySec(null); // solo en rutinas
-    detailAddHoy.checked = isHoyFijada(task) || lactAutoHoy(task);
+    detailAddHoy.checked = isHoyFijada(task) || externAutoHoy(task);
     renderDetailPostpone(task);
     detailEsperaWrap.hidden = true; // no es nuestra: no se puede apartar
     document.getElementById("detail-piensos-wrap").hidden = true;
@@ -4230,9 +4330,10 @@
     renderDetailInstr("notas", notas.html, notas.task);
     if (detailNewOcc) detailNewOcc.hidden = true; // no es una rutina nuestra
     // Donde ya lo manda su plantilla de App tareas, se oculta: se decide allí.
-    detailAddHoyWrap.hidden = !hoyExternKey(task) || atAutoHoy(task);
+    // Se ofrece también si la manda a Hoy su app: apagarlo la quita de Hoy
+    detailAddHoyWrap.hidden = !hoyExternKey(task);
     renderDetailHoySec(null); // solo en rutinas
-    detailAddHoy.checked = isHoyFijada(task) || atAutoHoy(task);
+    detailAddHoy.checked = isHoyFijada(task) || externAutoHoy(task);
     renderDetailPostpone(task);
     detailEsperaWrap.hidden = true; // no es nuestra: no se puede apartar
     document.getElementById("detail-piensos-wrap").hidden = true;
@@ -4262,10 +4363,9 @@
     detailProjectWrap.hidden = true;
     detailStateWrap.hidden = true;
     detailCatWrap.hidden = true;
-    // "Añadir a Hoy": fija esta tarea en "Durante el día". En la copia de una
-    // rutina que ya lo lleva puesto no se ofrece: ahí lo manda la rutina y
-    // todas sus repeticiones nacen en Hoy, así que el interruptor solo
-    // confundiría.
+    // "Añadir a Hoy": fija esta tarea en Hoy. En la copia de una rutina que
+    // nace en Hoy también se ofrece: apagarlo saca de Hoy solo esa copia (la
+    // siguiente vuelve a nacer allí) y se sigue viendo en Rutinas.
     const rutinaDeTask = plannedOf(task);
     // Las instrucciones de la rutina, en solo lectura (se editan en la rutina)
     renderDetailInstr(
@@ -4275,7 +4375,9 @@
     );
     // "Crear ocurrencia" es de la rutina, no de una de sus repeticiones
     if (detailNewOcc) detailNewOcc.hidden = true;
-    detailAddHoyWrap.hidden = !!(rutinaDeTask && rutinaDeTask.addToHoy);
+    // Se ofrece siempre: en una copia de rutina que nace en Hoy, apagarlo la
+    // saca de Hoy (solo a ella) y se queda en Rutinas.
+    detailAddHoyWrap.hidden = false;
     renderDetailHoySec(null); // solo en rutinas
     detailAddHoy.checked = !!task.hoyDia;
     renderDetailPostpone(task);
@@ -4389,6 +4491,9 @@
   function renderDetailPostpone(task) {
     detailPostponeWrap.hidden = !taskEnDuranteElDia(task);
     detailPostpone.checked = isTaskPostponed(task);
+    // Con una tarea, también su "Sección de Hoy" (con null, el de la rutina
+    // lo pinta `renderDetailHoySec`)
+    if (task) renderDetailHoySecTarea(task);
   }
 
   function moveTaskToList(target) {
@@ -5486,26 +5591,7 @@
     // primero desde el panel).
     let piensosBtn = null;
     if (o.piensos && !task.done && !esAutomatica) {
-      const n = task.pensamientos || 0;
-      piensosBtn = document.createElement("button");
-      piensosBtn.type = "button";
-      piensosBtn.className = "piensos-btn" + (n ? "" : " is-cero");
-      piensosBtn.dataset.id = task.id;
-      piensosBtn.title = n
-        ? n + (n === 1 ? " pensamiento" : " pensamientos") + " · Añadir otro"
-        : "Añadir un pensamiento";
-      piensosBtn.setAttribute("aria-label", piensosBtn.title);
-      const emoji = document.createElement("span");
-      emoji.className = "piensos-emoji";
-      emoji.textContent = "🤔";
-      piensosBtn.appendChild(emoji);
-      if (n) {
-        const num = document.createElement("span");
-        num.className = "piensos-num";
-        num.textContent = n;
-        piensosBtn.appendChild(num);
-      }
-      piensosBtn.addEventListener("click", () => sumarPensamiento(task.id));
+      piensosBtn = crearPiensosBtn(task, () => sumarPensamiento(task.id));
     }
 
     // En las listas por día se arrastra desde el asa (como las de Agenda)
@@ -7805,6 +7891,7 @@
       pintarTlEditMode();
     }
     const vistaAntes = currentView;
+    apuntarProPestana(); // dónde se queda la pestaña de la sección, si la hay
     currentView = view;
     // Sección del rail a la que pertenece la vista
     const section = sectionOfView(view);
@@ -7892,6 +7979,11 @@
         proyectosSel = { eje: "objetivos", id: "objetivos" };
       else if (enSeccionObjetivos(vistaAntes))
         restaurarProyectosTab(proyectosTabGuardada);
+      entrarEnProPestana(
+        proyectoOpenId,
+        objetivoOpenId,
+        sectionOfView(vistaAntes) !== section
+      );
       clearProyectoSel();
       renderProyectos();
     }
@@ -9081,30 +9173,48 @@
       }
 
       if (showBody) {
-        // Las de rutinas en su propia lista, para que el arrastre de la
-        // sección (solo de sus ítems) no las toque.
-        if (secRutinas.length) {
-          const ulRut = document.createElement("ul");
-          ulRut.className = "task-list hoy-rutinas-list";
-          secRutinas.forEach((t) => {
-            const li = createTaskItem(t, hoyPinnedOrigin(t), {
-              hideStar: true,
-              sinDestacado: true,
-              hideHoy: true,
-            });
-            if (isTaskPostponed(t)) li.classList.add("is-postponed");
-            ulRut.appendChild(li);
-          });
-          wrap.appendChild(ulRut);
-        }
         const ul = document.createElement("ul");
         // `hoy-items-list` + su sección: es donde se sueltan las tareas al
         // arrastrarlas en modo edición, también desde otra sección
-        // (`enableHoyItemsDrag`).
+        // (`enableHoyItemsDrag`, que solo mueve los ítems propios).
         ul.className = "task-list hoy-items-list";
         ul.dataset.section = sec.id;
-        secItems.forEach((item) => ul.appendChild(hoyViewItem(item)));
+        // Ítems propios y rutinas en una sola lista, mezclados según
+        // `hoySeccionMezcla` (ver allí). Cada fila lleva `hoy-mix-item`;
+        // `idAClave` traduce el id de la fila a su clave de `sec.orden`.
+        const idAClave = {};
+        hoySeccionMezcla(sec, secItems, secRutinas).forEach((e) => {
+          let li;
+          if (e.item) {
+            li = hoyViewItem(e.item);
+            idAClave[e.item.id] = e.item.id;
+          } else {
+            const t = e.task;
+            li = createTaskItem(t, hoyPinnedOrigin(t), {
+              hideStar: true,
+              sinDestacado: true,
+              hideHoy: true,
+              // Se arrastran solo fuera del modo edición (allí se mueven los
+              // propios, entre secciones)
+              dragHandle: !hoyEditMode,
+            });
+            if (isTaskPostponed(t)) li.classList.add("is-postponed");
+            idAClave[li.dataset.id] = hoyOrdenClave(t);
+          }
+          li.classList.add("hoy-mix-item");
+          ul.appendChild(li);
+        });
         wrap.appendChild(ul);
+        // Fuera del modo edición, las rutinas se colocan arrastrando desde su
+        // asa: entre sí y entre medias de los propios, que no se mueven (no
+        // tienen asa aquí). Se guarda el orden de la lista en la sección.
+        if (!hoyEditMode && secRutinas.length)
+          enableReorder(ul, "hoy-mix-item", null, null, "day-handle", (ids) => {
+            const s2 = hoySections.find((x) => x.id === sec.id);
+            if (!s2) return;
+            s2.orden = ids.map((id) => idAClave[id]).filter(Boolean);
+            saveHoy();
+          });
 
         if (secItems.length === 0 && secRutinas.length === 0) {
           const empty = document.createElement("p");
@@ -9122,6 +9232,53 @@
 
   function renderHoy() {
     renderHoyView();
+  }
+
+  // Clave estable de una tarea en el orden de una sección de Hoy. Las de App
+  // tareas no tienen id propio (el de pantalla es su posición), así que las
+  // de otras apps van por la clave de `hoyFijadas`.
+  function hoyOrdenClave(t) {
+    return t._lact || t._at ? hoyExternKey(t) : t.id;
+  }
+
+  /* Orden de una sección propia de Hoy, con sus ítems y las rutinas (y las de
+     App tareas / App lactancia) que van a ella. `sec.orden` guarda las claves
+     en el orden en que se dejaron al arrastrar una rutina. Los ítems propios
+     siguen SIEMPRE su orden de `hoy` (el del modo edición): de `sec.orden`
+     solo se saca, para cada rutina, detrás de qué ítem propio quedó (el
+     último propio que aún esté en la sección antes de ella). Así, reordenar
+     los propios en modo edición arrastra con ellos a las rutinas que tienen
+     detrás. Las rutinas que no están en `sec.orden` (nuevas) van arriba del
+     todo; las de delante de cualquier propio, después de esas. */
+  function hoySeccionMezcla(sec, secItems, secRutinas) {
+    const orden = Array.isArray(sec.orden)
+      ? sec.orden
+      : sec.orden && typeof sec.orden === "object"
+      ? Object.values(sec.orden)
+      : [];
+    const propios = new Set(secItems.map((it) => it.id));
+    const porClave = {};
+    secRutinas.forEach((t) => (porClave[hoyOrdenClave(t)] = t));
+    const detrasDe = {}; // id del propio (o "" = arriba) → rutinas detrás
+    const colocadas = new Set();
+    let ultimo = "";
+    orden.forEach((k) => {
+      if (propios.has(k)) ultimo = k;
+      else if (porClave[k] && !colocadas.has(k)) {
+        (detrasDe[ultimo] = detrasDe[ultimo] || []).push(porClave[k]);
+        colocadas.add(k);
+      }
+    });
+    const out = [];
+    secRutinas.forEach((t) => {
+      if (!colocadas.has(hoyOrdenClave(t))) out.push({ task: t });
+    });
+    (detrasDe[""] || []).forEach((t) => out.push({ task: t }));
+    secItems.forEach((it) => {
+      out.push({ item: it });
+      (detrasDe[it.id] || []).forEach((t) => out.push({ task: t }));
+    });
+    return out;
   }
 
   function toggleSectionCollapse(id) {
@@ -10093,12 +10250,12 @@
     (lactRaw["tareas-mama"] || []).forEach((x, i) => (lactOrden[x.id] = i));
     lactPending()
       .concat(lactDone().filter((t) => t.completedAt === todayISO()))
-      .filter((t) => isHoyFijada(t) || lactAutoHoy(t))
+      .filter((t) => isHoyFijada(t) || externAutoHoy(t))
       .sort((a, b) => lactOrden[a._lact.id] - lactOrden[b._lact.id])
       .forEach((t) => out.push(t));
     atareasPending()
       .concat(atareasDone().filter((t) => fijadaDoneOf(t) === todayISO()))
-      .filter((t) => isHoyFijada(t) || atAutoHoy(t))
+      .filter((t) => isHoyFijada(t) || externAutoHoy(t))
       .sort((a, b) => a._at.index - b._at.index)
       .forEach((t) => out.push(t));
     return out;
@@ -10171,6 +10328,15 @@
   // `a`: el registro existe SOLO para guardar estado (el día en que se pospuso,
   // por ejemplo) de una tarea que va a Hoy porque lo dice su propia app, no
   // porque la fijáramos aquí. No cuenta como fijado.
+  // `s`: la sección propia de Hoy elegida en su panel (sin ella, "Durante el
+  // día"; ver `hoySeccionDeTarea`)
+  function fijadaSeccionAt(x) {
+    return x && typeof x === "object" && x.s ? x.s : null;
+  }
+  // `x`: quitada de Hoy desde su panel, aunque su app la mande allí
+  function fijadaQuitadaAt(x) {
+    return !!(x && typeof x === "object" && x.x);
+  }
   function fijadaIsAuto(x) {
     return !!(x && typeof x === "object" && x.a);
   }
@@ -10226,12 +10392,16 @@
   function fijadaConCampos(actual, key, campos) {
     const d = "d" in campos ? campos.d : fijadaDoneAt(actual);
     const p = "p" in campos ? campos.p : fijadaPostponedAt(actual);
+    const sec = "s" in campos ? campos.s : fijadaSeccionAt(actual);
+    const quitada = "x" in campos ? campos.x : fijadaQuitadaAt(actual);
     const auto = actual ? fijadaIsAuto(actual) : true;
-    if (!d && !p) return auto ? null : key;
+    if (!d && !p && !sec && !quitada) return auto ? null : key;
     const reg = { k: key };
     if (auto) reg.a = 1;
     if (d) reg.d = d;
     if (p) reg.p = p;
+    if (sec) reg.s = sec;
+    if (quitada) reg.x = 1;
     return reg;
   }
 
@@ -10265,6 +10435,30 @@
     const key = hoyExternKey(task);
     if (key) setFijadaCampos(key, { p: iso || null });
   }
+  // Quitada de Hoy (o devuelta) una de otra app que su app manda a Hoy
+  function setFijadaQuitada(task, on) {
+    const key = hoyExternKey(task);
+    if (key) setFijadaCampos(key, { x: on ? 1 : null });
+  }
+  function fijadaQuitadaOf(task) {
+    const key = hoyExternKey(task);
+    if (!key) return false;
+    const i = fijadaIndex(key);
+    return i !== -1 && fijadaQuitadaAt(hoyFijadas[i]);
+  }
+
+  // Sección de Hoy de una de otra app (o null: "Durante el día")
+  function setFijadaSeccion(task, id) {
+    const key = hoyExternKey(task);
+    if (key) setFijadaCampos(key, { s: id || null });
+  }
+  function fijadaSeccionOf(task) {
+    const key = hoyExternKey(task);
+    if (!key) return null;
+    const i = fijadaIndex(key);
+    return i === -1 ? null : fijadaSeccionAt(hoyFijadas[i]);
+  }
+
   function fijadaPostponedOf(task) {
     const key = hoyExternKey(task);
     if (!key) return null;
@@ -10711,6 +10905,7 @@
     rememberDeleted(id); // que no vuelva si la nube aún no se enteró
     proyectos = proyectos.filter((p) => p.id !== id);
     saveProyectos();
+    quitarProPestanasDe(id); // y sus pestañas de dentro de la app
     // Si era el que estaba abierto, se vuelve al índice (y la URL, con él).
     // El repintado va al final, con todo lo demás ya recolocado.
     if (proyectoOpenId === id) {
@@ -10966,17 +11161,20 @@
       proyectoTasksTitle.textContent = item.text;
     pintarProyectoTasksByline(item);
     proyectoTasksBack.textContent = volverDeProyectoTexto();
-    // "Búsquedas": su lista en lugar del diagrama o las listas, y en la
-    // cabecera su "+ Crear" en lugar de los botones de las tareas. "Plan de
+    // "Búsquedas" y "Otras aplicaciones": su lista en lugar del diagrama o
+    // las listas, y en la cabecera su "+ Crear" en lugar de los botones de
+    // las tareas. "Plan de
     // proyecto": su editor, sin botones de tareas. En móvil no hay barra
     // lateral, así que allí siempre es "Tareas".
     const enBusquedas = proyectoPagina === "busquedas";
+    const enApps = proyectoPagina === "apps";
     const enPlan = proyectoPagina === "plan";
     proyectoBusquedasEl.hidden = !enBusquedas;
+    proyectoAppsEl.hidden = !enApps;
     proyectoPlanEl.hidden = !enPlan;
-    proyectoBusquedaAddBtn.hidden = !enBusquedas;
-    proyectoTaskAddBtn.hidden = enBusquedas || enPlan;
-    if (enBusquedas || enPlan) {
+    proyectoBusquedaAddBtn.hidden = !(enBusquedas || enApps);
+    proyectoTaskAddBtn.hidden = enBusquedas || enApps || enPlan;
+    if (enBusquedas || enApps || enPlan) {
       proyectoTasksTabs.hidden = true;
       proyectoTasksList.hidden = true;
       proyectoListadoEl.hidden = true;
@@ -10984,6 +11182,7 @@
       if (proyectoCommentAddBtn) proyectoCommentAddBtn.hidden = true;
       if (proyectoTextoAddBtn) proyectoTextoAddBtn.hidden = true;
       if (enBusquedas) renderProyectoBusquedas();
+      else if (enApps) renderProyectoApps();
       else renderProyectoPlan(item);
       return;
     }
@@ -11889,7 +12088,7 @@
   }
 
   /* ---------- Otras aplicaciones: enlaces de un proyecto ----------
-     Enlaces sueltos a otras herramientas (Notion, Figma…), con su logo. Viven
+     Enlaces sueltos a otras herramientas (Figma, Google Drive…), con su logo. Viven
      en el propio proyecto (`apps`), como las flechas o los comentarios del
      diagrama, así que se guardan y sincronizan con él.
 
@@ -11897,15 +12096,6 @@
      nada a servidores de fuera. Para añadir otra aplicación basta una entrada
      más en esta lista. */
   const APPS_ENLACE = [
-    {
-      id: "notion",
-      name: "Notion",
-      // El cubo con la "N", en `currentColor` (sigue el tema)
-      icon:
-        '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
-        '<path fill="currentColor" d="M4.459 4.208c.746.606 1.026.56 2.428.466l13.215-.793c.28 0 .047-.28-.046-.326L17.86 1.968c-.42-.326-.981-.7-2.054-.607L3.01 2.295c-.466.046-.56.28-.374.466zm.793 3.08v13.904c0 .747.373 1.027 1.214.98l14.523-.84c.841-.046.935-.56.935-1.167V6.354c0-.606-.233-.933-.748-.887l-15.177.887c-.56.047-.747.327-.747.933zm14.337.745c.093.42 0 .84-.42.888l-.7.14v10.264c-.608.327-1.168.514-1.635.514-.748 0-.935-.234-1.495-.933l-4.577-7.186v6.952l1.448.327s0 .84-1.168.84l-3.222.186c-.093-.186 0-.653.327-.746l.84-.233V9.854L7.822 9.76c-.094-.42.14-1.026.793-1.073l3.456-.233 4.764 7.279v-6.44l-1.215-.139c-.093-.514.28-.887.747-.933zM1.936 1.035l13.31-.98c1.634-.14 2.055-.047 3.083.7l4.249 2.986c.7.513.934.653.934 1.213v16.378c0 1.026-.373 1.634-1.68 1.727l-15.458.934c-.98.047-1.448-.093-1.962-.747l-3.129-4.06c-.56-.747-.793-1.306-.793-1.96V2.667c0-.839.374-1.54 1.446-1.632z"/>' +
-        "</svg>",
-    },
     {
       id: "figma",
       name: "Figma",
@@ -11917,6 +12107,45 @@
         '<path fill="#ff7262" d="M19 0v19h9.5a9.5 9.5 0 0 0 0-19H19z"/>' +
         '<path fill="#f24e1e" d="M0 9.5A9.5 9.5 0 0 0 9.5 19H19V0H9.5A9.5 9.5 0 0 0 0 9.5z"/>' +
         '<path fill="#a259ff" d="M0 28.5A9.5 9.5 0 0 0 9.5 38H19V19H9.5A9.5 9.5 0 0 0 0 28.5z"/>' +
+        "</svg>",
+    },
+    {
+      id: "gdrive",
+      name: "Google Drive",
+      // El triángulo de Drive, con sus colores
+      icon:
+        '<svg viewBox="0 0 87.3 78" aria-hidden="true" focusable="false">' +
+        '<path fill="#0066da" d="m6.6 66.85 3.85 6.65c.8 1.4 1.95 2.5 3.3 3.3l13.75-23.8h-27.5c0 1.55.4 3.1 1.2 4.5z"/>' +
+        '<path fill="#00ac47" d="m43.65 25-13.75-23.8c-1.35.8-2.5 1.9-3.3 3.3l-25.4 44a9.06 9.06 0 0 0-1.2 4.5h27.5z"/>' +
+        '<path fill="#ea4335" d="m73.55 76.8c1.35-.8 2.5-1.9 3.3-3.3l1.6-2.75 7.65-13.25c.8-1.4 1.2-2.95 1.2-4.5h-27.502l5.852 11.5z"/>' +
+        '<path fill="#00832d" d="m43.65 25 13.75-23.8c-1.35-.8-2.9-1.2-4.5-1.2h-18.5c-1.6 0-3.15.45-4.5 1.2z"/>' +
+        '<path fill="#2684fc" d="m59.8 53h-32.3l-13.75 23.8c1.35.8 2.9 1.2 4.5 1.2h50.8c1.6 0 3.15-.45 4.5-1.2z"/>' +
+        '<path fill="#ffba00" d="m73.4 26.5-12.7-22c-.8-1.4-1.95-2.5-3.3-3.3l-13.75 23.8 16.15 28h27.45c0-1.55-.4-3.1-1.2-4.5z"/>' +
+        "</svg>",
+    },
+    {
+      id: "onedrive",
+      name: "OneDrive",
+      // Su nube, en sus dos azules
+      icon:
+        '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+        '<path fill="#0364b8" d="M9.6 8.2a6 6 0 0 1 9.9 2.3A4.3 4.3 0 0 1 22 18.6l-8.8-6.2z"/>' +
+        '<path fill="#0078d4" d="M6.5 19a4.5 4.5 0 0 1-.6-8.96 5.6 5.6 0 0 1 10.3 1.2A4.1 4.1 0 0 1 19.6 19z"/>' +
+        "</svg>",
+    },
+  ];
+
+  /* Aplicaciones que ya no se ofrecen al crear un enlace, pero que pueden
+     tener enlaces guardados (los de Notion, que vienen del antiguo campo
+     Enlace del proyecto): se siguen pintando con su logo. */
+  const APPS_RETIRADAS = [
+    {
+      id: "notion",
+      name: "Notion",
+      // El cubo con la "N", en `currentColor` (sigue el tema)
+      icon:
+        '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+        '<path fill="currentColor" d="M4.459 4.208c.746.606 1.026.56 2.428.466l13.215-.793c.28 0 .047-.28-.046-.326L17.86 1.968c-.42-.326-.981-.7-2.054-.607L3.01 2.295c-.466.046-.56.28-.374.466zm.793 3.08v13.904c0 .747.373 1.027 1.214.98l14.523-.84c.841-.046.935-.56.935-1.167V6.354c0-.606-.233-.933-.748-.887l-15.177.887c-.56.047-.747.327-.747.933zm14.337.745c.093.42 0 .84-.42.888l-.7.14v10.264c-.608.327-1.168.514-1.635.514-.748 0-.935-.234-1.495-.933l-4.577-7.186v6.952l1.448.327s0 .84-1.168.84l-3.222.186c-.093-.186 0-.653.327-.746l.84-.233V9.854L7.822 9.76c-.094-.42.14-1.026.793-1.073l3.456-.233 4.764 7.279v-6.44l-1.215-.139c-.093-.514.28-.887.747-.933zM1.936 1.035l13.31-.98c1.634-.14 2.055-.047 3.083.7l4.249 2.986c.7.513.934.653.934 1.213v16.378c0 1.026-.373 1.634-1.68 1.727l-15.458.934c-.98.047-1.448-.093-1.962-.747l-3.129-4.06c-.56-.747-.793-1.306-.793-1.96V2.667c0-.839.374-1.54 1.446-1.632z"/>' +
         "</svg>",
     },
   ];
@@ -11944,14 +12173,16 @@
     },
   ];
 
-  // Busca en los dos catálogos: un enlace guarda solo el id de su aplicación
+  // Busca en todos los catálogos: un enlace guarda solo el id de su aplicación
   function appEnlace(id) {
     return (
-      APPS_ENLACE.concat(APPS_BUSQUEDA).find((a) => a.id === id) || null
+      APPS_ENLACE.concat(APPS_BUSQUEDA, APPS_RETIRADAS).find(
+        (a) => a.id === id
+      ) || null
     );
   }
 
-  /* Listas de enlaces de un proyecto: `apps` (panel "Otras aplicaciones") y
+  /* Listas de enlaces de un proyecto: `apps` (pestaña "Otras aplicaciones") y
      `busquedas` (pestaña "Búsquedas"). Mismo formato: {id, title, url, app}.
      Viven en el propio proyecto, así que se guardan y sincronizan con él. */
   function proyectoEnlaces(proyecto, campo) {
@@ -12892,13 +13123,13 @@
     openComentarioNew(p.x, p.y);
   });
 
-  /* ---------- Panel "Otras aplicaciones" de un proyecto ---------- */
-  const proyectoAppsBtn = document.getElementById("proyecto-apps-btn");
-  const proyectoAppsOverlay = document.getElementById("proyecto-apps-overlay");
-  const proyectoAppsClose = document.getElementById("proyecto-apps-close");
+  /* ---------- Pestaña "Otras aplicaciones" de un proyecto ----------
+     Antes era un panel lateral que se abría con el 🔗 de la cabecera; ahora
+     es una pestaña de la barra lateral, como "Búsquedas". Mismo campo
+     (`apps`), así que los enlaces guardados se conservan. */
+  const proyectoAppsEl = document.getElementById("proyecto-apps");
   const proyectoAppsList = document.getElementById("proyecto-apps-list");
   const proyectoAppsEmpty = document.getElementById("proyecto-apps-empty");
-  const proyectoAppsNewBtn = document.getElementById("proyecto-apps-new-btn");
   const proyectoAppsNewOverlay = document.getElementById(
     "proyecto-apps-new-overlay"
   );
@@ -12913,8 +13144,8 @@
   );
 
   // Pinta una lista de enlaces en `listEl`: logo de su aplicación, título,
-  // abrir en una pestaña nueva y eliminar. La comparten el panel "Otras
-  // aplicaciones" y la pestaña "Búsquedas" (`campo`: "apps" | "busquedas").
+  // abrir en una pestaña nueva y eliminar. La comparten las pestañas "Otras
+  // aplicaciones" y "Búsquedas" (`campo`: "apps" | "busquedas").
   function pintarEnlaces(listEl, emptyEl, proyecto, campo, alBorrar) {
     if (!listEl) return;
     listEl.innerHTML = "";
@@ -12983,32 +13214,8 @@
       "apps",
       renderProyectoApps
     );
+    renderProyectosTabs(); // el contador de la pestaña "Otras aplicaciones"
   }
-
-  function openProyectoApps() {
-    if (!getProyectoOpen()) return;
-    renderProyectoApps();
-    proyectoAppsOverlay.hidden = false;
-    document.body.classList.add("no-scroll");
-  }
-
-  function closeProyectoApps() {
-    if (proyectoAppsOverlay.hidden) return;
-    proyectoAppsOverlay.hidden = true;
-    document.body.classList.remove("no-scroll");
-  }
-
-  proyectoAppsBtn.addEventListener("click", openProyectoApps);
-  proyectoAppsClose.addEventListener("click", closeProyectoApps);
-  proyectoAppsOverlay.addEventListener("click", (e) => {
-    if (e.target === proyectoAppsOverlay) closeProyectoApps();
-  });
-  document.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape") return;
-    // Con el modal de creación delante, Escape cierra solo ese
-    if (!proyectoAppsNewOverlay.hidden) return;
-    if (!proyectoAppsOverlay.hidden) closeProyectoApps();
-  });
 
   /* ---------- Modal de un enlace nuevo ----------
      El mismo para "Otras aplicaciones" y para "Búsquedas": cambian el título,
@@ -13050,9 +13257,6 @@
     proyectoAppsNewOverlay.hidden = true;
   }
 
-  proyectoAppsNewBtn.addEventListener("click", () =>
-    openProyectoAppNew("apps")
-  );
   proyectoAppsCancel.addEventListener("click", closeProyectoAppNew);
   proyectoAppsNewOverlay.addEventListener("click", (e) => {
     if (e.target === proyectoAppsNewOverlay) closeProyectoAppNew();
@@ -13119,8 +13323,9 @@
     renderProyectosTabs(); // el contador de la pestaña "Búsquedas"
   }
 
+  // El "+ Crear" de la cabecera sirve a las dos pestañas de enlaces
   proyectoBusquedaAddBtn.addEventListener("click", () =>
-    openProyectoAppNew("busquedas")
+    openProyectoAppNew(proyectoPagina === "apps" ? "apps" : "busquedas")
   );
 
   /* ---------- Pestaña "Plan de proyecto" ----------
@@ -13796,6 +14001,19 @@
       : null;
     if (primeraChip) li.insertBefore(ajustes, primeraChip);
     else li.appendChild(ajustes);
+    // Delante del ⚙️, abrirlo en una pestaña nueva de la sección
+    if (seccionConPestanas())
+      li.insertBefore(
+        proPestanaBtn(item.text, () => abrirEnProPestana(item.id)),
+        ajustes
+      );
+    // Detrás del ⚙️ y delante de las chips, los 🤔 pensamientos, como en una
+    // tarea: cada toque suma uno. A 0 solo se ve al pasar por encima, como el
+    // ⚙️. Los completados no lo llevan.
+    if (proyectoEstado(item) !== "completado")
+      ajustes.after(
+        crearPiensosBtn(item, () => sumarPensamientoProyecto(item.id))
+      );
     // En "Todos", las de tipo y "En espera" las chips cierran la fila: 6px más de aire a
     // su derecha (ver `.is-chips-al-final`)
     if (progEnByline && !enEmpezados) li.classList.add("is-chips-al-final");
@@ -13963,7 +14181,350 @@
     return { eje: "estado", id: estado };
   }
 
+  /* ---------- Pestañas dentro de Proyectos y de Objetivos ----------
+     Como las de un navegador, pero dentro de la sección; cada sección tiene
+     las suyas. Sin ninguna no hay barra; el ↗ de una fila crea las dos
+     primeras: la lista desde la que se tocó y lo abierto. Cada una guarda
+     dónde está; lo que se navegue con una delante es suyo. Van en
+     sessionStorage: sobreviven a recargar, no a cerrar la ventana. */
+  const PRO_PESTANAS_KEY = "recordatorios-pestanas";
+  const proPestanasEl = document.getElementById("proyectos-pestanas");
+  // sección → {lista, activa}. Cada pestaña: {id, view, sel, plazo, proyectoId,
+  // pagina, tasksTab, objetivoId, objPagina, vuelta, vueltaPagina, scroll}
+  const proPestanas = {
+    proyectos: { lista: [], activa: null },
+    objetivos: { lista: [], activa: null },
+  };
+  try {
+    const g = JSON.parse(sessionStorage.getItem(PRO_PESTANAS_KEY) || "null");
+    Object.keys(proPestanas).forEach((sec) => {
+      const c = g && g[sec];
+      if (
+        c &&
+        Array.isArray(c.lista) &&
+        c.lista.length > 1 &&
+        c.lista.every((t) => t && t.id && t.view && t.sel) &&
+        c.lista.some((t) => t.id === c.activa)
+      )
+        proPestanas[sec] = { lista: c.lista, activa: c.activa };
+    });
+  } catch (e) {
+    /* sin sessionStorage: solo en memoria */
+  }
+
+  function guardarProPestanas() {
+    try {
+      sessionStorage.setItem(PRO_PESTANAS_KEY, JSON.stringify(proPestanas));
+    } catch (e) {
+      /* ídem */
+    }
+  }
+
+  // La sección de ahora, si es de las que llevan pestañas ("" en el resto)
+  function seccionConPestanas() {
+    const sec = sectionOfView(currentView);
+    return proPestanas[sec] ? sec : "";
+  }
+
+  function proPestanaDelante(sec) {
+    const c = proPestanas[sec];
+    return (c && c.lista.find((t) => t.id === c.activa)) || null;
+  }
+
+  // Lo que enseña una: un proyecto, un objetivo o, sin nada abierto, una lista
+  const proPestanaClave = (proyectoId, objetivoId) =>
+    proyectoId ? "p:" + proyectoId : objetivoId ? "o:" + objetivoId : "";
+  const buscarProPestana = (sec, clave) =>
+    proPestanas[sec].lista.find(
+      (t) => proPestanaClave(t.proyectoId, t.objetivoId) === clave
+    );
+
+  // Una nueva, al final, en la lista de ahora; con un proyecto o un objetivo,
+  // en él y como se abre siempre (`openProyectoTasks`, `openObjetivoPagina`)
+  function crearProPestana(sec, proyectoId, objetivoId) {
+    const p = proyectos.find((x) => x.id === proyectoId);
+    const t = {
+      id: "pp" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+      view: currentView,
+      sel: { eje: proyectosSel.eje, id: proyectosSel.id },
+      plazo: proyectosPlazoVista,
+      proyectoId: proyectoId || null,
+      pagina: proyectoPaginaInicial(),
+      tasksTab: !p || proyectoConDiagrama(p) ? "grafo" : "lista",
+      objetivoId: objetivoId || null,
+      objPagina: objetivoPaginaInicial(),
+      // Desde la lista de un objetivo, el "‹" del proyecto vuelve a ella
+      vuelta: proyectoId && enListaObjetivo() ? objetivoOpenId : null,
+      vueltaPagina: "lista",
+      scroll: 0,
+    };
+    proPestanas[sec].lista.push(t);
+    return t;
+  }
+
+  // Apunta en la de delante lo que se está viendo
+  function apuntarProPestana() {
+    const sec = seccionConPestanas();
+    const t = proPestanaDelante(sec);
+    if (!t) return;
+    if (sec === "proyectos" && proyectosSel.eje === "objetivos") return;
+    t.view = currentView;
+    t.sel = { eje: proyectosSel.eje, id: proyectosSel.id };
+    t.plazo = proyectosPlazoVista;
+    t.proyectoId = proyectoOpenId;
+    t.pagina = proyectoPagina;
+    t.tasksTab = proyectoTasksTab;
+    t.objetivoId = objetivoOpenId;
+    t.objPagina = objetivoPagina;
+    t.vuelta = objetivoVuelta;
+    t.vueltaPagina = objetivoVueltaPagina;
+    guardarProPestanas();
+  }
+
+  // Y al revés: deja la sección (que es la de ahora) como la guarda la
+  // pestaña, sin pintar
+  function cargarProPestana(t) {
+    const sec = sectionOfView(t.view);
+    proPestanas[sec].activa = t.id;
+    // En Objetivos, cada pestaña de su barra lateral es una vista
+    if (t.view !== currentView) {
+      currentView = t.view;
+      lastViewBySection[sec] = t.view;
+      document
+        .querySelectorAll(".app-nav-item")
+        .forEach((n) =>
+          n.classList.toggle("is-active", n.dataset.view === t.view)
+        );
+    }
+    proyectosSel = { eje: t.sel.eje, id: t.sel.id };
+    if (sec === "proyectos") proyectosPlazoVista = t.plazo || null;
+    proyectoOpenId = t.proyectoId || null;
+    proyectoPagina = t.pagina;
+    proyectoTasksTab = t.tasksTab;
+    objetivoOpenId = t.objetivoId || null;
+    objetivoPagina = t.objPagina;
+    objetivoVuelta = (sec === "objetivos" && t.vuelta) || null;
+    objetivoVueltaPagina = t.vueltaPagina || "proyectos";
+    comentariosAbiertos.clear();
+    clearProyectoSel();
+    clearObjetivoSel();
+    guardarProPestanas();
+    // La URL se cambia sin añadir historial. Si todavía es la de otra sección
+    // no se toca (se perdería a dónde volver): la pone quien abre.
+    if (sectionOfView(routeFromHash().view) !== sec) return;
+    try {
+      history.replaceState(
+        null,
+        "",
+        "#" +
+          t.view +
+          (t.proyectoId
+            ? "/" + t.proyectoId
+            : t.objetivoId
+            ? "/" + HASH_OBJETIVO + t.objetivoId
+            : "")
+      );
+    } catch (e) {
+      /* sin history: la URL se queda como estaba */
+    }
+  }
+
+  function irAProPestana(id) {
+    const sec = seccionConPestanas();
+    const antes = proPestanaDelante(sec);
+    const t = sec && proPestanas[sec].lista.find((x) => x.id === id);
+    if (!t || t === antes) return;
+    // Lo que se esté escribiendo se guarda al salir del campo, con su dueño
+    // todavía abierto
+    if (document.activeElement) document.activeElement.blur();
+    apuntarProPestana();
+    if (antes) antes.scroll = window.scrollY;
+    cargarProPestana(t);
+    renderProyectos();
+    window.scrollTo(0, t.scroll || 0);
+  }
+
+  // El ↗ de una fila. Si lo que abre ya tiene pestaña, se va a ella.
+  function abrirEnProPestana(proyectoId, objetivoId) {
+    const sec = seccionConPestanas();
+    if (!sec) return;
+    const c = proPestanas[sec];
+    // La lista de ahora, la primera
+    if (!c.lista.length) c.activa = crearProPestana(sec).id;
+    apuntarProPestana();
+    const t =
+      buscarProPestana(sec, proPestanaClave(proyectoId, objetivoId)) ||
+      crearProPestana(sec, proyectoId, objetivoId);
+    irAProPestana(t.id);
+  }
+
+  // El botón: con la clase del ⚙️, se ve igual, solo al pasar por encima, y
+  // tampoco empieza un arrastre
+  function proPestanaBtn(nombre, alAbrir) {
+    const abrir = document.createElement("button");
+    abrir.type = "button";
+    abrir.className = "proyecto-ajustes proyecto-abrir";
+    abrir.innerHTML =
+      '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    abrir.title = "Abrir en una pestaña nueva";
+    abrir.setAttribute("aria-label", "Abrir " + nombre + " en una pestaña nueva");
+    abrir.addEventListener("click", (e) => {
+      e.stopPropagation(); // no lo abre en esta
+      alAbrir();
+    });
+    // Enter y Espacio sobre el botón tampoco (la fila de un objetivo los oye)
+    abrir.addEventListener("keydown", (e) => e.stopPropagation());
+    return abrir;
+  }
+
+  // Quita una (sin pintar). Si era la de delante, pasa a la de su izquierda;
+  // si solo queda una, se acaban las pestañas y se sigue donde se está.
+  function quitarProPestana(sec, id) {
+    const c = proPestanas[sec];
+    const i = c.lista.findIndex((t) => t.id === id);
+    if (i === -1) return;
+    c.lista.splice(i, 1);
+    if (c.activa === id) {
+      const vecina = c.lista[Math.max(0, i - 1)];
+      c.activa = vecina ? vecina.id : null;
+      if (vecina && seccionConPestanas() === sec) cargarProPestana(vecina);
+    }
+    if (c.lista.length < 2) {
+      c.lista = [];
+      c.activa = null;
+    }
+    guardarProPestanas();
+  }
+
+  function cerrarProPestana(id) {
+    const sec = seccionConPestanas();
+    if (!sec) return;
+    const eraActiva = id === proPestanas[sec].activa;
+    if (eraActiva && document.activeElement) document.activeElement.blur();
+    apuntarProPestana();
+    // La que quedará delante (puede ser la última, que deja de ser pestaña)
+    const i = proPestanas[sec].lista.findIndex((t) => t.id === id);
+    const resto = proPestanas[sec].lista.filter((t) => t.id !== id);
+    const vecina = resto[Math.max(0, i - 1)];
+    quitarProPestana(sec, id);
+    renderProyectos();
+    if (eraActiva) window.scrollTo(0, (vecina && vecina.scroll) || 0);
+  }
+
+  // Las de un proyecto o un objetivo que se borra, en las dos secciones
+  function quitarProPestanasDe(proyectoId, objetivoId) {
+    apuntarProPestana();
+    const clave = proPestanaClave(proyectoId, objetivoId);
+    Object.keys(proPestanas).forEach((sec) =>
+      proPestanas[sec].lista
+        .filter((t) => proPestanaClave(t.proyectoId, t.objetivoId) === clave)
+        .forEach((t) => quitarProPestana(sec, t.id))
+    );
+  }
+
+  // Al entrar en la sección por la URL o desde otra (`activateView`)
+  function entrarEnProPestana(proyectoId, objetivoId, desdeFuera) {
+    const sec = seccionConPestanas();
+    const t = proPestanaDelante(sec);
+    if (!t) return;
+    const clave = proPestanaClave(proyectoId, objetivoId);
+    if (!clave || proPestanaClave(t.proyectoId, t.objetivoId) === clave) {
+      // De vuelta a la sección: la pestaña, como se dejó
+      if (desdeFuera) cargarProPestana(t);
+      return;
+    }
+    const otra = buscarProPestana(sec, clave);
+    if (otra) cargarProPestana(otra);
+    // Abierto desde fuera: en una nueva, para no pisar la que hubiera
+    else if (desdeFuera)
+      cargarProPestana(crearProPestana(sec, proyectoId, objetivoId));
+  }
+
+  const OBJETIVOS_VISTA_NOMBRE = {
+    objetivos: "Todos",
+    "objetivos-curso": "En curso",
+    "objetivos-espera": "En espera",
+    "objetivos-sin": "Sin planificar",
+  };
+  function proPestanaTexto(t) {
+    if (t.proyectoId) {
+      const p = proyectos.find((x) => x.id === t.proyectoId);
+      return p ? p.text : "Proyecto";
+    }
+    if (t.objetivoId) {
+      const o = objetivos.find((x) => x.id === t.objetivoId);
+      return o ? objetivoNombre(o) : "Objetivo";
+    }
+    if (OBJETIVOS_VISTA_NOMBRE[t.view])
+      return "🎯 " + OBJETIVOS_VISTA_NOMBRE[t.view];
+    const f = proyectosGrupos()
+      .reduce((a, g) => a.concat(g), [])
+      .find((x) => x.eje === t.sel.eje && x.id === t.sel.id);
+    return "📁 " + (f ? f.name : "Proyectos");
+  }
+
+  let proPestanasPintado = "";
+  function pintarProPestanas() {
+    if (!proPestanasEl) return;
+    apuntarProPestana();
+    const sec = seccionConPestanas();
+    // Las de lo que ya no existe (borrado en otro dispositivo). Con la lista
+    // vacía aún no han llegado los datos.
+    if (sec)
+      proPestanas[sec].lista
+        .filter(
+          (t) =>
+            t.id !== proPestanas[sec].activa &&
+            (t.proyectoId
+              ? proyectos.length &&
+                !proyectos.some((p) => p.id === t.proyectoId)
+              : t.objetivoId &&
+                objetivos.length &&
+                !objetivos.some((o) => o.id === t.objetivoId))
+        )
+        .forEach((t) => quitarProPestana(sec, t.id));
+    const c = sec ? proPestanas[sec] : { lista: [], activa: null };
+    proPestanasEl.hidden = !c.lista.length;
+    // Baja la barra lateral y el contenido para hacerle sitio. Al salir de la
+    // sección no hace falta quitarla: el CSS mira también en cuál se está
+    const root = document.getElementById("app-root");
+    if (root) root.classList.toggle("is-con-pestanas", !proPestanasEl.hidden);
+    const datos = c.lista.map((t) => ({
+      id: t.id,
+      texto: proPestanaTexto(t),
+      on: t.id === c.activa,
+    }));
+    // Sin cambios no se toca: se llega aquí con cada repintado
+    const firma = JSON.stringify(datos);
+    if (firma === proPestanasPintado) return;
+    proPestanasPintado = firma;
+    proPestanasEl.innerHTML = "";
+    datos.forEach((d) => {
+      const caja = document.createElement("div");
+      caja.className = "pro-pestana" + (d.on ? " is-active" : "");
+      const ir = document.createElement("button");
+      ir.type = "button";
+      ir.className = "pro-pestana-ir";
+      ir.textContent = d.texto;
+      ir.title = d.texto;
+      if (d.on) ir.setAttribute("aria-current", "page");
+      ir.addEventListener("click", () => irAProPestana(d.id));
+      const x = document.createElement("button");
+      x.type = "button";
+      x.className = "pro-pestana-x";
+      x.textContent = "×";
+      x.title = "Cerrar pestaña";
+      x.setAttribute("aria-label", "Cerrar la pestaña " + d.texto);
+      x.addEventListener("click", () => cerrarProPestana(d.id));
+      caja.append(ir, x);
+      proPestanasEl.appendChild(caja);
+      if (d.on && !proPestanasEl.hidden)
+        caja.scrollIntoView({ block: "nearest", inline: "nearest" });
+    });
+  }
+
   function renderProyectosTabs() {
+    pintarProPestanas();
     const sel = proyectosSelVisible();
     const activa = (f) => f.eje === sel.eje && f.id === sel.id;
     const grupos = proyectosGrupos();
@@ -14092,7 +14653,7 @@
       volver.addEventListener("click", closeProyectoTasks);
       proyectosNavItemsEl.append(volver);
       // Sus pestañas: "Plan de proyecto", un divisor, "Tareas" (el diagrama y
-      // las listas) y "Búsquedas". Estas dos llevan su contador, como las
+      // las listas), "Búsquedas" y "Otras aplicaciones". Estas tres llevan su contador, como las
       // listas del rail: Tareas, solo las pendientes.
       const proyecto = getProyectoOpen();
       [
@@ -14106,6 +14667,11 @@
           id: "busquedas",
           name: "Búsquedas",
           n: proyectoEnlaces(proyecto, "busquedas").length,
+        },
+        {
+          id: "apps",
+          name: "Otras aplicaciones",
+          n: proyectoEnlaces(proyecto, "apps").length,
         },
       ].forEach((pag) => {
         const on = proyectoPagina === pag.id;
@@ -14289,6 +14855,19 @@
     saveProyectos();
     renderProyectosIndex();
     renderAllLists(); // sus tareas salen (o dejan de salir) destacadas
+  }
+
+  // 🤔 Pensamientos de un proyecto: suma uno (o lo resta, con `delta` -1, desde
+  // sus ajustes) y guarda
+  function sumarPensamientoProyecto(id, delta) {
+    const item = proyectos.find((p) => p.id === id);
+    if (!item) return;
+    const d = delta || 1;
+    cambiarPensamientos(item, d);
+    saveProyectos();
+    renderProyectosIndex();
+    if (proyectoDetailId === id) renderProyectoPiensos(item);
+    if (d > 0) saltoPiensos(id);
   }
 
   // El plazo de la pestaña de arriba, con su valor por defecto resuelto
@@ -15390,6 +15969,11 @@
     });
     // Enter y Espacio sobre el botón no abren el objetivo
     ajustes.addEventListener("keydown", (e) => e.stopPropagation());
+    // Delante, abrirlo en una pestaña nueva (no en Búsqueda)
+    if (seccionConPestanas())
+      li.appendChild(
+        proPestanaBtn(o.text, () => abrirEnProPestana(null, o.id))
+      );
     li.appendChild(ajustes);
     // Abre su página
     li.addEventListener("click", () => openObjetivoPagina(o.id));
@@ -16556,6 +17140,7 @@
     const id = objetivoEditId;
     if (!id || !confirm("¿Eliminar este objetivo?")) return;
     closeObjetivoModal();
+    quitarProPestanasDe(null, id); // y sus pestañas de dentro de la app
     objetivos = objetivos.filter((x) => x.id !== id);
     rememberDeleted(id);
     saveObjetivos();
@@ -16681,7 +17266,11 @@
   function openObjetivoPagina(id, pagina) {
     // Los objetivos viven en su sección del rail: desde cualquier otra (el
     // byline de un proyecto en Proyectos, por ejemplo) se pasa a ella
-    if (!enSeccionObjetivos()) activateView(SECTION_HOME.objetivos);
+    // (ya con él, para que no pise la pestaña que se tuviera allí)
+    if (!enSeccionObjetivos()) {
+      objetivoPagina = objetivoPaginaInicial();
+      activateView(SECTION_HOME.objetivos, HASH_OBJETIVO + id);
+    }
     // Cada objetivo se abre por su primera pestaña, salvo que se pida otra
     // (volver de uno de sus proyectos vuelve a su diagrama)
     if (pagina) objetivoPagina = pagina;
@@ -18284,7 +18873,8 @@
     container.addEventListener("pointerdown", (e) => {
       if (container.dataset.sinArrastre) return; // "Todos" por objetivo
       if (e.button && e.button !== 0) return; // solo botón principal
-      if (e.target.closest(".proyecto-ajustes")) return; // abre los ajustes
+      // El ⚙️, el de abrir en una pestaña y el 🤔 no empiezan un arrastre
+      if (e.target.closest(".proyecto-ajustes, .piensos-btn")) return;
       const li = e.target.closest(".proyecto-item");
       if (!li) return;
       dragEl = li;
@@ -18921,6 +19511,21 @@
     fillProyectoSubcatSelect(padre, cat && cat.parent ? cat.id : "");
   }
 
+  // 🤔 Pensamientos en los ajustes: − N + para corregir, como en una tarea
+  const proyectoPiensosMenos = document.getElementById("proyecto-piensos-menos");
+  const proyectoPiensosMas = document.getElementById("proyecto-piensos-mas");
+  function renderProyectoPiensos(item) {
+    const n = item.pensamientos || 0;
+    document.getElementById("proyecto-piensos-num").textContent = "🤔 " + n;
+    proyectoPiensosMenos.disabled = n === 0;
+  }
+  proyectoPiensosMas.addEventListener("click", () => {
+    if (proyectoDetailId) sumarPensamientoProyecto(proyectoDetailId, 1);
+  });
+  proyectoPiensosMenos.addEventListener("click", () => {
+    if (proyectoDetailId) sumarPensamientoProyecto(proyectoDetailId, -1);
+  });
+
   function openProyectoDetail(id) {
     const item = proyectos.find((p) => p.id === id);
     if (!item) return;
@@ -18932,6 +19537,7 @@
     renderProyectoPlazo(item);
     proyectoDetailDesorden.checked = !!item.desorden;
     proyectoDetailStarred.checked = proyectoDestacado(item);
+    renderProyectoPiensos(item);
     renderProyectoEspera(item);
     // El tipo es obligatorio, así que no hay opción vacía. Se añade solo si este
     // proyecto todavía no tiene (los de antes): así el selector no aparenta un
@@ -19356,7 +19962,11 @@
     );
 
     // La pestaña de Proyectos en la que se dejó la app
-    if (db) restaurarProyectosTab(await idbGet(IDB_KEY_PROYECTOS_TAB));
+    // (con pestañas abiertas, la de la que está delante)
+    const pestana = proPestanaDelante("proyectos");
+    if (pestana)
+      restaurarProyectosTab(pestana.sel.eje + ":" + pestana.sel.id);
+    else if (db) restaurarProyectosTab(await idbGet(IDB_KEY_PROYECTOS_TAB));
 
     // Y el último "Agrupar por:" de la pestaña Tareas de un objetivo
     if (db) {

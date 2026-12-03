@@ -1293,9 +1293,8 @@ body {
   gap: 12px;
   padding: 14px 14px;
   background: var(--card);
-  border: 1px solid var(--border);
+  border: 1px solid rgba(161, 160, 160, 0.2);
   border-radius: 12px;
-  box-shadow: var(--shadow);
   /* Evita selección de texto y menú contextual al mantener pulsado */
   -webkit-user-select: none;
   user-select: none;
@@ -1305,6 +1304,41 @@ body {
 .task-item.dragging {
   opacity: 0.9;
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
+}
+
+/* Las cards de tareas, también las propias de Hoy (`.hoy-view-item`), como
+   las de Proyectos y Objetivos: sin sombra, con un borde suave (#A1A0A0 al
+   20%) y, con ratón, suben un poco y toman una sombra ligera. La arrastrada
+   conserva la suya. */
+.task-item:not(.dragging),
+.hoy-view-item:not(.dragging) {
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+@media (hover: hover) {
+  .task-item:not(.dragging):hover,
+  .hoy-view-item:not(.dragging):hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  }
+
+  /* Mientras se arrastra otra (o una sección de Hoy), las de debajo del
+     puntero no reaccionan. Tampoco las previstas de App tareas, que no se
+     abren. */
+  .task-list:has(> .dragging) > :is(.task-item, .hoy-view-item):not(.dragging):hover,
+  #proyecto-tasks-list.is-dragging .task-item:not(.dragging):hover,
+  #hoy-view-sections:has(.dragging) :is(.task-item, .hoy-view-item):not(.dragging):hover,
+  .task-item.is-previa.is-external:not(.dragging):hover {
+    transform: none;
+    box-shadow: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .task-item:not(.dragging):hover,
+  .hoy-view-item:not(.dragging):hover {
+    transform: none;
+  }
 }
 
 /* Checkbox personalizado (área táctil amplia) */
@@ -1473,8 +1507,7 @@ body {
    así que todavía no tienen tarea. Mismo color que sus copias, pero apagadas y
    con el borde punteado: se ven, pero aún no se pueden completar. */
 .task-item.is-previa {
-  border-style: dashed;
-  box-shadow: none;
+  border: 1px dashed var(--border);
   opacity: 0.75;
 }
 
@@ -1571,7 +1604,7 @@ body {
   line-height: 1;
 }
 
-/* 🤔 Pensamientos de una tarea (las cinco listas): cada toque suma uno. A 0,
+/* 🤔 Pensamientos de una tarea (las cinco listas) o de un proyecto: cada toque suma uno. A 0,
    solo el emoji, apagado; al sumar da un saltito y suelta un "+1". */
 .piensos-btn {
   position: relative;
@@ -1609,6 +1642,7 @@ body {
     opacity: 0;
   }
   .task-item:hover .piensos-btn.is-cero,
+  .proyecto-item:hover .piensos-btn.is-cero,
   .piensos-btn.is-cero:focus-visible {
     opacity: 0.5;
   }
@@ -1931,13 +1965,6 @@ body {
   gap: 8px;
 }
 
-/* Repeticiones de rutinas que nacen en una sección propia de Hoy: van en su
-   propia lista, delante de las de la sección, con la misma separación que
-   hay entre filas. */
-.hoy-rutinas-list + .task-list:not(:empty) {
-  margin-top: 8px;
-}
-
 /* Formulario de "Durante el día": la misma separación respecto a la lista que
    en Agenda (allí la pone la lista; aquí, el formulario, porque es la única
    sección de Hoy que lo lleva). */
@@ -1951,9 +1978,8 @@ body {
   gap: 12px;
   padding: 14px;
   background: var(--card);
-  border: 1px solid var(--border);
+  border: 1px solid rgba(161, 160, 160, 0.2);
   border-radius: 12px;
-  box-shadow: var(--shadow);
 }
 
 .hoy-view-main {
@@ -3344,12 +3370,15 @@ textarea.proyecto-detail-name {
   }
 
   /* Solo scrollan las tareas: el título de la columna se queda fijo. El
-     padding deja sitio a la sombra de las tarjetas y a la barra de scroll. */
+     padding deja sitio a la sombra de las tarjetas (al pasar el ratón) y a la
+     barra de scroll; el margen negativo lo toma del de la columna, así que
+     las tarjetas no se estrechan. */
   #proyecto-tasks-list .task-list {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 2px 2px 4px;
+    margin: -4px -10px 0;
+    padding: 6px 12px 16px;
   }
 
   /* Columna plegada: se queda con el ancho justo (el grid le da `auto`) y su
@@ -4751,9 +4780,148 @@ body.is-colocando .proyecto-canvas * {
   }
 }
 
+/* "Abrir en una pestaña nueva", delante del ⚙️ y pegado a él. Las pestañas
+   son solo de escritorio: en móvil no sale. */
+.proyecto-abrir {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: -6px;
+  color: var(--text);
+}
+
+/* --- Pestañas dentro de Proyectos y de Objetivos ---
+   Arriba del todo, fijas, por encima de la barra lateral de la sección y del
+   contenido (a la derecha del rail, de 60px). Sus 44px se descuentan del alto
+   de la barra lateral, de la página del proyecto y del editor del plan. */
+.pro-pestanas {
+  position: fixed;
+  top: 0;
+  left: 60px;
+  right: 0;
+  z-index: 21;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 44px;
+  padding: 0 12px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.pro-pestanas::-webkit-scrollbar {
+  display: none;
+}
+
+.pro-pestanas[hidden],
+.app:not(:is(.is-seccion-proyectos, .is-seccion-objetivos)) .pro-pestanas {
+  display: none;
+}
+
+.pro-pestana {
+  flex: 0 1 220px;
+  min-width: 110px;
+  display: flex;
+  align-items: center;
+  height: 34px;
+  padding-right: 4px;
+  color: var(--text-soft);
+  border: 1px solid transparent;
+  border-radius: 9px;
+}
+
+.pro-pestana:hover {
+  color: var(--text);
+  background: var(--card);
+}
+
+.pro-pestana.is-active {
+  color: var(--primary);
+  background: var(--card);
+  border-color: var(--border);
+}
+
+.pro-pestana-ir {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 12px;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 500;
+  text-align: left;
+  color: inherit;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pro-pestana-x {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  font-size: 1rem;
+  line-height: 1;
+  color: var(--text-soft);
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.pro-pestana-x:hover {
+  color: var(--text);
+  background: var(--border);
+}
+
+@media (min-width: 768px) {
+  .app.is-con-pestanas:is(.is-seccion-proyectos, .is-seccion-objetivos) .app-nav {
+    top: 44px;
+    height: calc(100vh - 44px);
+    margin-top: 44px;
+  }
+
+  .app.is-con-pestanas:is(.is-seccion-proyectos, .is-seccion-objetivos) .app-main {
+    padding-top: 64px; /* los 20px de siempre + la barra */
+  }
+
+  .is-con-pestanas #proyectos-detail:not([hidden]) {
+    min-height: calc(100vh - 60px - 44px);
+  }
+
+  .is-con-pestanas .proyecto-plan-editor {
+    min-height: calc(100vh - 220px - 44px);
+  }
+
+  /* La cabecera fija del diagrama de un objetivo, debajo de la barra */
+  .is-con-pestanas
+    #objetivo-detail:has(> #objetivo-marco:not([hidden]))
+    > .app-header {
+    top: 44px;
+  }
+}
+
+@media (max-width: 767px) {
+  .pro-pestanas,
+  .proyecto-abrir {
+    display: none;
+  }
+}
+
 /* En la fila de un objetivo, el ⚙️ va a la derecha del todo */
 .objetivo-item .proyecto-ajustes {
   margin-left: auto;
+}
+
+/* Con el de abrir en una pestaña delante, el hueco se lo lleva ese */
+.objetivo-item .proyecto-abrir + .proyecto-ajustes {
+  margin-left: 0;
 }
 
 .proyecto-count-slot {
