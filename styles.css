@@ -18,27 +18,35 @@
      más apagado que la página, para que las tarjetas blancas destaquen */
   --board-col: rgba(0, 0, 0, 0.035);
 
-  /* Categorías (las de `HOY_CATEGORIES` en app.js). Cada una tiene dos tonos
-     del mismo color: `-bg` tiñe la tarjeta entera en Hoy y en Rutinas, y
+  /* Categorías (las de `HOY_CATEGORIES` en app.js). Cada una tiene tres tonos
+     del mismo color: `-bg` tiñe la tarjeta entera en Hoy y en Rutinas,
      `-text` (más oscuro, para que contraste sobre fondo claro) pinta el nombre
-     del proyecto en el byline y en la pestaña Proyectos. */
+     del proyecto en el byline y en la pestaña Proyectos, y `-mid` es el
+     intermedio entre los dos (la media de cada canal), aún sin uso. */
   /* General: la categoría neutra, en gris. Su fondo es algo más oscuro que el
      de la página (--bg) para que la tarjeta no se confunda con ella. */
   --cat-general-bg: #e9ebef;
+  --cat-general-mid: #9aa0a9;
   --cat-general-text: #4b5563;
   --cat-hogar-bg: #fff8e1;
+  --cat-hogar-mid: #d0ad74;
   --cat-hogar-text: #a16207;
   --cat-personal-bg: #f3e8ff;
+  --cat-personal-mid: #b985e7;
   --cat-personal-text: #7e22ce;
   --cat-salud-bg: #eaf7ef;
+  --cat-salud-mid: #80bc96;
   --cat-salud-text: #15803d;
   --cat-profesional-bg: #eaf2ff;
+  --cat-profesional-mid: #84a0ec;
   --cat-profesional-text: #1d4ed8;
   --cat-relaciones-bg: #fff0e0;
+  --cat-relaciones-mid: #e19976;
   --cat-relaciones-text: #c2410c;
   /* Maternidad comparte tono con las tareas de App lactancia: mismo asunto,
      mismo color (lo usan las dos, `.task-item.is-lact` incluido). */
   --cat-maternidad-bg: #fff1f6;
+  --cat-maternidad-mid: #df85aa;
   --cat-maternidad-text: #be185d;
 }
 
@@ -559,8 +567,10 @@ body {
   gap: 10px;
 }
 
-/* Inbox va primero y a todo el ancho: con él son cinco y no cuadran de dos en dos */
-.fab-choice[data-create="inbox"] {
+/* Inbox va primero y Rutina la última, las dos a todo el ancho: con ellas
+   son ocho y el resto cuadra de dos en dos */
+.fab-choice[data-create="inbox"],
+.fab-choice[data-create="rutinas"] {
   grid-column: 1 / -1;
 }
 
@@ -1328,7 +1338,8 @@ body {
   .task-list:has(> .dragging) > :is(.task-item, .hoy-view-item):not(.dragging):hover,
   #proyecto-tasks-list.is-dragging .task-item:not(.dragging):hover,
   #hoy-view-sections:has(.dragging) :is(.task-item, .hoy-view-item):not(.dragging):hover,
-  .task-item.is-previa.is-external:not(.dragging):hover {
+  .task-item.is-previa.is-external:not(.dragging):hover,
+  .task-item.is-manana.is-external:not(.dragging):hover {
     transform: none;
     box-shadow: none;
   }
@@ -1516,6 +1527,30 @@ body {
   cursor: default;
 }
 
+/* "Rutinas de mañana" (Hoy): como borradores. Borde a rayas de 4px (4px de
+   raya y 4px de hueco), del mismo color que el de siempre (#A1A0A0 al 20 %),
+   con su casilla: se pueden completar ya.
+   `dashed` no deja elegir el largo de la raya, así que el borde de verdad se
+   vuelve transparente y las rayas las dibuja un SVG en una capa encima
+   (::after, 1px por fuera para cubrir el borde; el radio lo recorta a la
+   mitad interior del trazo de 2px, así que se ve de 1px). */
+.task-item.is-manana {
+  position: relative;
+  border-color: transparent;
+}
+.task-item.is-manana::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: 12px;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3csvg width='100%25' height='100%25' xmlns='http://www.w3.org/2000/svg'%3e%3crect width='100%25' height='100%25' fill='none' rx='12' ry='12' stroke='%23A1A0A0' stroke-opacity='0.2' stroke-width='2' stroke-dasharray='4%2c 4'/%3e%3c/svg%3e");
+}
+/* Las que aún no existen en su app no se abren */
+.task-item.is-manana.is-external .task-main {
+  cursor: default;
+}
+
 /* Hueco de la casilla: el círculo punteado dice "todavía no existe" */
 .task-check-hueco {
   flex: 0 0 auto;
@@ -1548,6 +1583,10 @@ body {
 }
 .task-item.is-at .task-check:not(:checked) {
   background: #fff;
+}
+/* Las de la categoría Sofía de App tareas: el rosa de App lactancia */
+.task-item.is-at.is-at-mama {
+  background: var(--cat-maternidad-bg);
 }
 
 .star-btn {
@@ -1583,15 +1622,6 @@ body {
 
 .task-item.is-starred .star-btn {
   color: var(--star);
-}
-
-/* Destacada por su proyecto: la estrella no se quita desde aquí */
-.star-btn.is-por-proyecto {
-  cursor: default;
-}
-
-.star-btn.is-por-proyecto:active {
-  transform: none;
 }
 
 /* 🔥 de una tarea cuyo proyecto trae desorden: a la izquierda de la estrella.
@@ -5373,7 +5403,24 @@ body.is-colocando .proyecto-canvas * {
   cursor: pointer;
 }
 
+/* Casillas que se marcan en el propio editor (el Plan de un proyecto): el
+   ☐ se toca para marcar el paso, y hecho pasa a ☑ */
+.is-casillas-marcables.is-sobre-casilla {
+  cursor: pointer;
+}
+
+/* (en bloque en línea, para que el tachado del paso hecho no lo cruce) */
+.is-casillas-marcables ul.instr-check > li::before {
+  display: inline-block;
+}
+
+.is-casillas-marcables ul.instr-check > li.is-checked::before {
+  content: "☑";
+  color: var(--primary);
+}
+
 /* Paso hecho: como una tarea completada */
+.is-casillas-marcables ul.instr-check > li.is-checked,
 .detail-instr-read ul.instr-check > li.is-checked {
   color: var(--done);
   text-decoration: line-through;
@@ -5921,6 +5968,30 @@ select.date-mode,
   align-items: center;
   gap: 12px;
   padding: 8px 4px;
+}
+
+/* Asa ⠿ para reordenar (con ratón, solo al pasar por la fila) */
+.subtask-asa {
+  margin-right: -6px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .subtask-asa {
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  .subtask-item:hover .subtask-asa,
+  .subtask-item.dragging .subtask-asa {
+    opacity: 1;
+  }
+}
+
+.subtask-item.dragging {
+  background: var(--card);
+  border-radius: 8px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
+  position: relative;
+  z-index: 1;
 }
 
 .subtask-check {
@@ -6974,25 +7045,24 @@ body.is-plan-estirando * {
 /* Protagonista: relleno del color de su categoría. Mantenimiento: en
    blanco, con borde y texto de ese color. (Objetivo o proyecto lo dice el
    icono, 🎯 / 📁.) */
-/* Protagonista: además del relleno, el borde rebajado como el de
-   Mantenimiento */
+/* Protagonista (objetivo o proyecto): el tono intermedio de su categoría de
+   fondo (`mid` de CAT_PALETA; sin categoría, el del gris), sin borde, y el
+   texto y el icono en blanco */
 .plan-evento.is-protagonista {
-  border-color: color-mix(in srgb, var(--plan-fg, var(--cat-general-text)) 25%, transparent);
+  color: #fff;
+  background: var(--plan-mid, #9aa0a9);
+  border-color: transparent;
 }
 
+/* Mantenimiento: el fondo claro de su categoría (el que llevaban antes los
+   protagonistas) y el texto de su color, sin borde */
 .plan-evento.is-mantenimiento {
-  background: var(--card);
-  /* El borde, el color de su categoría rebajado (el texto, entero) */
-  border-color: color-mix(in srgb, var(--plan-fg, var(--cat-general-text)) 25%, transparent);
+  background: var(--plan-bg, var(--cat-general-bg));
+  border-color: transparent;
 }
 
 .plan-evento:hover {
   filter: brightness(0.96);
-}
-
-.plan-evento.is-mantenimiento:hover {
-  background: var(--plan-bg, var(--cat-general-bg));
-  filter: none;
 }
 
 /* El lado cortado va sin redondear, pero con el mismo margen que los
@@ -7034,10 +7104,329 @@ body.is-plan-estirando * {
   display: none;
 }
 
-/* Pestañas Calendario / Listado */
+/* Pestañas Semana / Calendario / Listado */
 #plan-vista-tabs {
   margin-bottom: 16px;
 }
+
+/* --- Semana: horario de una semana tipo (sin fechas) ---
+   Marco del calendario (`plan-cal`); arriba, a la derecha, las horas de
+   inicio y fin; debajo, la cabecera de los días y una fila por hora, con la
+   hora sobre su raya de arriba (la de fin, sobre la última raya). */
+.plan-horario {
+  --plan-hora-w: 56px;
+  --plan-hora-h: 44px;
+}
+
+.plan-horario-nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+/* Pestañas de los horarios (a la izquierda) y un + para crear otro */
+.plan-horarios-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.plan-horarios-tab {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.plan-horarios-tab.is-active {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, var(--card));
+}
+
+.plan-horarios-nombre,
+.plan-horarios-editar,
+.plan-horarios-nuevo {
+  font-family: inherit;
+  font-size: 0.9rem;
+  color: var(--text);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.plan-horarios-nombre {
+  padding: 6px 12px;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plan-horarios-tab.is-active .plan-horarios-nombre {
+  padding-right: 4px;
+  color: var(--primary-dark);
+  font-weight: 600;
+  cursor: default;
+}
+
+.plan-horarios-editar {
+  padding: 6px 10px 6px 4px;
+  color: var(--text-soft);
+}
+
+.plan-horarios-editar:hover {
+  color: var(--primary-dark);
+}
+
+.plan-horarios-tab:not(.is-active):hover {
+  background: var(--bg);
+}
+
+.plan-horarios-nuevo {
+  width: 32px;
+  height: 32px;
+  font-size: 1.2rem;
+  line-height: 1;
+  color: var(--text-soft);
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+}
+
+.plan-horarios-nuevo:hover {
+  color: var(--text);
+  background: var(--bg);
+}
+
+/* A la derecha: Empieza / Termina */
+.plan-horario-horas {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-left: auto;
+}
+
+.plan-horario-campo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  color: var(--text-soft);
+}
+
+.plan-horario-select {
+  font-family: inherit;
+  font-size: 0.9rem;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+.plan-horario-select:hover {
+  background: var(--bg);
+}
+
+.plan-horario-dias,
+.plan-horario-fila {
+  display: grid;
+  grid-template-columns: var(--plan-hora-w) repeat(7, minmax(0, 1fr));
+}
+
+.plan-horario-dias {
+  border-bottom: 1px solid var(--border);
+}
+
+.plan-horario-dias span {
+  padding: 8px 10px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+/* Hueco arriba y abajo para que las horas de las rayas de los extremos no
+   se corten */
+.plan-horario-cuerpo {
+  padding: 10px 0 0;
+}
+
+.plan-horario-fila {
+  height: var(--plan-hora-h);
+}
+
+.plan-horario-hora {
+  position: relative;
+  top: -0.6em;
+  padding-right: 8px;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  text-align: right;
+  color: var(--text-soft);
+}
+
+.plan-horario-celda {
+  border-top: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+}
+
+/* La raya de abajo del todo, con la hora de fin */
+.plan-horario-fin {
+  display: grid;
+  grid-template-columns: var(--plan-hora-w) 1fr;
+  height: 14px;
+}
+
+.plan-horario-fin::after {
+  content: "";
+  border-top: 1px solid var(--border);
+}
+
+/* Encima de las rayas: una columna por día con sus bloques (posición en %
+   del alto, la pone el script) */
+.plan-horario-cuerpo {
+  position: relative;
+}
+
+.plan-horario-capa {
+  position: absolute;
+  top: 10px; /* el padding de arriba del cuerpo */
+  left: var(--plan-hora-w);
+  right: 0;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.plan-horario-col {
+  position: relative;
+  cursor: pointer;
+}
+
+/* Un bloque: fondo claro de su categoría, texto y raya de la izquierda en
+   su color (sin categoría, gris) */
+.plan-bloque {
+  --plan-bg: #eeeeee;
+  --plan-fg: #5f5f5f;
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  overflow: hidden;
+  padding: 3px 6px;
+  border: 1px solid var(--card);
+  border-left: 3px solid var(--plan-fg);
+  border-radius: 6px;
+  background: var(--plan-bg);
+  color: var(--plan-fg);
+  font-family: inherit;
+  font-size: 0.75rem;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+}
+
+.plan-bloque:hover {
+  filter: brightness(0.97);
+  z-index: 1;
+}
+
+/* Asas de arriba y de abajo (con ratón): estiran solo el inicio o el fin */
+.plan-bloque-asa {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 6px;
+  cursor: ns-resize;
+}
+
+.plan-bloque-asa.is-ini {
+  top: 0;
+}
+
+.plan-bloque-asa.is-fin {
+  bottom: 0;
+}
+
+.plan-bloque.is-corto .plan-bloque-asa {
+  height: 4px;
+}
+
+@media (hover: none) {
+  .plan-bloque-asa {
+    display: none;
+  }
+}
+
+/* El que se está moviendo: levantado, por encima de los demás */
+.plan-bloque.is-arrastrando {
+  z-index: 2;
+  cursor: grabbing;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
+  filter: none;
+}
+
+.plan-bloque.is-estirando {
+  cursor: ns-resize;
+}
+
+.plan-bloque-nombre {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.plan-bloque-horas {
+  font-size: 0.68rem;
+  opacity: 0.8;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* De media hora o menos: en una línea, sin las horas */
+.plan-bloque.is-corto {
+  padding-top: 1px;
+  padding-bottom: 1px;
+}
+
+.plan-bloque.is-corto .plan-bloque-nombre {
+  white-space: nowrap;
+}
+
+.plan-bloque.is-corto .plan-bloque-horas {
+  display: none;
+}
+
+/* La franja que se está eligiendo al arrastrar */
+.plan-bloque-sel {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--primary) 18%, transparent);
+  border: 1px dashed var(--primary);
+  pointer-events: none;
+}
+
+/* Modal del bloque: los días en pastillas de una letra */
+.bloque-dias .task-tab {
+  flex: 1;
+  min-width: 0;
+  padding-left: 0;
+  padding-right: 0;
+  text-align: center;
+}
+
 
 /* Listado: los bloques Protagonistas / Mantenimiento / En espera (pinta de
    los de Búsqueda) con filas de objetivos y proyectos mezclados, cada una
@@ -7202,6 +7591,90 @@ body.is-plan-estirando * {
   color: var(--text-soft);
 }
 
+/* Tooltip rico de una barra del calendario (en el body, fijo) */
+.plan-tip {
+  position: fixed;
+  z-index: 200;
+  width: max-content;
+  min-width: 240px;
+  max-width: 320px;
+  padding: 12px 14px;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+  pointer-events: none;
+}
+
+.plan-tip[hidden] {
+  display: none;
+}
+
+.plan-tip-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.plan-tip .plan-tip-avatar {
+  margin-right: 0;
+}
+
+.plan-tip-titulos {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.plan-tip-sup {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.plan-tip-nombre {
+  font-size: 0.95rem;
+  font-weight: 600;
+  word-break: break-word;
+}
+
+.plan-tip-filas {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 5px 12px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.plan-tip-fila {
+  display: contents;
+}
+
+.plan-tip-etiqueta {
+  color: var(--text-soft);
+}
+
+.plan-tip-valor {
+  min-width: 0;
+  word-break: break-word;
+}
+
+.plan-tip-chip {
+  display: inline-block;
+  padding: 1px 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  border-radius: 999px;
+  background: var(--cat-general-bg);
+  color: var(--cat-general-text);
+}
+
 /* Modal */
 .plan-fechas {
   display: grid;
@@ -7246,6 +7719,26 @@ body.is-plan-estirando * {
   .plan-cal {
     --plan-sem-w: 26px;
   }
+  .plan-horario {
+    --plan-hora-w: 40px;
+    --plan-hora-h: 36px;
+  }
+  .plan-horario-dias span {
+    padding: 6px 2px;
+    text-align: center;
+    font-size: 0.65rem;
+  }
+  .plan-horario-hora {
+    padding-right: 4px;
+    font-size: 0.62rem;
+  }
+  .plan-bloque {
+    padding: 2px 3px;
+    font-size: 0.62rem;
+  }
+  .plan-bloque-horas {
+    display: none;
+  }
   .plan-semana-num {
     padding-top: 6px;
     font-size: 0.6rem;
@@ -7279,4 +7772,77 @@ body.is-plan-estirando * {
   .plan-evento-ico {
     margin-right: 2px;
   }
+}
+
+/* --- Pestañas personalizadas (Tareas) --- */
+/* "+ Nueva pestaña", al final de la barra lateral: más discreto */
+.app-nav-add {
+  font-size: 0.9rem;
+  color: var(--text-soft);
+  opacity: 0.85;
+}
+
+.app-nav-add:hover {
+  color: var(--primary);
+  opacity: 1;
+}
+
+.nav-personales {
+  display: contents;
+}
+
+/* Nombre largo: una línea con elipsis, y el número a la derecha */
+.nav-personal-texto {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Resumen de los filtros, debajo del subtítulo de la vista */
+.personal-filtros {
+  margin-top: 6px;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--text-soft);
+}
+
+.personal-filtros[hidden] {
+  display: none;
+}
+
+/* Modal: mismo espaciado que el de ajustes de un widget */
+#personal-overlay .fab-label {
+  display: block;
+  margin-top: 18px;
+}
+
+#personal-form > .fab-label:first-child {
+  margin-top: 0;
+}
+
+#personal-overlay .task-tabs {
+  flex-wrap: wrap;
+  margin-bottom: 0;
+}
+
+.personal-name {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  box-shadow: none;
+}
+
+.personal-opciones {
+  max-width: none;
+  max-height: 200px;
+  margin-top: 4px;
+}
+
+.personal-buscar {
+  margin: 8px 0 0;
+}
+
+#personal-overlay .detail-delete {
+  margin-top: 20px;
 }

@@ -48,6 +48,15 @@
   const desarrollosClearDone = document.getElementById("desarrollos-clear-done");
   const desarrollosSummary = document.getElementById("desarrollos-summary");
 
+  // Vista Con Fer: la sexta lista, igual que Compras
+  const conferList = document.getElementById("confer-list");
+  const conferEmpty = document.getElementById("confer-empty");
+  const conferDoneSection = document.getElementById("confer-done-section");
+  const conferDoneList = document.getElementById("confer-done-list");
+  const conferToggleDone = document.getElementById("confer-toggle-done");
+  const conferClearDone = document.getElementById("confer-clear-done");
+  const conferSummary = document.getElementById("confer-summary");
+
   // Vista Inbox: tareas aún sin tipo, para apuntar deprisa y repartir después
   const inboxForm = document.getElementById("inbox-form");
   const inboxInput = document.getElementById("inbox-input");
@@ -214,6 +223,7 @@
     desarrollos: "Desarrollo",
     compras: "Compra",
     recados: "Recado",
+    confer: "Con Fer",
     rutinas: "Rutina",
     inbox: "Inbox",
     // Las de otras apps nombran la app, no un tipo de tarea nuestro (igual que
@@ -817,6 +827,23 @@
     plannedRank: false,
     ...proyectoTabs("desarrollos-filtro", "desarrollos", "No hay desarrollos aquí. ¡Añade uno con el +! 🎉"),
   };
+  // Con Fer: las cosas que hacer con Fer, otra lista igual que Compras
+  const ctxConFer = {
+    noun: "tarea",
+    items: () => conFer,
+    setItems: (v) => (conFer = v),
+    save: () => saveConFer(),
+    filter: (t) => !isTaskHidden(t),
+    listEl: conferList,
+    doneListEl: conferDoneList,
+    emptyEl: conferEmpty,
+    doneSectionEl: conferDoneSection,
+    toggleBtn: conferToggleDone,
+    summaryEl: conferSummary,
+    doneVisible: false,
+    plannedRank: false,
+    ...proyectoTabs("confer-filtro", "tareas", "No hay tareas aquí. ¡Añade una con el +! 🎉"),
+  };
   // Inbox: tareas sin tipo, a la espera de que se les elija uno (el campo
   // Tipo del panel las mueve a su lista). Se ven todas, tengan la fecha que
   // tengan: ninguna otra vista las enseña, así que esconderlas las perdería.
@@ -867,7 +894,8 @@
         .filter(espera)
         .concat(desarrollos.filter(espera))
         .concat(recados.filter(espera))
-        .concat(compras.filter(espera));
+        .concat(compras.filter(espera))
+        .concat(conFer.filter(espera));
     },
     // Lista mixta: cada una dice de qué lista viene
     originOf: (t) => origenDeLista(t),
@@ -910,6 +938,7 @@
     if (compras.indexOf(t) !== -1) return ORIGEN.compras;
     if (digital.indexOf(t) !== -1) return ORIGEN.digital;
     if (desarrollos.indexOf(t) !== -1) return ORIGEN.desarrollos;
+    if (conFer.indexOf(t) !== -1) return ORIGEN.confer;
     return ORIGEN.tareas;
   }
 
@@ -930,6 +959,8 @@
     if (item) return { item: item, ctx: ctxDigital };
     item = desarrollos.find((t) => t.id === id);
     if (item) return { item: item, ctx: ctxDesarrollos };
+    item = conFer.find((t) => t.id === id);
+    if (item) return { item: item, ctx: ctxConFer };
     item = sinTipo.find((t) => t.id === id);
     if (item) return { item: item, ctx: ctxSinTipo };
     item = inbox.find((t) => t.id === id);
@@ -966,6 +997,7 @@
   const FB_KEY_INBOX = "inbox"; // recordatorios/inbox = tareas aún sin tipo
   const FB_KEY_DIGITAL = "digital"; // recordatorios/digital = lista Digital
   const FB_KEY_DESARROLLOS = "desarrollos"; // recordatorios/desarrollos
+  const FB_KEY_CONFER = "conFer"; // recordatorios/conFer
   const FB_KEY_PROYECTOS = "proyectos"; // recordatorios/proyectos = proyectos (título, enlaces en `apps`)
   // recordatorios/proyectoSecciones: las secciones del índice de Proyectos, que
   // sustituyó el tipo del proyecto. Solo se conserva la clave para borrar lo que
@@ -976,6 +1008,10 @@
   const FB_KEY_SECCIONES_CURSO = "seccionesCurso";
   // recordatorios/proyectoCategorias = las categorías de los proyectos
   const FB_KEY_PRO_CATEGORIAS = "proyectoCategorias";
+  // recordatorios/catPaleta = los tonos cambiados de la paleta de categorías
+  // (se editan en el Sistema de diseño)
+  const FB_KEY_CAT_PALETA = "catPaleta";
+  const IDB_KEY_CAT_PALETA = "catPaleta";
   // recordatorios/tiempoLibreWidgets = los widgets del panel "Tiempo libre"
   const FB_KEY_TL_WIDGETS = "tiempoLibreWidgets";
   const IDB_KEY_TL_WIDGETS = "tiempoLibreWidgets";
@@ -985,6 +1021,19 @@
   // recordatorios/ordenListas = orden de las cinco listas en la navegación
   const FB_KEY_ORDEN_LISTAS = "ordenListas";
   const IDB_KEY_ORDEN_LISTAS = "ordenListas";
+  // recordatorios/planHorario = {inicio, fin} del horario de Planificación >
+  // Semana cuando solo había uno. Ya no se escribe: se lee para sembrar el
+  // primero de los horarios (ver planHorarios).
+  const FB_KEY_PLAN_HORARIO = "planHorario";
+  const IDB_KEY_PLAN_HORARIO = "planHorario";
+  // recordatorios/planHorarios = los horarios (pestañas) de la Semana
+  const FB_KEY_PLAN_HORARIOS = "planHorarios";
+  const IDB_KEY_PLAN_HORARIOS = "planHorarios";
+  // El que se ve, solo en este dispositivo (IndexedDB)
+  const IDB_KEY_PLAN_HORARIO_SEL = "planHorarioSel";
+  // recordatorios/planBloques = bloques de Planificación > Semana
+  const FB_KEY_PLAN_BLOQUES = "planBloques";
+  const IDB_KEY_PLAN_BLOQUES = "planBloques";
   // recordatorios/objetivos y recordatorios/objetivoSecciones = la pestaña
   // "Objetivos" de Proyectos (ver "Objetivos")
   const FB_KEY_OBJETIVOS = "objetivos";
@@ -1059,6 +1108,7 @@
   const IDB_KEY_INBOX = "inbox";
   const IDB_KEY_DIGITAL = "digital";
   const IDB_KEY_DESARROLLOS = "desarrollos";
+  const IDB_KEY_CONFER = "conFer";
   const IDB_KEY_PROYECTOS = "proyectos";
   const IDB_KEY_PRO_SECCIONES = "proyectoSecciones";
   const IDB_KEY_SECCIONES_CURSO = "seccionesCurso";
@@ -1092,6 +1142,7 @@
   let compras = []; // cuarta lista (igual que recados)
   let digital = []; // lista Digital (igual que compras)
   let desarrollos = []; // lista Desarrollos (igual que compras)
+  let conFer = []; // lista Con Fer (igual que compras)
   // Tareas sin tipo: solo viven en su proyecto, fuera de las listas de tareas
   let sinTipo = [];
   // Inbox: tareas apuntadas sin tipo, hasta que se les elija uno
@@ -1116,6 +1167,20 @@
   // Orden de las cinco listas en la barra lateral y el menú de móvil: ids de
   // vista. Vacío = el de siempre (el del HTML).
   let ordenListas = [];
+  // Planificación > Semana: sus horarios, cada uno una pestaña con sus
+  // propios bloques y sus horas de inicio y fin del día (enteras, 0–24):
+  // {id, name, inicio, fin}, en su orden. El primero, el de cuando solo
+  // había uno, tiene id fijo (PLAN_HORARIO_PRINCIPAL), para que dos
+  // dispositivos que lo siembren a la vez escriban lo mismo.
+  var PLAN_HORARIO_DEF = { inicio: 8, fin: 23 };
+  var PLAN_HORARIO_PRINCIPAL = "principal";
+  var planHorarios = [];
+  var planHorarioSel = PLAN_HORARIO_PRINCIPAL; // id del que se ve
+  // Y sus bloques: {id, horario (el id del suyo), dias ([1 = lunes … 7 = domingo], uno o varios: sale
+  // en todos a la misma hora), desde, hasta (minutos
+  // desde las 0:00), tipo ("libre" | "objetivo" | "proyecto"), refId (el
+  // objetivo o proyecto), text y category (los de uno libre)}
+  var planBloques = [];
   // Pestaña "Objetivos" de Proyectos: objetivos {id, text, seccion} y sus
   // secciones {id, name}. El orden de cada array es el de la pantalla; un
   // objetivo sin `seccion` (o con una que ya no existe) va a "Sin sección".
@@ -1229,18 +1294,20 @@
      El color no puede venir del CSS (una categoría nueva no tendría regla), así
      que cada una guarda el id de un color de esta paleta y el render lo aplica
      en línea. Los seis primeros son los tonos que ya usaban las categorías de
-     siempre, para que al sembrarlas se vean exactamente igual. */
+     siempre, para que al sembrarlas se vean exactamente igual. Cada color
+     lleva tres tonos: `bg` (fondo), `text` (texto) y `mid`, el intermedio
+     entre los dos (la media de cada canal). */
   const CAT_PALETA = [
-    { id: "gris", name: "Gris", bg: "#e9ebef", text: "#4b5563" },
-    { id: "ambar", name: "Ámbar", bg: "#fff8e1", text: "#a16207" },
-    { id: "violeta", name: "Violeta", bg: "#f3e8ff", text: "#7e22ce" },
-    { id: "verde", name: "Verde", bg: "#eaf7ef", text: "#15803d" },
-    { id: "azul", name: "Azul", bg: "#eaf2ff", text: "#1d4ed8" },
-    { id: "naranja", name: "Naranja", bg: "#fff0e0", text: "#c2410c" },
-    { id: "rosa", name: "Rosa", bg: "#fff1f6", text: "#be185d" },
-    { id: "turquesa", name: "Turquesa", bg: "#ccfbf1", text: "#0f766e" },
-    { id: "rojo", name: "Rojo", bg: "#ffe4e6", text: "#be123c" },
-    { id: "lima", name: "Lima", bg: "#ecfccb", text: "#4d7c0f" },
+    { id: "gris", name: "Gris", bg: "#e9ebef", mid: "#9aa0a9", text: "#4b5563" },
+    { id: "ambar", name: "Ámbar", bg: "#fff8e1", mid: "#d0ad74", text: "#a16207" },
+    { id: "violeta", name: "Violeta", bg: "#f3e8ff", mid: "#b985e7", text: "#7e22ce" },
+    { id: "verde", name: "Verde", bg: "#eaf7ef", mid: "#80bc96", text: "#15803d" },
+    { id: "azul", name: "Azul", bg: "#eaf2ff", mid: "#84a0ec", text: "#1d4ed8" },
+    { id: "naranja", name: "Naranja", bg: "#fff0e0", mid: "#e19976", text: "#c2410c" },
+    { id: "rosa", name: "Rosa", bg: "#fff1f6", mid: "#df85aa", text: "#be185d" },
+    { id: "turquesa", name: "Turquesa", bg: "#ccfbf1", mid: "#6eb9b0", text: "#0f766e" },
+    { id: "rojo", name: "Rojo", bg: "#ffe4e6", mid: "#df7b91", text: "#be123c" },
+    { id: "lima", name: "Lima", bg: "#ecfccb", mid: "#9dbc6d", text: "#4d7c0f" },
   ];
 
   // Las de siempre, con el color que ya tenían. Es la semilla: a partir de ahí
@@ -1258,6 +1325,54 @@
 
   function catPaleta(id) {
     return CAT_PALETA.find((c) => c.id === id) || null;
+  }
+
+  /* Paleta editable: sus tonos se cambian desde el Sistema de diseño
+     (Colores > Categorías). Lo cambiado vive en `recordatorios/catPaleta`
+     (`{<id de color>: {bg?, mid?, text?}}`, solo lo que difiere de lo de
+     siempre) +
+     IndexedDB, y `aplicarCatPaleta` lo vuelca en los objetos de `CAT_PALETA`
+     (que es lo que leen todos los render) y en las variables `--cat-<id>-*`
+     de las categorías fijas (las de `PRO_CATEGORIAS_DEF`, que tiñen Hoy y
+     Rutinas). El intermedio (`mid`) se puede fijar a mano; si no, sale de los
+     otros dos (`mezclaHex`). */
+  const CAT_PALETA_DEF = CAT_PALETA.map((c) => ({ ...c }));
+  let catPaletaCambios = {};
+
+  function hexValido(v) {
+    return typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v)
+      ? v.toLowerCase()
+      : null;
+  }
+
+  // La media de cada canal (redondeando hacia arriba en el .5)
+  function mezclaHex(a, b) {
+    let out = "#";
+    for (let i = 1; i < 7; i += 2) {
+      const m = Math.round(
+        (parseInt(a.slice(i, i + 2), 16) + parseInt(b.slice(i, i + 2), 16)) / 2
+      );
+      out += m.toString(16).padStart(2, "0");
+    }
+    return out;
+  }
+
+  function aplicarCatPaleta() {
+    const raiz = document.documentElement.style;
+    CAT_PALETA.forEach((c, i) => {
+      const def = CAT_PALETA_DEF[i];
+      const cambio = (catPaletaCambios && catPaletaCambios[c.id]) || {};
+      c.bg = hexValido(cambio.bg) || def.bg;
+      c.text = hexValido(cambio.text) || def.text;
+      c.mid = hexValido(cambio.mid) || mezclaHex(c.bg, c.text);
+      const fija = PRO_CATEGORIAS_DEF.find((p) => p.color === c.id);
+      if (!fija) return;
+      ["bg", "mid", "text"].forEach((k) => {
+        const v = "--cat-" + fija.id + "-" + k;
+        if (c[k] === def[k]) raiz.removeProperty(v);
+        else raiz.setProperty(v, c[k]);
+      });
+    });
   }
 
   // La categoría de un proyecto, si sigue existiendo
@@ -1443,6 +1558,18 @@
     }
   }
 
+  function saveConFer() {
+    if (db) idbSet(IDB_KEY_CONFER, conFer).catch(() => {});
+    if (fbReady) {
+      fdb
+        .ref(FB_ROOT + "/" + FB_KEY_CONFER)
+        .set(conFer && conFer.length ? conFer : null)
+        .catch((e) =>
+          showError("Al sincronizar: " + (e && e.message ? e.message : e))
+        );
+    }
+  }
+
   function saveInbox() {
     if (db) idbSet(IDB_KEY_INBOX, inbox).catch(() => {});
     if (fbReady) {
@@ -1491,6 +1618,93 @@
     }
   }
 
+  // Horario de Planificación > Semana: solo se guarda lo que no es lo de
+  // siempre (sin nada, null)
+  function planHorarioValido(h) {
+    const i = h && Number(h.inicio);
+    const f = h && Number(h.fin);
+    if (!Number.isInteger(i) || !Number.isInteger(f)) return null;
+    if (i < 0 || f > 24 || i >= f) return null;
+    return { inicio: i, fin: f };
+  }
+  // Un horario bien formado (o null): nombre y horas válidas
+  function planHorarioNorm(h) {
+    if (!h || !h.id) return null;
+    const horas = planHorarioValido(h) || PLAN_HORARIO_DEF;
+    return {
+      id: h.id,
+      name: String(h.name || "").trim() || "Horario",
+      inicio: horas.inicio,
+      fin: horas.fin,
+    };
+  }
+  // El primero, sembrado con las horas del de antes (`legado`) si las había
+  function planHorarioPrincipal(legado) {
+    const horas = planHorarioValido(legado) || PLAN_HORARIO_DEF;
+    return { id: PLAN_HORARIO_PRINCIPAL, name: "Horario", ...horas };
+  }
+  // El que se ve (el elegido, o el primero si ya no existe)
+  function planHorarioActual() {
+    return (
+      planHorarios.find((h) => h.id === planHorarioSel) ||
+      planHorarios[0] ||
+      planHorarioPrincipal(null)
+    );
+  }
+  function savePlanHorarios() {
+    if (db) idbSet(IDB_KEY_PLAN_HORARIOS, planHorarios).catch(() => {});
+    if (fbReady) {
+      fdb
+        .ref(FB_ROOT + "/" + FB_KEY_PLAN_HORARIOS)
+        .set(planHorarios.length ? planHorarios : null)
+        .catch((e) =>
+          showError("Al sincronizar: " + (e && e.message ? e.message : e))
+        );
+    }
+  }
+
+  // Días de un bloque (1 = lunes … 7), sin repetir y en orden. Los primeros
+  // bloques llevaban uno solo, en `dia`: se leen igual.
+  function planBloqueDias(b) {
+    const lista = Array.isArray(b && b.dias)
+      ? b.dias
+      : b && b.dias && typeof b.dias === "object"
+        ? Object.values(b.dias) // Firebase puede devolverlo como objeto
+        : b && b.dia != null
+          ? [b.dia]
+          : [];
+    return [...new Set(lista.map(Number))]
+      .filter((d) => Number.isInteger(d) && d >= 1 && d <= 7)
+      .sort((x, y) => x - y);
+  }
+  // Válido, y ya con `dias` (sin el `dia` de antes)
+  function planBloqueValido(b) {
+    if (
+      !b || !b.id ||
+      !Number.isFinite(b.desde) || !Number.isFinite(b.hasta) ||
+      b.desde >= b.hasta
+    )
+      return false;
+    const dias = planBloqueDias(b);
+    if (!dias.length) return false;
+    b.dias = dias;
+    delete b.dia;
+    // Los de cuando solo había un horario, al primero
+    if (!b.horario) b.horario = PLAN_HORARIO_PRINCIPAL;
+    return true;
+  }
+  function savePlanBloques() {
+    if (db) idbSet(IDB_KEY_PLAN_BLOQUES, planBloques).catch(() => {});
+    if (fbReady) {
+      fdb
+        .ref(FB_ROOT + "/" + FB_KEY_PLAN_BLOQUES)
+        .set(planBloques.length ? planBloques : null)
+        .catch((e) =>
+          showError("Al sincronizar: " + (e && e.message ? e.message : e))
+        );
+    }
+  }
+
   function saveOrdenListas() {
     if (db) idbSet(IDB_KEY_ORDEN_LISTAS, ordenListas).catch(() => {});
     if (fbReady) {
@@ -1518,7 +1732,7 @@
   // Las cinco listas dependen de los objetivos por su filtro (opciones y,
   // con alguno elegido, lo que enseñan): se repintan cuando cambian
   function repintarListasPorObjetivos() {
-    [ctxTareas, ctxDigital, ctxDesarrollos, ctxCompras, ctxRecados].forEach(
+    [ctxTareas, ctxDigital, ctxDesarrollos, ctxCompras, ctxRecados, ctxConFer].forEach(
       (ctx) => ctx && ctx.objetivosElegidos && renderList(ctx)
     );
   }
@@ -1949,7 +2163,14 @@
       // Inactiva → ¿toca crear una nueva copia? Si se saltaron varias
       // ocurrencias (app cerrada), se usa la MÁS ANTIGUA pendiente (firstOcc).
       const boundary = p.lastClearedAt || p.createdAt;
-      const nextOcc = plannedNextOccurrence(p, boundary, !!p.lastClearedAt);
+      let nextOcc = plannedNextOccurrence(p, boundary, !!p.lastClearedAt);
+      // Las ocurrencias que ya tienen copia (completadas por adelantado desde
+      // "Rutinas de mañana", en Hoy) se dan por despejadas: no se repiten.
+      while (nextOcc && nextOcc <= today && plannedCopyFor(p, nextOcc)) {
+        p.lastClearedAt = nextOcc;
+        plannedChanged = true;
+        nextOcc = plannedNextOccurrence(p, nextOcc, true);
+      }
 
       if (nextOcc && nextOcc <= today) {
         const inst = {
@@ -2231,6 +2452,7 @@
       subtitle: lactSubtitle(x, node), // 2ª línea (byline)
       auto: !!x.auto, // copia diaria de la plantilla, no una tarea suelta
       hoyFlag: !!x.hoy, // "Añadir a Hoy" puesto en la propia tarea (ver lactAutoHoy)
+      dia: lactDiaDe(x), // su día ("" si no tiene): ver hoyPinnedTasks
       _lact: { node: node, id: x.id }, // marca de origen + enrutado de escritura
     };
   }
@@ -2324,6 +2546,26 @@
           showError("Al sincronizar lactancia: " + (e && e.message ? e.message : e))
         );
       lactRemoto[o.node] = arr;
+    } else if (o.op === "add") {
+      // Añadir al final ("Rutinas de mañana"): en una transacción, para no
+      // pisar lo que su app escriba a la vez, y sin repetir el mismo id.
+      if (base.some((x) => x && x.id === o.id)) return;
+      fdb
+        .ref(LACT_ROOT + "/" + o.node)
+        .transaction((actual) => {
+          const lista = Array.isArray(actual)
+            ? actual.filter((x) => x != null)
+            : actual
+            ? Object.values(actual)
+            : [];
+          if (lista.some((x) => x && x.id === o.id)) return; // ya está
+          lista.push(o.item);
+          return lista;
+        })
+        .catch((e) =>
+          showError("Al sincronizar lactancia: " + (e && e.message ? e.message : e))
+        );
+      lactRemoto[o.node] = base.concat([o.item]);
     }
   }
   function enviarLact(o) {
@@ -2360,6 +2602,8 @@
         );
       } else if (o.op === "remove") {
         out = out.filter((x) => !(x && x.id === o.id));
+      } else if (o.op === "add" && !out.some((x) => x && x.id === o.id)) {
+        out = out.concat([o.item]);
       }
     });
     return out;
@@ -2415,6 +2659,20 @@
     if (!sid) return false;
     const p = atDetailRaw.find((x) => x && x.id === sid);
     return !!(p && p.addToHoy);
+  }
+  /* ---------- Categoría Sofía de App tareas → rosa de Maternidad ----------
+     Como "Añadir a Hoy", la categoría vive en la PLANTILLA (`category`), y se
+     lee en vivo por `seriesId`. Las de la categoría "Sofía" (`sofia`) se
+     pintan como las de App lactancia: fondo y procedencia en el rosa de
+     Maternidad (`is-at-mama`). Las escritas a mano, sin plantilla, no. */
+  const AT_CAT_MATERNIDAD = "sofia";
+  function atEsMaternidad(task) {
+    const sid = task && task._at && task._at.seriesId;
+    if (!sid) return false;
+    return atPlantillaEsMaternidad(atDetailRaw.find((x) => x && x.id === sid));
+  }
+  function atPlantillaEsMaternidad(p) {
+    return !!(p && p.category === AT_CAT_MATERNIDAD);
   }
   // ¿Va sola a "Durante el día" porque lo dice su app (lactancia o App tareas)?
   // Salvo que se haya quitado de Hoy desde su panel (`x` en su registro de
@@ -3422,12 +3680,41 @@
     return el;
   }
 
+  // Asa ⠿ para reordenar una subtarea arrastrándola (`enableReorder` con
+  // `subtask-asa`; el orden se guarda en `reordenarSubtareas`)
+  function subtaskAsaEl() {
+    const asa = document.createElement("span");
+    asa.className = "subtask-asa day-handle";
+    asa.textContent = "⠿";
+    asa.setAttribute("aria-hidden", "true");
+    asa.title = "Arrastrar para reordenar";
+    return asa;
+  }
+
+  // Pone `item.subtasks` en el orden de `ids` (el del DOM tras soltar). Las
+  // que no estén en `ids` (llegadas de la nube durante el arrastre) van al final.
+  function reordenarSubtareas(item, ids) {
+    if (!item || !Array.isArray(item.subtasks)) return false;
+    const pos = new Map(ids.map((id, i) => [id, i]));
+    const antes = item.subtasks.map((x) => x.id).join("|");
+    item.subtasks = item.subtasks
+      .map((x, i) => ({ x, i }))
+      .sort((a, b) => {
+        const pa = pos.has(a.x.id) ? pos.get(a.x.id) : ids.length + a.i;
+        const pb = pos.has(b.x.id) ? pos.get(b.x.id) : ids.length + b.i;
+        return pa - pb;
+      })
+      .map((o) => o.x);
+    return item.subtasks.map((x) => x.id).join("|") !== antes;
+  }
+
   function renderSubtasks(task) {
     detailSubtasks.innerHTML = "";
     const subs = task.subtasks || [];
     subs.forEach((sub) => {
       const li = document.createElement("li");
       li.className = "subtask-item" + (sub.done ? " is-done" : "");
+      li.dataset.id = sub.id;
 
       const check = document.createElement("input");
       check.type = "checkbox";
@@ -3445,7 +3732,7 @@
       del.setAttribute("aria-label", "Eliminar subtarea");
       del.addEventListener("click", () => deleteSubtask(sub.id));
 
-      li.append(check, span, del);
+      li.append(subtaskAsaEl(), check, span, del);
       detailSubtasks.appendChild(li);
     });
   }
@@ -3888,6 +4175,16 @@
         // distingue una lista de pasos marcables de una lista con puntos.
         if (n.tagName === "UL" && n.classList.contains(INSTR_CHECK_CLASS))
           el.className = INSTR_CHECK_CLASS;
+        // Y la de un paso hecho, en las casillas que se marcan en el propio
+        // texto (el Plan de un proyecto): `<li class="is-checked">`
+        if (
+          n.tagName === "LI" &&
+          n.classList.contains("is-checked") &&
+          n.parentNode &&
+          n.parentNode.tagName === "UL" &&
+          n.parentNode.classList.contains(INSTR_CHECK_CLASS)
+        )
+          el.className = "is-checked";
         dest.appendChild(el);
         copiar(n, el);
       });
@@ -4151,6 +4448,41 @@
     editor.addEventListener("blur", alSalir || guardar);
   }
 
+  // Casillas que se marcan en el propio editor (`is-casillas-marcables`: el
+  // Plan de un proyecto). Lo marcado va en el HTML (`li.is-checked`), así que
+  // se guarda con el texto. Se marca tocando el ☐ (el `::before` del paso,
+  // a la izquierda del texto). Un paso nuevo (Enter tras uno hecho) copia la
+  // clase del de antes: mientras esté vacío, se le quita.
+  function conectarCasillasMarcables(editor, guardar) {
+    if (!editor || !editor.classList.contains("is-casillas-marcables")) return;
+    const pasoEn = (e) => {
+      const li = e.target && e.target.closest ? e.target.closest("li") : null;
+      if (!li || !editor.contains(li)) return null;
+      const ul = li.parentNode;
+      if (!ul || ul.tagName !== "UL" || !ul.classList.contains(INSTR_CHECK_CLASS))
+        return null;
+      // Solo el hueco del ☐ (el principio de la línea), no el texto
+      const r = li.getBoundingClientRect();
+      if (e.clientX - r.left > 24) return null;
+      return li;
+    };
+    editor.addEventListener("mousedown", (e) => {
+      const li = e.target === e.target.closest("li") ? pasoEn(e) : null;
+      if (!li) return;
+      e.preventDefault(); // que no se mueva el cursor
+      li.classList.toggle("is-checked");
+      guardar();
+    });
+    editor.addEventListener("mousemove", (e) => {
+      const li = e.target === e.target.closest("li") ? pasoEn(e) : null;
+      editor.classList.toggle("is-sobre-casilla", !!li);
+    });
+    editor.addEventListener("input", () => {
+      const li = instrClosest("ul." + INSTR_CHECK_CLASS + " > li.is-checked", editor);
+      if (li && !li.textContent.trim()) li.classList.remove("is-checked");
+    });
+  }
+
   // Sangría de una lista: el paso del cursor (o los seleccionados) baja un
   // nivel (`dentro`) o sube uno. Bajar pide un paso anterior del que colgar,
   // y subir, estar ya en una sublista: la sangría no saca de la lista. Dice
@@ -4410,6 +4742,7 @@
     desarrollos: () => ctxDesarrollos,
     recados: () => ctxRecados,
     compras: () => ctxCompras,
+    confer: () => ctxConFer,
     sinTipo: () => ctxSinTipo,
     inbox: () => ctxInbox,
   };
@@ -4425,6 +4758,7 @@
     if (e.ctx === ctxTareas) return "tareas";
     if (e.ctx === ctxDigital) return "digital";
     if (e.ctx === ctxDesarrollos) return "desarrollos";
+    if (e.ctx === ctxConFer) return "confer";
     if (e.ctx === ctxSinTipo) return "sinTipo";
     if (e.ctx === ctxInbox) return "inbox";
     return null;
@@ -4442,6 +4776,7 @@
     "desarrollos",
     "compras",
     "recados",
+    "confer",
   ];
 
   function renderDetailType() {
@@ -4517,16 +4852,11 @@
     return proyectos.find((x) => x.id === task.projectId) || null;
   }
 
-  // Una tarea pendiente de un proyecto destacado sale destacada en su lista,
-  // aunque ella no lo esté: se lee en vivo, no se guarda en la tarea, así que
-  // quitar el destacado del proyecto se lo quita también a ella.
-  function tareaDestacadaPorProyecto(task) {
-    return !!task && !task.done && proyectoDestacado(taskProjectOf(task));
-  }
-
-  // Destacada por sí misma (★ propia) o por su proyecto
+  // Destacada: solo por su ★ propia. (Hubo un destacado por proyecto: la
+  // tarea pendiente de un proyecto destacado salía destacada en su lista. Se
+  // quitó.)
   function tareaDestacada(task) {
-    return !!(task && task.starred) || tareaDestacadaPorProyecto(task);
+    return !!(task && task.starred);
   }
 
   function taskProjectName(task) {
@@ -5330,13 +5660,9 @@
   // reordenarla dentro del día.
   function createTaskItem(task, origin, opts) {
     const o = opts || {};
-    // Por su proyecto, solo donde se ve la estrella (las listas): en Hoy, la
-    // Agenda o el tablero del proyecto, no
-    const porProyecto =
-      !o.hideStar && !task.starred && tareaDestacadaPorProyecto(task);
     // `sinDestacado`: ni estrella ni fondo de destacada (la pestaña Tareas de
     // un objetivo)
-    const destacada = !o.sinDestacado && (!!task.starred || porProyecto);
+    const destacada = !o.sinDestacado && !!task.starred;
     const li = document.createElement("li");
     li.className =
       "task-item" +
@@ -5348,7 +5674,7 @@
       (task.sourcePlannedId ? " is-planned" : "") +
       plannedCatClass(task) +
       (task._lact ? " is-lact" : "") +
-      (task._at ? " is-at" : "");
+      (task._at ? " is-at" + (atEsMaternidad(task) ? " is-at-mama" : "") : "");
     li.dataset.id = task.id;
 
     // Etiqueta de la segunda línea y si lleva 🕑 delante ("A partir de …")
@@ -5398,8 +5724,12 @@
       control.className = "task-check";
       control.checked = task.done;
       control.setAttribute("aria-label", "Marcar como completada");
+      // `onToggle`: qué hacer al marcarla, cuando no es completar la tarea
+      // tal cual (las de "Rutinas de mañana", que aún no han nacido)
       control.addEventListener("change", () =>
-        task._lact
+        o.onToggle
+          ? o.onToggle(task)
+          : task._lact
           ? toggleLactDone(task._lact)
           : task._at
           ? toggleAtDone(task._at)
@@ -5476,13 +5806,15 @@
       if (origin) {
         // La procedencia va en el color de acento, salvo cuando tiene una
         // categoría que decida por ella: las de otras apps van en el color que
-        // las identifica (Maternidad en lactancia, Hogar en App tareas), y una
+        // las identifica (Maternidad en lactancia y en las de la categoría
+        // Sofía de App tareas, Hogar en el resto de App tareas), y una
         // copia de rutina toma el de su categoría. Esta última no la guarda la
         // copia, así que hay que mirarla en la planificada; sin rutina (o sin
         // categoría) se queda en el de acento.
         addSep();
         const originEl = document.createElement("span");
-        const catOrigen = task._lact
+        const catOrigen =
+          task._lact || (task._at && atEsMaternidad(task))
           ? " cat-maternidad"
           : task._at
           ? " cat-hogar"
@@ -5554,25 +5886,13 @@
       trailing = document.createElement("button");
       trailing.className = "star-btn";
       trailing.type = "button";
-      if (porProyecto) {
-        // La estrella es la de su proyecto: aquí no se quita (se quitaría
-        // desde el proyecto), así que el botón no hace nada
-        const nombre = taskProjectOf(task).text;
-        trailing.classList.add("is-por-proyecto");
-        trailing.setAttribute("aria-disabled", "true");
-        trailing.title = "Destacada por su proyecto «" + nombre + "»";
-        trailing.setAttribute("aria-label", trailing.title);
-        trailing.setAttribute("aria-pressed", "true");
-        trailing.textContent = "★";
-      } else {
-        trailing.setAttribute(
-          "aria-label",
-          task.starred ? "Quitar destacado" : "Destacar tarea"
-        );
-        trailing.setAttribute("aria-pressed", task.starred ? "true" : "false");
-        trailing.textContent = task.starred ? "★" : "☆";
-        trailing.addEventListener("click", () => toggleStar(task.id));
-      }
+      trailing.setAttribute(
+        "aria-label",
+        task.starred ? "Quitar destacado" : "Destacar tarea"
+      );
+      trailing.setAttribute("aria-pressed", task.starred ? "true" : "false");
+      trailing.textContent = task.starred ? "★" : "☆";
+      trailing.addEventListener("click", () => toggleStar(task.id));
       // 🔥 delante de la estrella si su proyecto trae desorden a casa
       const proyecto = taskProjectOf(task);
       if (proyecto && proyecto.desorden) {
@@ -5970,6 +6290,7 @@
     renderTiempoLibre();
     renderCompletados(); // y en los recuentos por día
     renderBusqueda(); // los resultados de la búsqueda, al día
+    renderPersonal(); // y la pestaña personalizada que se esté viendo
   }
 
   /* ---------- Contadores de la navegación ----------
@@ -5986,6 +6307,7 @@
       desarrollos: pend(desarrollos),
       compras: pend(compras),
       recados: pend(recados),
+      confer: pend(conFer),
       // Todas las pendientes: aquí no se esconde ninguna (ver `ctxInbox`)
       inbox: inbox.filter((t) => !t.done).length,
       // Lo mismo que pinta su lista, por el mismo camino: contar por separado
@@ -6046,6 +6368,7 @@
         badge.textContent = n || conCero ? String(n) : "";
         badge.hidden = !n && !conCero;
       });
+    pintarNavPersonales(); // las personalizadas, con su número
   }
 
   function render() {
@@ -6061,6 +6384,7 @@
     renderList(ctxCompras);
     renderList(ctxDigital);
     renderList(ctxDesarrollos);
+    renderList(ctxConFer);
     renderList(ctxInbox);
     renderList(ctxEspera);
     // Ambas muestran tareas/recados con fecha: la Agenda los de la semana y
@@ -6102,6 +6426,10 @@
     renderList(ctxDesarrollos);
     renderList(ctxEspera);
   }
+  function renderConFer() {
+    renderList(ctxConFer);
+    renderList(ctxEspera);
+  }
   function renderEspera() {
     renderList(ctxEspera);
   }
@@ -6121,6 +6449,7 @@
     { id: "desarrollos", name: "Desarrollos", items: () => desarrollos },
     { id: "compras", name: "Compras", items: () => compras },
     { id: "recados", name: "Recados", items: () => recados },
+    { id: "confer", name: "Con Fer", items: () => conFer },
   ];
   // Semana que se ve: 0 = la de ahora, 1 = la pasada… (en memoria)
   let compSemana = 0;
@@ -6413,6 +6742,7 @@
     { id: "desarrollos", name: "Desarrollos", ctx: () => ctxDesarrollos },
     { id: "compras", name: "Compras", ctx: () => ctxCompras },
     { id: "recados", name: "Recados", ctx: () => ctxRecados },
+    { id: "confer", name: "Con Fer", ctx: () => ctxConFer },
   ];
   const TL_POR_WIDGET = 5; // tareas que enseña cada widget
   let tlSecRenombrar = null; // sección recién creada: se abre para nombrarla
@@ -7260,6 +7590,7 @@
     ctxDesarrollos,
     ctxCompras,
     ctxRecados,
+    ctxConFer,
     ctxInbox, // solo el buscador
   ].forEach((ctx) => {
     if (!ctx.tabsEl && !ctx.buscarBtn) return;
@@ -7450,6 +7781,7 @@
       ctxDesarrollos,
       ctxCompras,
       ctxRecados,
+      ctxConFer,
     ].forEach((ctx) => {
       if (
         ctx.ordenMenu &&
@@ -7480,6 +7812,7 @@
   [
     [ctxDigital, digitalClearDone],
     [ctxDesarrollos, desarrollosClearDone],
+    [ctxConFer, conferClearDone],
   ].forEach(([ctx, clearEl]) => {
     ctx.toggleBtn.addEventListener("click", () => {
       ctx.doneVisible = !ctx.doneVisible;
@@ -7716,6 +8049,12 @@
   }
 
   enableReorder(list, "task-item", () => tasks, save);
+  // Subtareas del panel de una tarea: se reordenan por su asa ⠿
+  enableReorder(detailSubtasks, "subtask-item", null, null, "subtask-asa", (ids) => {
+    const task = getOpenTask();
+    if (reordenarSubtareas(task, ids)) saveOpenTask();
+    if (task) renderSubtasks(task);
+  });
   enableReorder(repeticionesList, "task-item", () => tasks, save);
   enableReorder(recadosList, "task-item", () => recados, saveRecados);
   enableReorder(comprasList, "task-item", () => compras, saveCompras);
@@ -7727,6 +8066,7 @@
     () => desarrollos,
     saveDesarrollos
   );
+  enableReorder(conferList, "task-item", () => conFer, saveConFer);
   enableReorder(
     document.getElementById("planned-list"),
     "planned-item",
@@ -7743,6 +8083,591 @@
     { passive: false }
   );
 
+  /* ---------- Pestañas personalizadas (Tareas) ----------
+     Debajo de Completados, tras un divisor: cada una tiene un nombre y unos
+     filtros que se aplican a todas las tareas pendientes de la app (las
+     completadas nunca salen). Se crean y editan en un modal
+     (`personal-overlay`). Datos: `pestanasPersonales` ({id, name, filtro}),
+     en recordatorios/pestanasPersonales + IndexedDB, con tumbas al borrar.
+     La vista es `personal` (`#personal/<id>`, `personalId`). */
+  const FB_KEY_PERSONALES = "pestanasPersonales";
+  const IDB_KEY_PERSONALES = "pestanasPersonales";
+  let pestanasPersonales = [];
+  let personalId = null; // la que se está viendo
+  let personalesSync = false; // ya llegó la nube (una que no esté, ya no existe)
+
+  // Las listas de las que puede tirar una pestaña (Tareas y Rutinas comparten
+  // `tasks`: se separan por `sourcePlannedId`)
+  const PERSONAL_LISTAS = [
+    { id: "inbox", name: "📥 Inbox", items: () => inbox, origen: () => ORIGEN.inbox },
+    { id: "tareas", name: "Tareas", items: () => tasks.filter((t) => !t.sourcePlannedId), origen: () => ORIGEN.tareas },
+    { id: "rutinas", name: "Rutinas", items: () => tasks.filter((t) => !!t.sourcePlannedId), origen: () => ORIGEN.rutinas },
+    { id: "digital", name: "Digital", items: () => digital, origen: () => ORIGEN.digital },
+    { id: "desarrollos", name: "Desarrollos", items: () => desarrollos, origen: () => ORIGEN.desarrollos },
+    { id: "compras", name: "Compras", items: () => compras, origen: () => ORIGEN.compras },
+    { id: "recados", name: "Recados", items: () => recados, origen: () => ORIGEN.recados },
+    { id: "confer", name: "Con Fer", items: () => conFer, origen: () => ORIGEN.confer },
+    { id: "sinTipo", name: "Sin tipo (solo en su proyecto)", items: () => sinTipo, origen: () => "Sin tipo" },
+  ];
+  const PERSONAL_PROYECTO_OPS = [
+    { id: "all", name: "Cualquiera" },
+    { id: "incluye", name: "Contiene" },
+    { id: "excluye", name: "No contiene" },
+    { id: "sin", name: "Sin proyecto" },
+    { id: "con", name: "Con proyecto" },
+  ];
+  const PERSONAL_OBJETIVO_OPS = [
+    { id: "all", name: "Cualquiera" },
+    { id: "incluye", name: "Contiene" },
+    { id: "excluye", name: "No contiene" },
+    { id: "sin", name: "Sin objetivo" },
+    { id: "con", name: "Con objetivo" },
+  ];
+  const PERSONAL_DESTACADA_OPS = [
+    { id: "all", name: "Da igual" },
+    { id: "si", name: "Solo destacadas" },
+    { id: "no", name: "Sin destacar" },
+  ];
+  // Planificación: "Esta semana" deja solo las tareas cuyo proyecto, o
+  // alguno de sus objetivos, tiene un periodo en Planificación que toca la
+  // semana de ahora, sea Protagonista o Mantenimiento (`planEstadoDe`).
+  const PERSONAL_PLAN_OPS = [
+    { id: "all", name: "Da igual" },
+    { id: "semana", name: "Esta semana" },
+  ];
+  function tareaPlanEstaSemana(t) {
+    const p = taskProjectOf(t);
+    if (!p) return false;
+    const enSemana = (o, tipo) => {
+      const e = planEstadoDe(o, tipo);
+      return e === "protagonista" || e === "mantenimiento";
+    };
+    if (enSemana(p, "proyecto")) return true;
+    return objetivos.some(
+      (o) => objetivoTieneProyecto(o, p.id) && enSemana(o, "objetivo")
+    );
+  }
+  const PERSONAL_ESPERA_OPS = [
+    { id: "ocultar", name: "Ocultarlas" },
+    { id: "incluir", name: "Incluirlas" },
+    { id: "solo", name: "Solo en espera" },
+  ];
+
+  // El filtro de una pestaña, completo (lo que falte, a su valor por defecto)
+  function personalFiltroDe(pt) {
+    const f = (pt && pt.filtro) || {};
+    const arr = (v) => (Array.isArray(v) ? v.filter(Boolean) : []);
+    return {
+      listas: arr(f.listas),
+      proyecto: f.proyecto || "all",
+      proyectos: arr(f.proyectos),
+      objetivo: f.objetivo || "all",
+      objetivos: arr(f.objetivos),
+      destacada: f.destacada || "all",
+      plan: f.plan === "semana" ? "semana" : "all",
+      espera: f.espera || "ocultar",
+      texto: f.texto || "",
+    };
+  }
+
+  // Las tareas pendientes que enseña una pestaña, con su procedencia
+  function personalTareas(pt) {
+    const f = personalFiltroDe(pt);
+    const listas = f.listas.length
+      ? PERSONAL_LISTAS.filter((l) => f.listas.indexOf(l.id) !== -1)
+      : PERSONAL_LISTAS;
+    const proyIds = new Set(f.proyectos);
+    const objIds = f.objetivos;
+    const palabras = textoBuscable(f.texto).split(/\s+/).filter(Boolean);
+    const pasa = (t) => {
+      if (t.done) return false;
+      const espera = isTaskHidden(t);
+      if (f.espera === "ocultar" && espera) return false;
+      if (f.espera === "solo" && !espera) return false;
+      const p = taskProjectOf(t);
+      if (f.proyecto === "sin" && p) return false;
+      if (f.proyecto === "con" && !p) return false;
+      if (f.proyecto === "incluye" && proyIds.size && !(p && proyIds.has(p.id))) return false;
+      if (f.proyecto === "excluye" && proyIds.size && !(p && !proyIds.has(p.id))) return false;
+      if (f.objetivo === "sin" && !tareaObjetivoModo(t, "sin")) return false;
+      if (f.objetivo === "con" && !tareaObjetivoModo(t, "con")) return false;
+      if (f.objetivo === "incluye" && objIds.length && !tareaEnObjetivos(t, objIds)) return false;
+      if (
+        f.objetivo === "excluye" &&
+        objIds.length &&
+        !(tareaObjetivoModo(t, "con") && !tareaEnObjetivos(t, objIds))
+      )
+        return false;
+      if (f.destacada === "si" && !tareaDestacada(t)) return false;
+      if (f.destacada === "no" && tareaDestacada(t)) return false;
+      if (f.plan === "semana" && !tareaPlanEstaSemana(t)) return false;
+      if (palabras.length) {
+        const txt = textoBuscable(t.text || "");
+        if (!palabras.every((w) => txt.indexOf(w) !== -1)) return false;
+      }
+      return true;
+    };
+    const out = [];
+    listas.forEach((l) =>
+      l.items().forEach((t) => {
+        if (pasa(t)) out.push({ t, origen: l.origen(t), lista: l.id });
+      })
+    );
+    return out;
+  }
+
+  // Resumen de solo lectura de los filtros, debajo del título de la vista
+  function personalFiltroTexto(pt) {
+    const f = personalFiltroDe(pt);
+    const partes = [];
+    if (f.listas.length)
+      partes.push(
+        PERSONAL_LISTAS.filter((l) => f.listas.indexOf(l.id) !== -1)
+          .map((l) => l.name.replace(/^📥 /, ""))
+          .join(", ")
+      );
+    const nombresP = () =>
+      f.proyectos
+        .map((id) => proyectos.find((p) => p.id === id))
+        .filter(Boolean)
+        .map((p) => p.text || "Sin nombre")
+        .join(", ");
+    const nombresO = () =>
+      f.objetivos
+        .map((id) => objetivos.find((o) => o.id === id))
+        .filter(Boolean)
+        .map((o) => objetivoNombre(o) || "Sin nombre")
+        .join(", ");
+    if (f.proyecto === "sin") partes.push("Sin proyecto");
+    else if (f.proyecto === "con") partes.push("Con proyecto");
+    else if (f.proyecto === "incluye" && nombresP()) partes.push("📁 " + nombresP());
+    else if (f.proyecto === "excluye" && nombresP()) partes.push("📁 no: " + nombresP());
+    if (f.objetivo === "sin") partes.push("Sin objetivo");
+    else if (f.objetivo === "con") partes.push("Con objetivo");
+    else if (f.objetivo === "incluye" && nombresO()) partes.push("🎯 " + nombresO());
+    else if (f.objetivo === "excluye" && nombresO()) partes.push("🎯 no: " + nombresO());
+    if (f.destacada === "si") partes.push("★ Destacadas");
+    else if (f.destacada === "no") partes.push("Sin destacar");
+    if (f.plan === "semana") partes.push("🗓️ Planificadas esta semana");
+    if (f.espera === "incluir") partes.push("Con las de en espera");
+    else if (f.espera === "solo") partes.push("Solo en espera");
+    if (f.texto.trim()) partes.push("🔍 " + f.texto.trim());
+    return partes.join(" · ");
+  }
+
+  function savePersonales() {
+    if (db) idbSet(IDB_KEY_PERSONALES, pestanasPersonales).catch(() => {});
+    if (fbReady) {
+      fdb
+        .ref(FB_ROOT + "/" + FB_KEY_PERSONALES)
+        .set(pestanasPersonales.length ? pestanasPersonales : null)
+        .catch((e) =>
+          showError("Al sincronizar: " + (e && e.message ? e.message : e))
+        );
+    }
+  }
+
+  // Las entradas de la barra lateral y del menú Tareas de móvil, con su
+  // número de pendientes (también a 0) y la que se ve, resaltada
+  function pintarNavPersonales() {
+    const nav = document.getElementById("nav-personales");
+    const menu = document.getElementById("menu-personales");
+    const activa = (id) => currentView === "personal" && personalId === id;
+    if (nav) {
+      nav.innerHTML = "";
+      pestanasPersonales.forEach((pt) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "app-nav-item" + (activa(pt.id) ? " is-active" : "");
+        b.dataset.personal = pt.id;
+        const txt = document.createElement("span");
+        txt.className = "nav-personal-texto";
+        txt.textContent = pt.name || "Sin nombre";
+        b.title = txt.textContent;
+        const n = document.createElement("span");
+        n.className = "nav-count";
+        n.textContent = String(personalTareas(pt).length);
+        b.append(txt, n);
+        nav.appendChild(b);
+      });
+    }
+    if (menu) {
+      menu.innerHTML = "";
+      pestanasPersonales.forEach((pt) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "menu-item";
+        b.dataset.action = "personal";
+        b.dataset.personal = pt.id;
+        const ico = document.createElement("span");
+        ico.className = "menu-item-ico";
+        ico.textContent = "🔖";
+        const n = document.createElement("span");
+        n.className = "nav-count";
+        n.textContent = String(personalTareas(pt).length);
+        b.append(ico, " " + (pt.name || "Sin nombre"), n);
+        menu.appendChild(b);
+      });
+    }
+  }
+
+  // Abre una pestaña (con su id en la URL, para volver a ella al recargar)
+  function irAPersonal(id) {
+    const target = "#personal/" + id;
+    if (location.hash !== target) location.hash = target;
+    activateView("personal", id);
+  }
+
+  const personalTitle = document.getElementById("personal-title");
+  const personalSummary = document.getElementById("personal-summary");
+  const personalFiltros = document.getElementById("personal-filtros");
+  const personalList = document.getElementById("personal-list");
+  const personalEmpty = document.getElementById("personal-empty");
+
+  /* Filtro por tipo del listado, fuera del modal: el embudo de la cabecera
+     (`personal-filtro-btn`) enseña u oculta una barra con un selector,
+     **Tipo**, como los de las listas (`crearSelectorFiltro`; solo
+     "contiene" / "no contiene"): las listas de `PERSONAL_LISTAS` con alguna
+     tarea en lo que enseña la pestaña, más las marcadas, con su número. Se
+     suma a los filtros de la pestaña y no se guarda: vive en memoria y se
+     vacía al cambiar de pestaña. El número de la barra lateral no lo mira. */
+  const personalFiltroBtn = document.getElementById("personal-filtro-btn");
+  const personalTipo = {
+    modo: "incluye",
+    elegidos: new Set(),
+    ptId: null, // la pestaña a la que pertenece lo elegido
+    barra: document.createElement("div"),
+    sel: crearSelectorFiltro("Tipo", "Seleccionar uno o varios…", ["incluye", "excluye"]),
+  };
+  personalTipo.barra.className = "filtro-barra";
+  personalTipo.barra.hidden = true;
+  personalTipo.barra.appendChild(personalTipo.sel.wrap);
+  if (personalFiltroBtn) {
+    personalFiltroBtn.closest(".app-header").appendChild(personalTipo.barra);
+    personalFiltroBtn.addEventListener("click", () => {
+      const mostrar = personalTipo.barra.hidden;
+      personalTipo.barra.hidden = !mostrar;
+      personalFiltroBtn.setAttribute("aria-expanded", mostrar ? "true" : "false");
+      if (!mostrar) abrirSelectorFiltro(personalTipo.sel, false);
+    });
+  }
+  conectarSelectorFiltro(personalTipo.sel, {
+    setModo: (m) => (personalTipo.modo = m),
+    elegidos: personalTipo.elegidos,
+    quitar: () => {
+      personalTipo.modo = "incluye";
+      personalTipo.elegidos.clear();
+    },
+    repintar: () => renderPersonal(),
+  });
+
+  function renderPersonal() {
+    if (currentView !== "personal" || !personalList) return;
+    const pt = pestanasPersonales.find((x) => x.id === personalId);
+    if (!pt) {
+      // Borrada (aquí o en otro dispositivo): a Tareas. Antes de que llegue
+      // la nube puede ser solo que aún no se ha cargado.
+      if (personalesSync) goToView("tareas");
+      else {
+        personalTitle.textContent = "Pestaña";
+        personalSummary.textContent = "";
+        personalFiltros.hidden = true;
+        personalList.innerHTML = "";
+        personalEmpty.hidden = true;
+      }
+      return;
+    }
+    personalTitle.textContent = pt.name || "Sin nombre";
+    const todas = personalTareas(pt);
+    // El filtro por tipo es de cada pestaña: otra pestaña empieza sin él
+    if (personalTipo.ptId !== pt.id) {
+      personalTipo.ptId = pt.id;
+      personalTipo.modo = "incluye";
+      personalTipo.elegidos.clear();
+      personalTipo.sel.query = "";
+      personalTipo.sel.buscar.value = "";
+      abrirSelectorFiltro(personalTipo.sel, false);
+    }
+    const cuenta = new Map();
+    todas.forEach((e) => cuenta.set(e.lista, (cuenta.get(e.lista) || 0) + 1));
+    const tipoModo = personalTipo.elegidos.size ? personalTipo.modo : "";
+    const items = !tipoModo
+      ? todas
+      : todas.filter(
+          (e) => personalTipo.elegidos.has(e.lista) === (tipoModo === "incluye")
+        );
+    if (personalFiltroBtn) personalFiltroBtn.classList.toggle("is-filtrando", !!tipoModo);
+    pintarSelectorFiltro(
+      personalTipo.sel,
+      personalTipo.modo,
+      personalTipo.elegidos,
+      PERSONAL_LISTAS.filter(
+        (l) => cuenta.get(l.id) || personalTipo.elegidos.has(l.id)
+      ).map((l) => ({
+        id: l.id,
+        name: l.id === "sinTipo" ? "Sin tipo" : l.name.replace(/^📥 /, ""),
+        n: cuenta.get(l.id) || 0,
+      })),
+      !!tipoModo
+    );
+    const nTxt = (n) => (n === 1 ? "1 tarea pendiente" : n + " tareas pendientes");
+    personalSummary.textContent = tipoModo
+      ? items.length + " de " + nTxt(todas.length)
+      : nTxt(items.length);
+    // Sin resumen de los filtros en la cabecera (`personalFiltroTexto` se
+    // queda, sin uso)
+    personalFiltros.textContent = "";
+    personalFiltros.hidden = true;
+    personalList.innerHTML = "";
+    items.forEach((e) => personalList.appendChild(createTaskItem(e.t, e.origen, {})));
+    personalEmpty.hidden = items.length > 0;
+  }
+
+  /* Modal: crear o editar una pestaña. Se edita un borrador y solo
+     "Crear" / "Guardar" lo guarda. */
+  const personalOverlay = document.getElementById("personal-overlay");
+  const personalForm = document.getElementById("personal-form");
+  const personalOverlayTitle = document.getElementById("personal-overlay-title");
+  const personalNameInput = document.getElementById("personal-name");
+  const personalTextoInput = document.getElementById("personal-texto");
+  const personalListasEl = document.getElementById("personal-listas");
+  const personalProyectoEl = document.getElementById("personal-proyecto");
+  const personalProyectosWrap = document.getElementById("personal-proyectos-wrap");
+  const personalProyectosBuscar = document.getElementById("personal-proyectos-buscar");
+  const personalProyectosEl = document.getElementById("personal-proyectos");
+  const personalObjetivoEl = document.getElementById("personal-objetivo");
+  const personalObjetivosWrap = document.getElementById("personal-objetivos-wrap");
+  const personalObjetivosBuscar = document.getElementById("personal-objetivos-buscar");
+  const personalObjetivosEl = document.getElementById("personal-objetivos");
+  const personalDestacadaEl = document.getElementById("personal-destacada");
+  const personalEsperaEl = document.getElementById("personal-espera");
+  const personalPlanEl = document.getElementById("personal-plan");
+  const personalDeleteBtn = document.getElementById("personal-delete");
+  const personalSubmitBtn = document.getElementById("personal-submit");
+  let personalEditId = null; // null = nueva
+  let personalDraft = null; // el filtro, con Sets en listas/proyectos/objetivos
+
+  // Una lista de casillas (`filtro-opcion` con role checkbox) con un punto
+  // de color opcional
+  function pintarCasillas(cont, items, elegidos, attr) {
+    const scroll = cont.scrollTop;
+    cont.innerHTML = "";
+    if (!items.length) {
+      const v = document.createElement("div");
+      v.className = "filtro-vacio";
+      v.textContent = "Sin resultados";
+      cont.appendChild(v);
+      return;
+    }
+    items.forEach((it) => {
+      const op = document.createElement("button");
+      op.type = "button";
+      op.className = "filtro-opcion";
+      op.dataset[attr] = it.id;
+      op.setAttribute("role", "checkbox");
+      op.setAttribute("aria-checked", elegidos.has(it.id) ? "true" : "false");
+      if (it.color !== undefined) {
+        const punto = document.createElement("span");
+        punto.className = "filtro-punto";
+        if (it.color) punto.style.background = it.color.text;
+        else punto.classList.add("is-vacio");
+        op.appendChild(punto);
+      }
+      const texto = document.createElement("span");
+      texto.className = "filtro-texto";
+      texto.textContent = it.name;
+      op.title = it.name;
+      op.appendChild(texto);
+      cont.appendChild(op);
+    });
+    cont.scrollTop = scroll;
+  }
+
+  function renderPersonalModal() {
+    const d = personalDraft;
+    if (!d) return;
+    pintarCasillas(
+      personalListasEl,
+      PERSONAL_LISTAS.map((l) => ({ id: l.id, name: l.name })),
+      d.listas,
+      "lista"
+    );
+    pastillas(personalProyectoEl, PERSONAL_PROYECTO_OPS, d.proyecto, "proyecto");
+    pastillas(personalObjetivoEl, PERSONAL_OBJETIVO_OPS, d.objetivo, "objetivo");
+    pastillas(personalDestacadaEl, PERSONAL_DESTACADA_OPS, d.destacada, "destacada");
+    pastillas(personalPlanEl, PERSONAL_PLAN_OPS, d.plan, "plan");
+    pastillas(personalEsperaEl, PERSONAL_ESPERA_OPS, d.espera, "espera");
+    // Proyectos concretos: los no completados más los marcados, por nombre
+    const conP = d.proyecto === "incluye" || d.proyecto === "excluye";
+    personalProyectosWrap.hidden = !conP;
+    if (conP) {
+      const q = textoBuscable(personalProyectosBuscar.value.trim());
+      const lp = proyectos
+        .filter((p) => proyectoEstado(p) !== "completado" || d.proyectos.has(p.id))
+        .filter((p) => !q || textoBuscable(p.text || "").indexOf(q) !== -1)
+        .sort((a, b) => (a.text || "").localeCompare(b.text || "", "es"))
+        .map((p) => ({
+          id: p.id,
+          name: p.text || "Sin nombre",
+          color: proyectoCatColores(p.category) || null,
+        }));
+      pintarCasillas(personalProyectosEl, lp, d.proyectos, "p");
+    }
+    // Objetivos concretos: los no completados más los marcados, en su orden
+    const conO = d.objetivo === "incluye" || d.objetivo === "excluye";
+    personalObjetivosWrap.hidden = !conO;
+    if (conO) {
+      const q = textoBuscable(personalObjetivosBuscar.value.trim());
+      const lo = objetivosEnOrden()
+        .filter((o) => objetivoEstado(o) !== "completado" || d.objetivos.has(o.id))
+        .map((o) => ({ id: o.id, name: objetivoNombre(o) || "Sin nombre" }))
+        .filter((o) => !q || textoBuscable(o.name).indexOf(q) !== -1);
+      pintarCasillas(personalObjetivosEl, lo, d.objetivos, "o");
+    }
+  }
+
+  function openPersonal(id) {
+    const pt = id ? pestanasPersonales.find((x) => x.id === id) : null;
+    const f = personalFiltroDe(pt);
+    personalEditId = pt ? pt.id : null;
+    personalDraft = {
+      listas: new Set(f.listas),
+      proyecto: f.proyecto,
+      proyectos: new Set(f.proyectos),
+      objetivo: f.objetivo,
+      objetivos: new Set(f.objetivos),
+      destacada: f.destacada,
+      plan: f.plan,
+      espera: f.espera,
+    };
+    personalOverlayTitle.textContent = pt ? "Editar pestaña" : "Nueva pestaña";
+    personalSubmitBtn.textContent = pt ? "Guardar" : "Crear";
+    personalDeleteBtn.hidden = !pt;
+    personalNameInput.value = pt ? pt.name || "" : "";
+    personalTextoInput.value = f.texto;
+    personalProyectosBuscar.value = "";
+    personalObjetivosBuscar.value = "";
+    renderPersonalModal();
+    personalOverlay.hidden = false;
+    personalNameInput.focus();
+  }
+
+  function closePersonal() {
+    if (personalOverlay.hidden) return;
+    personalOverlay.hidden = true;
+    personalEditId = null;
+    personalDraft = null;
+  }
+
+  [
+    [personalProyectoEl, "proyecto"],
+    [personalObjetivoEl, "objetivo"],
+    [personalDestacadaEl, "destacada"],
+    [personalEsperaEl, "espera"],
+    [personalPlanEl, "plan"],
+  ].forEach(([el, campo]) =>
+    el.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-" + campo + "]");
+      if (!b || !personalDraft) return;
+      personalDraft[campo] = b.dataset[campo];
+      renderPersonalModal();
+    })
+  );
+  [
+    [personalListasEl, "lista", "listas"],
+    [personalProyectosEl, "p", "proyectos"],
+    [personalObjetivosEl, "o", "objetivos"],
+  ].forEach(([el, attr, campo]) =>
+    el.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-" + attr + "]");
+      if (!b || !personalDraft) return;
+      const set = personalDraft[campo];
+      const id = b.dataset[attr];
+      if (set.has(id)) set.delete(id);
+      else set.add(id);
+      renderPersonalModal();
+    })
+  );
+  personalProyectosBuscar.addEventListener("input", renderPersonalModal);
+  personalObjetivosBuscar.addEventListener("input", renderPersonalModal);
+  document.getElementById("personal-cancel").addEventListener("click", closePersonal);
+  personalOverlay.addEventListener("click", (e) => {
+    if (e.target === personalOverlay) closePersonal();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !personalOverlay.hidden) closePersonal();
+  });
+  personalDeleteBtn.addEventListener("click", () => {
+    const id = personalEditId;
+    const pt = pestanasPersonales.find((x) => x.id === id);
+    if (!pt) return;
+    if (!confirm("¿Eliminar la pestaña «" + (pt.name || "Sin nombre") + "»? Las tareas no se tocan."))
+      return;
+    closePersonal();
+    pestanasPersonales = pestanasPersonales.filter((x) => x.id !== id);
+    rememberDeleted(id);
+    savePersonales();
+    pintarNavPersonales();
+    if (currentView === "personal" && personalId === id) goToView("tareas");
+  });
+  personalForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const d = personalDraft;
+    if (!d) return;
+    const name = personalNameInput.value.trim();
+    if (!name) {
+      personalNameInput.focus();
+      return;
+    }
+    // Solo se guarda lo que filtra (sin campos vacíos: Firebase se los come)
+    const filtro = {};
+    const listas = PERSONAL_LISTAS.map((l) => l.id).filter((id) => d.listas.has(id));
+    if (listas.length && listas.length < PERSONAL_LISTAS.length) filtro.listas = listas;
+    if (d.proyecto !== "all") {
+      filtro.proyecto = d.proyecto;
+      if ((d.proyecto === "incluye" || d.proyecto === "excluye") && d.proyectos.size)
+        filtro.proyectos = [...d.proyectos];
+    }
+    if (d.objetivo !== "all") {
+      filtro.objetivo = d.objetivo;
+      if ((d.objetivo === "incluye" || d.objetivo === "excluye") && d.objetivos.size)
+        filtro.objetivos = [...d.objetivos];
+    }
+    if (d.destacada !== "all") filtro.destacada = d.destacada;
+    if (d.plan !== "all") filtro.plan = d.plan;
+    if (d.espera !== "ocultar") filtro.espera = d.espera;
+    const texto = personalTextoInput.value.trim();
+    if (texto) filtro.texto = texto;
+    let id = personalEditId;
+    if (id) {
+      pestanasPersonales = pestanasPersonales.map((x) => {
+        if (x.id !== id) return x;
+        const nuevo = { ...x, name };
+        if (Object.keys(filtro).length) nuevo.filtro = filtro;
+        else delete nuevo.filtro;
+        return nuevo;
+      });
+    } else {
+      id = newId();
+      const nueva = { id, name };
+      if (Object.keys(filtro).length) nueva.filtro = filtro;
+      pestanasPersonales = pestanasPersonales.concat([nueva]);
+    }
+    closePersonal();
+    savePersonales();
+    pintarNavPersonales();
+    irAPersonal(id);
+  });
+
+  document.getElementById("nav-personal-add").addEventListener("click", () => openPersonal(null));
+  document.getElementById("nav-personales").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-personal]");
+    if (b) irAPersonal(b.dataset.personal);
+  });
+  document.getElementById("personal-edit-btn").addEventListener("click", () => {
+    if (personalId) openPersonal(personalId);
+  });
+
   /* ---------- Navegación principal ---------- */
   // Cada vista tiene su propio hash en la URL (#hoy, #tareas, …), para poder
   // enlazar/guardar un acceso directo que abra siempre esa pestaña.
@@ -7757,7 +8682,9 @@
     "desarrollos",
     "compras",
     "recados",
+    "confer",
     "completados", // Completados: cuántas se completaron cada día
+    "personal", // una pestaña personalizada (#personal/<id>)
     "repeticiones",
     "planificadas",
     "proyectos",
@@ -7868,6 +8795,13 @@
       }
     }
     if (VIEWS.indexOf(view) === -1) view = "tareas"; // por defecto
+    // Pestaña personalizada: la del hash o, sin id (volviendo por el rail),
+    // la última que se vio
+    if (view === "personal") {
+      const id = proyectoId || personalId;
+      if (!id) view = "tareas";
+      else personalId = id;
+    }
     // Un objetivo ya no se abre en Proyectos, sino en su sección: los enlaces
     // viejos ("#proyectos/objetivo/<id>") pasan allí
     if (
@@ -7918,6 +8852,7 @@
     document
       .querySelectorAll(".app-nav-item")
       .forEach((n) => n.classList.toggle("is-active", n.dataset.view === view));
+    pintarNavPersonales(); // las personalizadas no van por data-view
     syncMobileTabs();
     // La sección Objetivos no tiene vista propia: pinta en la de Proyectos
     const vistaEl = enSeccionObjetivos(view) ? "proyectos" : view;
@@ -7944,6 +8879,7 @@
     else if (view === "compras") renderCompras();
     else if (view === "digital") renderDigital();
     else if (view === "desarrollos") renderDesarrollos();
+    else if (view === "confer") renderConFer();
     else if (view === "inbox") renderInbox();
     else if (view === "tiempolibre") renderTiempoLibre();
     else if (view === "busqueda") {
@@ -7953,6 +8889,8 @@
         busquedaInput.focus();
         busquedaInput.select();
       }
+    } else if (view === "personal") {
+      renderPersonal();
     } else if (view === "completados") {
       compSemana = 0; // se entra siempre por la semana de ahora
       renderCompletados();
@@ -8183,7 +9121,9 @@
     "desarrollos",
     "compras",
     "recados",
+    "confer",
     "completados",
+    "personal",
   ];
 
   const menuAbierto = () => barMenus.find((m) => !m.hidden) || null;
@@ -8248,6 +9188,14 @@
         openSettings();
         return;
       }
+      if (item.dataset.action === "personal") {
+        irAPersonal(item.dataset.personal);
+        return;
+      }
+      if (item.dataset.action === "personal-new") {
+        openPersonal(null);
+        return;
+      }
       goToView(item.dataset.view);
     });
   });
@@ -8284,6 +9232,7 @@
     desarrollos: "Nuevo desarrollo",
     compras: "Nueva compra",
     recados: "Nuevo recado",
+    confer: "Nueva tarea con Fer",
     rutinas: "Nueva rutina",
   };
   // Lo que no es una tarea se crea solo con el nombre; el resto se configura
@@ -8486,6 +9435,7 @@
       compras,
       digital,
       desarrollos,
+      conFer,
       sinTipo,
       inbox,
       proyectos,
@@ -8526,6 +9476,7 @@
         let inInbox = null;
         let inDigital = null;
         let inDesarrollos = null;
+        let inConFer = null;
         let inProyectos = null;
         let inSecciones = null;
         let inObjetivos = null;
@@ -8546,6 +9497,7 @@
           inDesarrollos = Array.isArray(parsed.desarrollos)
             ? parsed.desarrollos
             : null;
+          inConFer = Array.isArray(parsed.conFer) ? parsed.conFer : null;
           inProyectos = Array.isArray(parsed.proyectos)
             ? parsed.proyectos
             : null;
@@ -8607,6 +9559,11 @@
           desarrollos = inDesarrollos.map(ensureId);
           saveDesarrollos();
           renderDesarrollos();
+        }
+        if (inConFer) {
+          conFer = inConFer.map(ensureId);
+          saveConFer();
+          renderConFer();
         }
         if (inProyectos) {
           proyectos = inProyectos.map(ensureId);
@@ -9068,11 +10025,15 @@
         const dow = dowOf(todayISO());
         // Las de "Añadir a Hoy" entran como una entrada más del día: se
         // ordenan y se arrastran igual que el resto.
+        // Las pospuestas a mañana se van a "Rutinas de mañana" (fuera del
+        // modo edición): aquí ya no se ven.
         const entries = isDia
-          ? dayEntries(dow, todayISO(), hoyPinnedEntries())
+          ? dayEntries(dow, todayISO(), hoyPinnedEntries()).filter(
+              (e) => hoyEditMode || e.agenda || !isTaskPostponed(e.task)
+            )
           : lactAntesExtraccion();
-        // Las pospuestas a mañana se siguen viendo, atenuadas, pero no entran
-        // en el progreso de la sección (igual que en las secciones propias).
+        // Las pospuestas no entran en el progreso de la sección (igual que en
+        // las secciones propias).
         const cuentan = entries.filter(
           (e) => e.agenda || !isTaskPostponed(e.task)
         );
@@ -9133,14 +10094,24 @@
         return;
       }
 
-      const secItems = hoy.filter((it) => it.section === sec.id);
+      // Las pospuestas a mañana se van a "Rutinas de mañana" (fuera del modo
+      // edición, que es de ajustes, no del día): aquí ya no se ven.
+      const secItems = hoy.filter(
+        (it) =>
+          it.section === sec.id && (hoyEditMode || !isHoyPostponed(it))
+      );
       // Las repeticiones de rutinas que nacen en esta sección (su rutina la
       // eligió en "Sección de Hoy"). Son tareas, no ítems de Hoy: se pintan
       // como en "Durante el día", delante de las propias, y cuentan en el
       // progreso como ellas.
       const secRutinas = hoyPinnedTasks().filter(
-        (t) => hoySeccionDeTarea(t) === sec
+        (t) =>
+          hoySeccionDeTarea(t) === sec && (hoyEditMode || !isTaskPostponed(t))
       );
+      // Sin tareas, fuera del modo edición no se enseña (en él sí: hay que
+      // poder añadir y soltar tareas en ella)
+      if (!hoyEditMode && secItems.length === 0 && secRutinas.length === 0)
+        return;
       // Las pospuestas a mañana no entran en el progreso: ni en el total ni en
       // las hechas. Se siguen viendo en la lista, apagadas.
       const secCuentan = secItems.filter((it) => !isHoyPostponed(it));
@@ -9226,12 +10197,397 @@
       }
       hoyViewSectionsEl.appendChild(wrap);
     });
+    // "Rutinas de mañana": siempre la última, fuera de `hoySections`
+    const manana = hoyRutinasMananaEl();
+    if (manana) hoyViewSectionsEl.appendChild(manana);
     if (hoyAddSectionBtn) hoyAddSectionBtn.hidden = !hoyEditMode;
     hoyRestoreFocus(focusKey);
   }
 
   function renderHoy() {
     renderHoyView();
+  }
+
+  /* ---------- "Rutinas de mañana" (última sección de Hoy) ----------
+     Anticipo de lo que nacerá mañana: nuestras rutinas (`plannedOccursOn`),
+     las copias diarias de la plantilla "Durante el día" de App lactancia (y
+     sus tareas que llevan mañana encima) y las de App tareas (`atOccursOn`,
+     como la previsión de la Agenda, y sus tareas con `addedDate` mañana).
+     Se pueden completar ya: entonces se crea HOY la tarea de mañana, ya
+     completada, para que mañana su app (o la materialización) vea que esa
+     ocurrencia existe y no la vuelva a crear:
+      - Rutina: copia con `occurrenceDate` mañana y `anticipada: true`.
+        `runPlannedMaterialization` se salta las ocurrencias que ya tienen
+        copia.
+      - Lactancia: copia `auto` con `fecha` mañana (su `aplicarPlantillaDia`
+        no repite un texto que ya tenga copia automática del día).
+      - App tareas: tarea con `addedDate` mañana y su `seriesId`
+        (`atSerieOcupada` la da por creada). Se apunta además como quitada de
+        Hoy (`x` en `hoyFijadas`), para que mañana no salga tachada en
+        "Durante el día" por su plantilla.
+     Desmarcar una anticipada la borra: mañana vuelve a nacer como siempre.
+     No vive en `hoySections`: va siempre al final y no se reordena. Plegado
+     en `seccionesPlegadas` (solo este dispositivo). */
+  const HOY_MANANA_NAME = "Rutinas de mañana";
+  const HOY_MANANA_PLEGADO = "hoy:rutinas-manana";
+  // Orden manual (arrastrando el asa): va en `dayOrder`, con esta clave en
+  // vez de un día de la semana, así que se sincroniza como el de la Agenda.
+  // Guarda claves estables de cada fila (`mananaClave`), no ids: una fila
+  // conserva la suya al completarse, aunque pase de anuncio a tarea real.
+  const HOY_MANANA_ORDEN = "manana";
+  let mananaClavesPintadas = []; // las de la lista que se ve, en su orden
+
+  function mananaClave(e, man) {
+    if (e.tipo === "pospHoy") return "ph:" + e.item.id;
+    if (e.tipo === "posp") return "pt:" + hoyOrdenClave(e.t);
+    if (e.tipo === "rutina") return "r:" + e.p.id;
+    if (e.tipo === "lactPlantilla") return "lp:" + e.texto;
+    if (e.tipo === "lact") {
+      return e.x.auto && e.x.fecha === man
+        ? "lp:" + String(e.x.texto || "").trim()
+        : "l:" + e.x.id;
+    }
+    if (e.tipo === "atPlantilla")
+      return e.pl.id ? "a:" + e.pl.id : "at:" + (e.pl.title || "").trim();
+    return e.t.seriesId && !e.t.manual
+      ? "a:" + e.t.seriesId
+      : "at:" + String(e.t.text || "").trim();
+  }
+
+  // Guarda el orden de la lista (`claves`, las que se ven) delante de las
+  // que no se ven hoy (de rutinas de otros días), sin perder estas.
+  function guardarOrdenManana(claves) {
+    const antes = dayOrder[HOY_MANANA_ORDEN] || [];
+    const vistas = new Set(claves);
+    const nuevo = claves.concat(antes.filter((k) => !vistas.has(k)));
+    if (nuevo.join("\n") === antes.join("\n")) return;
+    if (nuevo.length) dayOrder[HOY_MANANA_ORDEN] = nuevo;
+    else delete dayOrder[HOY_MANANA_ORDEN];
+    saveDayOrder();
+  }
+
+  function rutinasMananaEntries() {
+    const man = addDaysISO(todayISO(), 1);
+    const out = [];
+    // Lo pospuesto hoy a mañana ("Posponer a mañana"): los ítems propios de
+    // Hoy y las tareas que están en Hoy por "Añadir a Hoy". Primero, por si
+    // no tienen sitio en el orden guardado.
+    if (!hoyEditMode) {
+      hoy.forEach((it) => {
+        if (isHoyPostponed(it)) out.push({ tipo: "pospHoy", item: it });
+      });
+    }
+    const pospTareas = hoyEditMode
+      ? []
+      : hoyPinnedTasks().filter((t) => isTaskPostponed(t));
+    pospTareas.forEach((t) => out.push({ tipo: "posp", t: t }));
+    // Una copia de rutina pospuesta sigue pendiente, así que mañana su rutina
+    // no crea otra: no se anuncia aparte. Lo mismo con una de App tareas (no
+    // acumula si queda una pendiente de su serie).
+    const pospIds = new Set(pospTareas.map((t) => t.id));
+    const pospSeries = new Set(
+      pospTareas
+        .filter((t) => t._at && t._at.seriesId && !t.done)
+        .map((t) => t._at.seriesId)
+    );
+    planned.forEach((p) => {
+      if (!plannedOccursOn(p, man)) return;
+      const copia = plannedCopyFor(p, man);
+      if (copia) out.push({ tipo: "rutina", p: p, copia: copia });
+      else if (p.currentInstanceId && pospIds.has(p.currentInstanceId)) return;
+      else if (!plannedOccurrenceCleared(p, man))
+        out.push({ tipo: "rutina", p: p, copia: null });
+    });
+    const yaLact = {};
+    (lactRaw["tareas-mama"] || []).forEach((x) => {
+      if (!x || lactDiaDe(x) !== man) return;
+      if (x.auto && x.fecha === man) yaLact[String(x.texto || "").trim()] = true;
+      out.push({ tipo: "lact", x: x });
+    });
+    (lactRaw[LACT_NODE_PLANTILLA] || []).forEach((x) => {
+      if (!x || x.extra !== 0) return;
+      const texto = String(x.texto || "").trim();
+      if (!texto || yaLact[texto]) return;
+      yaLact[texto] = true;
+      out.push({ tipo: "lactPlantilla", texto: texto });
+    });
+    atRaw.forEach((t, i) => {
+      if (!atIsCristina(t) || t.addedDate !== man) return;
+      out.push({ tipo: "at", t: t, i: i });
+    });
+    agendaAtPreviasFor(man).forEach((pl) => {
+      if (pl.id && pospSeries.has(pl.id)) return;
+      out.push({ tipo: "atPlantilla", pl: pl });
+    });
+    return out;
+  }
+
+  // La tarea que pinta la fila (real o de mentira, para las que no existen)
+  function rutinaMananaTask(e, man) {
+    if (e.tipo === "posp") return e.t;
+    if (e.tipo === "pospHoy") {
+      // Un ítem propio de Hoy no es una tarea: se pinta con una de mentira
+      return {
+        id: "manana:hoy:" + e.item.id,
+        text: e.item.text,
+        done: !!e.item.done,
+      };
+    }
+    if (e.tipo === "rutina") {
+      return e.copia
+        ? e.copia
+        : {
+            id: "manana:rutina:" + e.p.id,
+            text: e.p.text,
+            done: false,
+            sourcePlannedId: e.p.id, // el color de su categoría
+            occurrenceDate: man,
+          };
+    }
+    if (e.tipo === "lact") return lactToItem(e.x, "tareas-mama");
+    if (e.tipo === "lactPlantilla") {
+      return {
+        id: "manana:lact:" + e.texto,
+        text: e.texto,
+        done: false,
+        _lact: { node: "tareas-mama", id: "" },
+      };
+    }
+    if (e.tipo === "at") return atToItem(e.t, e.i);
+    return {
+      id: "manana:at:" + (e.pl.id || e.pl.title),
+      text: (e.pl.title || "").trim(),
+      done: false,
+      _at: { index: -1, date: man, seriesId: e.pl.id || "" },
+    };
+  }
+
+  function toggleRutinaManana(e) {
+    const man = addDaysISO(todayISO(), 1);
+    // Fija el orden que se ve antes de cambiar nada: así la fila no se mueve
+    // al completarla, aunque nunca se hubiera arrastrado.
+    guardarOrdenManana(mananaClavesPintadas);
+    // Las pospuestas: marcarla es hacerla ya, hoy. Deja de estar pospuesta y
+    // vuelve a su sección, completada.
+    if (e.tipo === "pospHoy") {
+      toggleHoy(e.item.id); // completarla ya le quita el posponer
+      return;
+    }
+    if (e.tipo === "posp") {
+      const t = e.t;
+      if (t._lact || t._at) {
+        setFijadaPostponed(t, null);
+        if (t._lact) toggleLactDone(t._lact);
+        else toggleAtDone(t._at);
+      } else {
+        delete t.postponedOn;
+        toggleTask(t.id);
+      }
+      return;
+    }
+    if (e.tipo === "rutina") {
+      const c = e.copia;
+      if (!c) {
+        const p = e.p;
+        const inst = {
+          id: newId(),
+          text: p.text,
+          done: true,
+          completedAt: todayISO(),
+          starred: false,
+          sourcePlannedId: p.id,
+          occurrenceDate: man,
+          anticipada: true,
+        };
+        if (p.note && p.note.trim()) inst.note = p.note;
+        tasks.unshift(inst);
+        save();
+        renderAllLists();
+      } else if (c.anticipada && c.done) {
+        rememberDeleted(c.id);
+        tasks = tasks.filter((t) => t.id !== c.id);
+        save();
+        renderAllLists();
+      } else toggleTask(c.id);
+      return;
+    }
+    if (e.tipo === "lactPlantilla") {
+      const ahora = Date.now();
+      const item = {
+        id: ahora.toString(36) + Math.random().toString(36).slice(2, 7),
+        texto: e.texto,
+        hecha: true,
+        creada: ahora,
+        completada: ahora,
+        fecha: man,
+        auto: true,
+      };
+      writeLact("tareas-mama", (lactRaw["tareas-mama"] || []).concat([item]));
+      enviarLact({ op: "add", node: "tareas-mama", id: item.id, item: item });
+      return;
+    }
+    if (e.tipo === "lact") {
+      const ref = { node: "tareas-mama", id: e.x.id };
+      // La copia de su plantilla que creamos aquí: se borra, y mañana su app
+      // la vuelve a crear. El resto (p. ej. "Bañar a Sofía"), se marca.
+      if (e.x.hecha && e.x.auto && e.x.fecha === man) deleteLact(ref);
+      else toggleLactDone(ref);
+      return;
+    }
+    if (e.tipo === "atPlantilla") {
+      const pl = e.pl;
+      const weekday = pl.weekday == null ? "" : String(pl.weekday);
+      const sub = atSubtareasIniciales(pl);
+      const t = {
+        text: String(pl.title || "").trim(),
+        done: true,
+        addedDate: man,
+        repeat: pl.repeat,
+        weekday: weekday || null,
+        seriesId: pl.id,
+        subtasksDone: sub.subtasksDone,
+        subtasksDoneDates:
+          sub.subtasksDoneDates && Object.keys(sub.subtasksDoneDates).length
+            ? sub.subtasksDoneDates
+            : null,
+        owner: pl.owner || "cristina",
+        manual: false,
+      };
+      atRaw.push(t);
+      setFijadaQuitada(atToItem(t, atRaw.length - 1), true);
+      writeAt();
+      return;
+    }
+    if (e.tipo === "at") {
+      const t = e.t;
+      const item = atToItem(t, e.i);
+      if (t.done && t.seriesId && !t.manual) {
+        // Anticipada: se borra, y mañana su app la vuelve a crear
+        setFijadaQuitada(item, false);
+        deleteAt({ index: e.i });
+      } else {
+        t.done = !t.done;
+        setFijadaQuitada(item, t.done);
+        writeAt();
+      }
+    }
+  }
+
+  function hoyRutinasMananaEl() {
+    const man = addDaysISO(todayISO(), 1);
+    // En el orden guardado (`dayOrder.manana`); las que no están en él, al
+    // final, en el de siempre.
+    const orden = dayOrder[HOY_MANANA_ORDEN] || [];
+    const pos = {};
+    orden.forEach((k, i) => (pos[k] = i));
+    const entries = rutinasMananaEntries()
+      .map((e, i) => {
+        e.task = rutinaMananaTask(e, man);
+        e.clave = mananaClave(e, man);
+        e.i = i;
+        return e;
+      })
+      .sort((a, b) => {
+        const pa = pos[a.clave] === undefined ? Infinity : pos[a.clave];
+        const pb = pos[b.clave] === undefined ? Infinity : pos[b.clave];
+        return pa === pb ? a.i - b.i : pa - pb;
+      });
+    mananaClavesPintadas = entries.map((e) => e.clave);
+    const total = entries.length;
+    if (!hoyEditMode && total === 0) return null;
+    const wrap = document.createElement("section");
+    wrap.className =
+      "hoy-view-section hoy-manana" + (hoyEditMode ? " is-editing" : "");
+    if (hoyEditMode) {
+      const head = document.createElement("div");
+      head.className = "hoy-section-head";
+      const name = document.createElement("span");
+      name.className = "hoy-section-name is-auto";
+      name.textContent = HOY_MANANA_NAME;
+      head.appendChild(name);
+      const hint = document.createElement("p");
+      hint.className = "hoy-view-empty";
+      hint.textContent =
+        "Automática: lo pospuesto a mañana y las rutinas, y las de App lactancia y App tareas, que nacerán mañana. Va siempre al final.";
+      wrap.append(head, hint);
+      return wrap;
+    }
+    const plegada = seccionesPlegadas.has(HOY_MANANA_PLEGADO);
+    const done = entries.filter((e) => e.task.done).length;
+    const head = document.createElement("div");
+    head.className = hoyHeadClass({ collapsed: plegada }, done, total);
+    const title = document.createElement("h2");
+    title.className = "hoy-view-title";
+    title.textContent = HOY_MANANA_NAME;
+    const chevron = document.createElement("span");
+    chevron.className = "hoy-view-chevron";
+    chevron.textContent = plegada ? "▸" : "▾";
+    head.append(title, hoyCountEl(done, total), chevron);
+    head.addEventListener("click", () => {
+      if (seccionesPlegadas.has(HOY_MANANA_PLEGADO))
+        seccionesPlegadas.delete(HOY_MANANA_PLEGADO);
+      else seccionesPlegadas.add(HOY_MANANA_PLEGADO);
+      if (db)
+        idbSet(IDB_KEY_SECCIONES_PLEGADAS, [...seccionesPlegadas]).catch(
+          () => {}
+        );
+      renderHoyView();
+    });
+    wrap.appendChild(head);
+    if (plegada) return wrap;
+    const ul = document.createElement("ul");
+    ul.className = "task-list";
+    const idAClave = {}; // id de la fila → su clave del orden
+    entries.forEach((e) => {
+      const origin =
+        e.tipo === "pospHoy"
+          ? "Hoy"
+          : e.tipo === "posp"
+          ? hoyPinnedOrigin(e.t)
+          : e.tipo === "rutina"
+          ? ORIGEN.rutinas
+          : e.tipo === "lact" || e.tipo === "lactPlantilla"
+          ? ORIGEN.lactancia
+          : ORIGEN.appTareas;
+      const li = createTaskItem(e.task, origin, {
+        hideStar: true,
+        sinDestacado: true,
+        hideHoy: true,
+        hideDate: true, // todas son de mañana: lo dice la sección
+        dragHandle: true, // se reordenan arrastrando el asa
+        onToggle: () => toggleRutinaManana(e),
+        onOpen: () => {
+          // Las pospuestas abren su panel, donde se puede quitar el posponer
+          if (e.tipo === "pospHoy") openHoyDetail(e.item.id);
+          else if (e.tipo === "posp") {
+            if (e.t._lact) openLactDetail(e.t);
+            else if (e.t._at) openAtDetail(e.t);
+            else openDetail(e.t.id);
+          } else if (e.tipo === "rutina") {
+            if (e.copia) openDetail(e.copia.id);
+            else openPlannedNote(e.p.id);
+          } else if (e.tipo === "lact") openLactDetail(e.task);
+          else if (e.tipo === "at") openAtDetail(e.task);
+          // Las que aún no existen en su app no se abren
+        },
+      });
+      li.classList.add("is-manana");
+      // Un ítem propio de Hoy lleva el color de su categoría, como allí
+      if (e.tipo === "pospHoy") {
+        const cat = hoyCatClass(e.item).trim();
+        if (cat) li.classList.add(cat);
+      }
+      if (e.tipo === "lactPlantilla" || e.tipo === "atPlantilla")
+        li.classList.add("is-external");
+      idAClave[li.dataset.id] = e.clave;
+      ul.appendChild(li);
+    });
+    wrap.appendChild(ul);
+    enableReorder(ul, "is-manana", null, null, "day-handle", (ids) => {
+      guardarOrdenManana(ids.map((id) => idAClave[id]).filter(Boolean));
+      renderHoyView();
+    });
+    return wrap;
   }
 
   // Clave estable de una tarea en el orden de una sección de Hoy. Las de App
@@ -9423,6 +10779,7 @@
     (item.subtasks || []).forEach((sub) => {
       const li = document.createElement("li");
       li.className = "subtask-item" + (sub.done ? " is-done" : "");
+      li.dataset.id = sub.id;
 
       const check = document.createElement("input");
       check.type = "checkbox";
@@ -9440,10 +10797,17 @@
       del.setAttribute("aria-label", "Eliminar subtarea");
       del.addEventListener("click", () => deleteHoySubtask(sub.id));
 
-      li.append(check, span, del);
+      li.append(subtaskAsaEl(), check, span, del);
       hoyDetailSubtasks.appendChild(li);
     });
   }
+
+  // Subtareas del panel de una tarea de Hoy: se reordenan por su asa ⠿
+  enableReorder(hoyDetailSubtasks, "subtask-item", null, null, "subtask-asa", (ids) => {
+    const item = getHoyDetailItem();
+    if (reordenarSubtareas(item, ids)) saveHoy();
+    if (item) renderHoySubtasks(item);
+  });
 
   function addHoySubtask(text) {
     const trimmed = text.trim();
@@ -9945,6 +11309,9 @@
     desarrollos.forEach((t) => {
       if (ponerla(t)) out.push({ task: t, origin: ORIGEN.desarrollos });
     });
+    conFer.forEach((t) => {
+      if (ponerla(t)) out.push({ task: t, origin: ORIGEN.confer });
+    });
     return out;
   }
 
@@ -10183,6 +11550,7 @@
       () => {} // no se abre desde aquí
     );
     li.classList.add("is-at", "is-external");
+    if (atPlantillaEsMaternidad(plantilla)) li.classList.add("is-at-mama");
     return li;
   }
 
@@ -10232,7 +11600,7 @@
   // amanezca limpia.
   function hoyPinnedTasks() {
     const out = [];
-    [tasks, digital, desarrollos, recados, compras].forEach((lista) => {
+    [tasks, digital, desarrollos, recados, compras, conFer].forEach((lista) => {
       lista.forEach((t) => {
         // En espera (por fecha o a mano) manda sobre el fijado: la tarea no
         // asoma por Hoy hasta que salga de "En espera". Lo mismo si su proyecto
@@ -10248,13 +11616,18 @@
     // grupos, completar una la movería de grupo y saltaría de sitio en la lista.
     const lactOrden = {};
     (lactRaw["tareas-mama"] || []).forEach((x, i) => (lactOrden[x.id] = i));
+    // Las de un día que aún no ha llegado (completadas por adelantado desde
+    // "Rutinas de mañana") no salen: son de mañana.
+    const hoyISO = todayISO();
     lactPending()
-      .concat(lactDone().filter((t) => t.completedAt === todayISO()))
+      .concat(lactDone().filter((t) => t.completedAt === hoyISO))
+      .filter((t) => !(t.dia && t.dia > hoyISO))
       .filter((t) => isHoyFijada(t) || externAutoHoy(t))
       .sort((a, b) => lactOrden[a._lact.id] - lactOrden[b._lact.id])
       .forEach((t) => out.push(t));
     atareasPending()
-      .concat(atareasDone().filter((t) => fijadaDoneOf(t) === todayISO()))
+      .concat(atareasDone().filter((t) => fijadaDoneOf(t) === hoyISO))
+      .filter((t) => !(t._at.date && t._at.date > hoyISO))
       .filter((t) => isHoyFijada(t) || externAutoHoy(t))
       .sort((a, b) => a._at.index - b._at.index)
       .forEach((t) => out.push(t));
@@ -10854,7 +12227,7 @@
     let waiting = 0;
     let enListas = 0;
     const bloqueadas = proyectoBlockedIds(proyectos.find((p) => p.id === id));
-    const listas = [tasks, digital, desarrollos, recados, compras, sinTipo, inbox];
+    const listas = [tasks, digital, desarrollos, recados, compras, conFer, sinTipo, inbox];
     listas.forEach((arr) =>
       arr.forEach((t) => {
         if (t.projectId !== id) return;
@@ -10930,6 +12303,7 @@
       { list: compras, save: saveCompras },
       { list: digital, save: saveDigital },
       { list: desarrollos, save: saveDesarrollos },
+      { list: conFer, save: saveConFer },
       { list: inbox, save: saveInbox },
     ].forEach((l) => {
       let changed = false;
@@ -10981,6 +12355,9 @@
     updateNavCounts();
     renderCompletados(); // cuenta también los proyectos completados
     renderBusqueda(); // y en los resultados de la búsqueda
+    // Las personalizadas filtran por proyecto y objetivo (su número ya lo
+    // repinta `updateNavCounts`)
+    renderPersonal();
     renderPlanObjetivos(); // y en el calendario de Planificación
     // El título de la pestaña sigue a si hay un objetivo abierto
     if (currentView === "proyectos" || enSeccionObjetivos())
@@ -11068,6 +12445,7 @@
     add(desarrollos, ORIGEN.desarrollos);
     add(recados, ORIGEN.recados);
     add(compras, ORIGEN.compras);
+    add(conFer, ORIGEN.confer);
     add(inbox, ORIGEN.inbox);
     return out
       .filter((e) => !e.task.done)
@@ -13331,7 +14709,8 @@
   /* ---------- Pestaña "Plan de proyecto" ----------
      Un texto con formato a toda la página, guardado en el proyecto (`plan`,
      HTML que entra y sale por `sanitizeInstr`, como las Instrucciones). Usa
-     la misma barra de formato, sin la lista de casillas. */
+     la misma barra de formato, con la lista de casillas, que aquí se marcan
+     en el propio texto (`conectarCasillasMarcables`). */
   const proyectoPlanEl = document.getElementById("proyecto-plan");
   const proyectoPlanEditor = document.getElementById("proyecto-plan-editor");
   const proyectoPlanToolbar = document.getElementById("proyecto-plan-toolbar");
@@ -13378,6 +14757,7 @@
 
     conectarBarraFormato(toolbar, editor, guardar);
     conectarEditorFormato(editor, guardarLuego, guardar);
+    conectarCasillasMarcables(editor, guardar);
     // En una lista, Tab sangra y Mayús+Tab quita sangría (fuera de una lista,
     // Tab sigue pasando al siguiente control)
     if (editor) {
@@ -16003,7 +17383,7 @@
   // {tipo, id, planId, modo, isoAgarre, desde, hasta, x, y, movido}
   var planMoviendo = null;
   var planTragarClic = false; // el clic que sigue a un arrastre no abre nada
-  var planVista = "calendario"; // pestaña de Planificación: calendario | listado
+  var planVista = "semana"; // pestaña de Planificación: semana | calendario | listado
   // Semana del Listado, en semanas desde la de ahora (0, la de entrada; 1, la
   // próxima; -1, la pasada…)
   var planListadoSemana = 0;
@@ -16113,6 +17493,7 @@
 
   function renderPlanObjetivos() {
     if (currentView !== "planificacion") return;
+    ocultarPlanTip(); // sus barras se rehacen: el tooltip quedaría huérfano
     // Pestañas Calendario / Listado
     document.querySelectorAll("[data-plan-vista]").forEach((b) => {
       const on = b.dataset.planVista === planVista;
@@ -16125,6 +17506,19 @@
     const notaEl = document.getElementById("plan-cal-nota");
     if (notaEl) notaEl.hidden = planVista !== "calendario";
     if (listadoEl) listadoEl.hidden = planVista !== "listado";
+    const semanaEl = document.getElementById("plan-semana-tipo");
+    if (semanaEl) semanaEl.hidden = planVista !== "semana";
+    // El + añade al calendario o, en la Semana, un bloque
+    const addBtnEl = document.getElementById("plan-add-btn");
+    if (addBtnEl) {
+      const txt = planVista === "semana" ? "Añadir un bloque" : "Añadir al calendario";
+      addBtnEl.title = txt;
+      addBtnEl.setAttribute("aria-label", txt);
+    }
+    if (planVista === "semana") {
+      renderPlanSemana();
+      return;
+    }
     if (planVista === "listado") {
       renderPlanListado();
       return;
@@ -16187,6 +17581,9 @@
         })
         .sort(
           (x, z) =>
+            // Primero el orden puesto a mano arrastrando (`pos`); lo que no
+            // lo tiene, después
+            planPosDe(x.ev) - planPosDe(z.ev) ||
             x.col - z.col ||
             z.span - x.span ||
             // a igualdad, los objetivos antes que los proyectos
@@ -16228,6 +17625,8 @@
         if (col) {
           bar.style.setProperty("--plan-bg", col.bg);
           bar.style.setProperty("--plan-fg", col.text);
+          // El tono intermedio: el fondo de un proyecto protagonista
+          if (col.mid) bar.style.setProperty("--plan-mid", col.mid);
         }
         bar.classList.toggle("is-corte-izq", t.corteIzq);
         bar.classList.toggle("is-corte-der", t.corteDer);
@@ -16252,12 +17651,15 @@
           "is-arrastrando",
           !!planMoviendo && planMoviendo.movido && planMoviendo.planId === t.ev.p.id
         );
-        bar.title =
+        // Sin `title`: al pasar el ratón sale su tooltip rico (`planTip`)
+        bar.setAttribute(
+          "aria-label",
           (t.ev.tipo === "proyecto" ? "Proyecto: " : "Objetivo: ") +
-          nombre +
-          (t.ev.rol === "protagonista" ? " (Protagonista)" : " (Mantenimiento)") +
-          " · " +
-          planRangoTexto(t.ev.desde, t.ev.hasta);
+            nombre +
+            (t.ev.rol === "protagonista" ? " (Protagonista)" : " (Mantenimiento)") +
+            " · " +
+            planRangoTexto(t.ev.desde, t.ev.hasta)
+        );
         bar.addEventListener("click", (e) => {
           e.stopPropagation();
           if (planTragarClic) return;
@@ -16608,7 +18010,8 @@
     }
     bloques.forEach((b) => {
       const sec = document.createElement("section");
-      sec.className = "busqueda-bloque plan-bloque";
+      // (no `plan-bloque`: es el bloque del horario de la Semana)
+      sec.className = "busqueda-bloque plan-listado-bloque";
       const h = document.createElement("h2");
       h.className = "busqueda-bloque-title";
       h.textContent = b.titulo;
@@ -16624,6 +18027,482 @@
       cont.appendChild(sec);
     });
   }
+
+  // Semana: el horario de una semana tipo, de lunes a domingo y sin fechas
+  // (siempre la misma). Hay varios (pestañas arriba, `planHorarios`), cada
+  // uno con sus bloques y sus horas: una fila por hora, de su `inicio` a su
+  // `fin`, que se eligen arriba a la derecha y se guardan en él.
+  var PLAN_DIAS_SEMANA = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+  function planHoraTexto(h) {
+    return h + ":00";
+  }
+  function renderPlanSemana() {
+    const cont = document.getElementById("plan-semana-tipo");
+    if (!cont) return;
+    const actual = planHorarioActual();
+    const { inicio, fin } = actual;
+    cont.innerHTML = "";
+
+    // Arriba: a la izquierda, las pestañas de los horarios (la elegida, con
+    // su ✎) y un + para crear otro; a la derecha, a qué hora empieza y
+    // termina el día de la elegida
+    const nav = document.createElement("div");
+    nav.className = "plan-horario-nav";
+    const tabs = document.createElement("div");
+    tabs.className = "plan-horarios-tabs";
+    tabs.setAttribute("role", "tablist");
+    tabs.setAttribute("aria-label", "Horarios");
+    planHorarios.forEach((h) => {
+      const on = h.id === actual.id;
+      const tab = document.createElement("div");
+      tab.className = "plan-horarios-tab" + (on ? " is-active" : "");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "plan-horarios-nombre";
+      btn.setAttribute("role", "tab");
+      btn.setAttribute("aria-selected", on ? "true" : "false");
+      btn.textContent = h.name;
+      btn.addEventListener("click", () => {
+        if (on) return;
+        planHorarioSel = h.id;
+        if (db) idbSet(IDB_KEY_PLAN_HORARIO_SEL, h.id).catch(() => {});
+        renderPlanSemana();
+      });
+      tab.appendChild(btn);
+      if (on) {
+        const ed = document.createElement("button");
+        ed.type = "button";
+        ed.className = "plan-horarios-editar";
+        ed.textContent = "✎";
+        ed.title = "Renombrar o eliminar el horario";
+        ed.setAttribute("aria-label", "Renombrar o eliminar el horario");
+        ed.addEventListener("click", () => openHorarioEdit(h.id));
+        tab.appendChild(ed);
+      }
+      tabs.appendChild(tab);
+    });
+    const nuevo = document.createElement("button");
+    nuevo.type = "button";
+    nuevo.className = "plan-horarios-nuevo";
+    nuevo.textContent = "+";
+    nuevo.title = "Nuevo horario";
+    nuevo.setAttribute("aria-label", "Nuevo horario");
+    nuevo.addEventListener("click", () => openHorarioEdit(null));
+    tabs.appendChild(nuevo);
+    nav.appendChild(tabs);
+    const horasEl = document.createElement("div");
+    horasEl.className = "plan-horario-horas";
+    const selectHora = (label, valor, desde, hasta, alCambiar) => {
+      const wrap = document.createElement("label");
+      wrap.className = "plan-horario-campo";
+      const txt = document.createElement("span");
+      txt.textContent = label;
+      const sel = document.createElement("select");
+      sel.className = "plan-horario-select";
+      for (let h = desde; h <= hasta; h++) {
+        const op = document.createElement("option");
+        op.value = String(h);
+        op.textContent = planHoraTexto(h);
+        if (h === valor) op.selected = true;
+        sel.appendChild(op);
+      }
+      sel.addEventListener("change", () => alCambiar(Number(sel.value)));
+      wrap.append(txt, sel);
+      return wrap;
+    };
+    const cambiar = (horas) => {
+      Object.assign(actual, horas);
+      if (!planHorarios.includes(actual)) planHorarios.push(actual);
+      savePlanHorarios();
+      renderPlanSemana();
+    };
+    horasEl.append(
+      selectHora("Empieza", inicio, 0, fin - 1, (h) => cambiar({ inicio: h, fin })),
+      selectHora("Termina", fin, inicio + 1, 24, (h) => cambiar({ inicio, fin: h }))
+    );
+    nav.appendChild(horasEl);
+    cont.appendChild(nav);
+
+    // Cabecera: la columna de las horas (vacía) y los siete días
+    const dias = document.createElement("div");
+    dias.className = "plan-horario-dias";
+    dias.setAttribute("aria-hidden", "true");
+    dias.appendChild(document.createElement("span"));
+    PLAN_DIAS_SEMANA.forEach((d) => {
+      const s = document.createElement("span");
+      s.textContent = d;
+      dias.appendChild(s);
+    });
+    cont.appendChild(dias);
+
+    // Una fila por hora, con su hora en la raya de arriba; la de fin, en la
+    // raya de abajo del todo
+    const cuerpo = document.createElement("div");
+    cuerpo.className = "plan-horario-cuerpo";
+    for (let h = inicio; h < fin; h++) {
+      const fila = document.createElement("div");
+      fila.className = "plan-horario-fila";
+      const hora = document.createElement("span");
+      hora.className = "plan-horario-hora";
+      hora.textContent = planHoraTexto(h);
+      fila.appendChild(hora);
+      for (let d = 0; d < 7; d++) {
+        const celda = document.createElement("div");
+        celda.className = "plan-horario-celda";
+        fila.appendChild(celda);
+      }
+      cuerpo.appendChild(fila);
+    }
+    const finEl = document.createElement("div");
+    finEl.className = "plan-horario-fin";
+    const finHora = document.createElement("span");
+    finHora.className = "plan-horario-hora";
+    finHora.textContent = planHoraTexto(fin);
+    finEl.appendChild(finHora);
+    cuerpo.appendChild(finEl);
+
+    // Encima de las rayas, una columna por día con sus bloques
+    const capa = document.createElement("div");
+    capa.className = "plan-horario-capa";
+    capa.style.height = "calc(var(--plan-hora-h) * " + (fin - inicio) + ")";
+    for (let d = 1; d <= 7; d++) {
+      const col = document.createElement("div");
+      col.className = "plan-horario-col";
+      col.dataset.dia = String(d);
+      planBloquesColocados(d).forEach((c) => col.appendChild(planBloqueEl(c)));
+      if (planBloqueSel && planBloqueSel.dia === d)
+        col.appendChild(planBloqueSelEl());
+      capa.appendChild(col);
+    }
+    cuerpo.appendChild(capa);
+    cont.appendChild(cuerpo);
+  }
+
+  /* ---------- Bloques de la Semana ---------- */
+  var PLAN_BLOQUE_PASO = 15; // minutos: lo que se ajusta al arrastrar
+  var planBloqueSel = null; // franja que se está eligiendo: {dia, a, b}
+  var planBloqueArrastre = null; // {col, dia, y, minIni, movido}
+  // Bloque que se está moviendo: {id, x, y, agarre, antes: {dia, desde,
+  // hasta}, movido}
+  var planBloqueMov = null;
+  var planBloqueTragarClic = 0; // cuándo acabó un arrastre: el clic que lo sigue no cuenta
+
+  function planMinTexto(m) {
+    return Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0");
+  }
+
+  // Lo que pinta un bloque: nombre, icono y colores (de su categoría, o de
+  // la de su objetivo o proyecto). null si su objetivo o proyecto ya no está.
+  function planBloqueInfo(b) {
+    if (b.tipo === "objetivo" || b.tipo === "proyecto") {
+      const o = planDueno(b.tipo, b.refId);
+      if (!o) return null;
+      return {
+        nombre: planNombre(b.tipo, o),
+        col: proyectoCatColores(o.category),
+        tipo: b.tipo,
+      };
+    }
+    return {
+      nombre: b.text || "Sin nombre",
+      col: proyectoCatColores(b.category),
+      tipo: "libre",
+    };
+  }
+
+  // Los bloques de un día, recortados al horario que se ve y repartidos en
+  // carriles cuando se pisan (cada grupo que se pisa, a partes iguales)
+  function planBloquesColocados(dia) {
+    const ini = planHorarioActual().inicio * 60;
+    const fin = planHorarioActual().fin * 60;
+    const lista = planBloques
+      .filter((b) => b.horario === planHorarioActual().id && b.dias.includes(dia))
+      .map((b) => ({ b, dia, info: planBloqueInfo(b) }))
+      .filter((x) => x.info && x.b.hasta > ini && x.b.desde < fin)
+      .sort((x, y) => x.b.desde - y.b.desde || y.b.hasta - x.b.hasta);
+    let grupo = [];
+    let grupoFin = -1;
+    const cerrar = () => {
+      const carriles = [];
+      grupo.forEach((x) => {
+        let i = carriles.findIndex((finCarril) => finCarril <= x.b.desde);
+        if (i === -1) {
+          i = carriles.length;
+          carriles.push(0);
+        }
+        carriles[i] = x.b.hasta;
+        x.carril = i;
+      });
+      grupo.forEach((x) => (x.carriles = carriles.length));
+      grupo = [];
+    };
+    lista.forEach((x) => {
+      if (grupo.length && x.b.desde >= grupoFin) cerrar();
+      grupo.push(x);
+      grupoFin = Math.max(grupoFin, x.b.hasta);
+    });
+    if (grupo.length) cerrar();
+    return lista;
+  }
+
+  // Posición en la columna, en % de su alto (lo que cae fuera, recortado)
+  function planFranjaEstilo(el, a, b) {
+    const ini = planHorarioActual().inicio * 60;
+    const total = planHorarioActual().fin * 60 - ini;
+    const top = Math.max(a, ini) - ini;
+    const bot = Math.min(b, ini + total) - ini;
+    el.style.top = (top / total) * 100 + "%";
+    el.style.height = ((bot - top) / total) * 100 + "%";
+  }
+
+  function planBloqueEl(c) {
+    const { b, info } = c;
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = "plan-bloque is-" + info.tipo;
+    planFranjaEstilo(el, b.desde, b.hasta);
+    el.style.left = (c.carril / c.carriles) * 100 + "%";
+    el.style.width = 100 / c.carriles + "%";
+    if (info.col) {
+      el.style.setProperty("--plan-bg", info.col.bg);
+      el.style.setProperty("--plan-fg", info.col.text);
+    }
+    if (b.hasta - b.desde <= 30) el.classList.add("is-corto");
+    const horas = planMinTexto(b.desde) + " – " + planMinTexto(b.hasta);
+    const nom = document.createElement("span");
+    nom.className = "plan-bloque-nombre";
+    if (info.tipo !== "libre") {
+      const ico = document.createElement("span");
+      ico.className = "plan-evento-ico";
+      ico.innerHTML = planIcono(info.tipo);
+      nom.appendChild(ico);
+    }
+    nom.appendChild(document.createTextNode(info.nombre));
+    const hor = document.createElement("span");
+    hor.className = "plan-bloque-horas";
+    hor.textContent = horas;
+    el.append(nom, hor);
+    // Asas de arriba y de abajo, para estirar solo el inicio o el fin (no en
+    // un lado recortado por el horario que se ve)
+    if (b.desde >= planHorarioActual().inicio * 60) el.appendChild(planBloqueAsa("ini"));
+    if (b.hasta <= planHorarioActual().fin * 60) el.appendChild(planBloqueAsa("fin"));
+    el.title = info.nombre + " · " + horas;
+    // Levantado, solo el día que se arrastra (los otros días del bloque lo
+    // siguen de hora)
+    if (
+      planBloqueMov &&
+      planBloqueMov.id === b.id &&
+      planBloqueMov.movido &&
+      planBloqueMov.dia === c.dia
+    )
+      el.classList.add(
+        "is-arrastrando",
+        ...(planBloqueMov.modo === "mover" ? [] : ["is-estirando"])
+      );
+    el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (Date.now() - planBloqueTragarClic < 400) return; // acaba de moverse
+      openBloqueEdit(b.id);
+    });
+    el.addEventListener("pointerdown", (e) => {
+      e.stopPropagation();
+      // Con ratón, arrastrarlo lo mueve (en táctil no: pelearía con el scroll)
+      if (e.pointerType !== "mouse" || e.button !== 0) return;
+      const col = el.closest(".plan-horario-col");
+      if (!col) return;
+      e.preventDefault();
+      planBloqueMov = {
+        id: b.id,
+        x: e.clientX,
+        y: e.clientY,
+        agarre: planMinutoEn(col, e.clientY) - b.desde, // del inicio al puntero
+        // "mover", o estirar solo el inicio ("ini") o el fin ("fin")
+        modo: (e.target.closest(".plan-bloque-asa") || {}).dataset?.modo || "mover",
+        dia: c.dia, // el día que se arrastra
+        antes: { dias: b.dias.slice(), desde: b.desde, hasta: b.hasta },
+        movido: false,
+      };
+    });
+    return el;
+  }
+
+  function planBloqueAsa(modo) {
+    const asa = document.createElement("span");
+    asa.className = "plan-bloque-asa is-" + modo;
+    asa.dataset.modo = modo;
+    asa.setAttribute("aria-hidden", "true");
+    return asa;
+  }
+
+  function planBloqueSelEl() {
+    const s = planBloqueSel;
+    const el = document.createElement("div");
+    el.className = "plan-bloque-sel";
+    planFranjaEstilo(el, Math.min(s.a, s.b), Math.max(s.a, s.b));
+    return el;
+  }
+
+  // Minuto del día bajo el puntero en una columna (dentro del horario)
+  function planMinutoEn(col, clientY) {
+    const r = col.getBoundingClientRect();
+    const ini = planHorarioActual().inicio * 60;
+    const total = planHorarioActual().fin * 60 - ini;
+    const frac = Math.min(1, Math.max(0, (clientY - r.top) / r.height));
+    return ini + frac * total;
+  }
+  function planRedondear(m) {
+    return Math.round(m / PLAN_BLOQUE_PASO) * PLAN_BLOQUE_PASO;
+  }
+
+  // Un toque en una hora: un bloque de una hora desde esa hora en punto
+  function planBloqueDesdeToque(dia, m) {
+    const fin = planHorarioActual().fin * 60;
+    let a = Math.floor(m / 60) * 60;
+    let b = Math.min(a + 60, fin);
+    if (b <= a) a = b - 60;
+    openBloqueNew(dia, a, b);
+  }
+
+  // Crear: con ratón, arrastrar en un día elige la franja (cada 15 min); un
+  // clic quieto (o un toque) crea uno de una hora
+  (function conectarSemanaTipo() {
+    const cont = document.getElementById("plan-semana-tipo");
+    if (!cont) return;
+    cont.addEventListener("pointerdown", (e) => {
+      if (e.pointerType !== "mouse" || e.button !== 0) return;
+      const col = e.target.closest(".plan-horario-col");
+      if (!col) return;
+      e.preventDefault();
+      planBloqueArrastre = {
+        col,
+        dia: Number(col.dataset.dia),
+        y: e.clientY,
+        minIni: planMinutoEn(col, e.clientY),
+        movido: false,
+      };
+    });
+    document.addEventListener("pointermove", (e) => {
+      const a = planBloqueArrastre;
+      if (!a) return;
+      if (!a.movido && Math.abs(e.clientY - a.y) < 5) return;
+      a.movido = true;
+      const col =
+        document.querySelector('.plan-horario-col[data-dia="' + a.dia + '"]') || a.col;
+      const m = planMinutoEn(col, e.clientY);
+      let ini = planRedondear(Math.min(a.minIni, m));
+      let fin = planRedondear(Math.max(a.minIni, m));
+      if (fin - ini < PLAN_BLOQUE_PASO) fin = ini + PLAN_BLOQUE_PASO;
+      planBloqueSel = { dia: a.dia, a: ini, b: fin };
+      col.querySelectorAll(".plan-bloque-sel").forEach((x) => x.remove());
+      col.appendChild(planBloqueSelEl());
+    });
+    document.addEventListener("pointerup", () => {
+      const a = planBloqueArrastre;
+      if (!a) return;
+      planBloqueArrastre = null;
+      planBloqueTragarClic = Date.now(); // el clic que sigue ya está atendido
+      // La franja elegida se queda marcada mientras el modal está abierto
+      // (la quita closeBloqueModal)
+      const s = planBloqueSel;
+      if (a.movido && s) openBloqueNew(s.dia, s.a, s.b);
+      else planBloqueDesdeToque(a.dia, a.minIni);
+    });
+    // Mover un bloque: a partir de 5 px; de día por la columna bajo el
+    // puntero (la más cercana) y de hora cada 15 min, con la misma duración
+    // y sin salirse del horario que se ve. Se guarda al soltar; Escape lo
+    // deja como estaba.
+    document.addEventListener("pointermove", (e) => {
+      const mv = planBloqueMov;
+      if (!mv) return;
+      if (!mv.movido && Math.hypot(e.clientX - mv.x, e.clientY - mv.y) < 5) return;
+      const b = planBloques.find((x) => x.id === mv.id);
+      if (!b) return;
+      mv.movido = true;
+      const ini = planHorarioActual().inicio * 60;
+      const fin = planHorarioActual().fin * 60;
+      // Estirar: solo el inicio o el fin, en su día, sin pasar del otro (como
+      // poco, 15 min) ni salirse del horario
+      if (mv.modo === "ini" || mv.modo === "fin") {
+        const col = document.querySelector(
+          '.plan-horario-col[data-dia="' + mv.dia + '"]'
+        );
+        if (!col) return;
+        const m = planRedondear(planMinutoEn(col, e.clientY));
+        if (mv.modo === "ini") {
+          const desde = Math.max(ini, Math.min(m, b.hasta - PLAN_BLOQUE_PASO));
+          if (desde === b.desde) return;
+          b.desde = desde;
+        } else {
+          const hasta = Math.min(fin, Math.max(m, b.desde + PLAN_BLOQUE_PASO));
+          if (hasta === b.hasta) return;
+          b.hasta = hasta;
+        }
+        renderPlanSemana();
+        return;
+      }
+      const cols = [...document.querySelectorAll(".plan-horario-col")];
+      if (!cols.length) return;
+      let col = cols[0];
+      let dist = Infinity;
+      cols.forEach((c) => {
+        const r = c.getBoundingClientRect();
+        const d =
+          e.clientX < r.left ? r.left - e.clientX : e.clientX > r.right ? e.clientX - r.right : 0;
+        if (d < dist) {
+          dist = d;
+          col = c;
+        }
+      });
+      const dur = mv.antes.hasta - mv.antes.desde;
+      let desde = planRedondear(planMinutoEn(col, e.clientY) - mv.agarre);
+      desde = Math.max(Math.min(desde, fin - dur), Math.min(ini, fin - dur));
+      desde = Math.max(0, Math.min(desde, 24 * 60 - dur));
+      // De día: cambia solo el que se arrastra (si el bloque ya está en el
+      // de destino, se queda en el suyo); de hora, todos
+      let dia = Number(col.dataset.dia);
+      if (dia !== mv.dia && b.dias.includes(dia)) dia = mv.dia;
+      if (dia === mv.dia && b.desde === desde) return;
+      if (dia !== mv.dia) {
+        b.dias = b.dias.map((d) => (d === mv.dia ? dia : d)).sort((x, y) => x - y);
+        mv.dia = dia;
+      }
+      b.desde = desde;
+      b.hasta = desde + dur;
+      renderPlanSemana();
+    });
+    document.addEventListener("pointerup", () => {
+      const mv = planBloqueMov;
+      if (!mv) return;
+      planBloqueMov = null;
+      if (!mv.movido) return; // un clic quieto: lo abre su click
+      planBloqueTragarClic = Date.now();
+      const b = planBloques.find((x) => x.id === mv.id);
+      const a = mv.antes;
+      if (
+        b &&
+        (b.dias.join() !== a.dias.join() || b.desde !== a.desde || b.hasta !== a.hasta)
+      )
+        savePlanBloques();
+      renderPlanSemana();
+    });
+    document.addEventListener("keydown", (e) => {
+      const mv = planBloqueMov;
+      if (e.key !== "Escape" || !mv) return;
+      planBloqueMov = null;
+      const b = planBloques.find((x) => x.id === mv.id);
+      if (b) Object.assign(b, mv.antes, { dias: mv.antes.dias.slice() });
+      planBloqueTragarClic = Date.now();
+      renderPlanSemana();
+    });
+
+    // Sin ratón (táctil): el toque
+    cont.addEventListener("click", (e) => {
+      if (Date.now() - planBloqueTragarClic < 400) return;
+      const col = e.target.closest(".plan-horario-col");
+      if (!col || e.target.closest(".plan-bloque")) return;
+      planBloqueDesdeToque(Number(col.dataset.dia), planMinutoEn(col, e.clientY));
+    });
+  })();
 
   document.querySelectorAll("[data-plan-vista]").forEach((b) =>
     b.addEventListener("click", () => {
@@ -16658,6 +18537,43 @@
     const col = Math.max(0, Math.min(6, Math.floor(((x - r.left) / r.width) * 7)));
     const lunes = fila.querySelector(".plan-dia");
     return lunes ? addDaysISO(lunes.dataset.iso, col) : null;
+  }
+
+  /* Orden a mano de las barras: arrastrándolas arriba o abajo, sobre otra de
+     su mismo papel. Cada tramo guarda `pos` (un número: menos, más arriba);
+     los carriles se reparten en ese orden, así que en un mismo día la de
+     menos `pos` va encima. La primera vez que se reordena, todos los tramos
+     reciben su `pos` con el orden que tenían (`planNormalizarPos`); los que
+     nacen después, sin `pos`, van detrás. */
+  function planPosDe(ev) {
+    return typeof ev.p.pos === "number" ? ev.p.pos : Infinity;
+  }
+  // El orden de todos los tramos: por `pos` y, sin ella, por inicio, el más
+  // largo primero y, a igualdad, los objetivos antes
+  function planEventosOrdenados() {
+    return planEventos().sort(
+      (a, b) =>
+        planPosDe(a) - planPosDe(b) ||
+        (a.desde < b.desde ? -1 : a.desde > b.desde ? 1 : 0) ||
+        planDiasEntre(b.desde, b.hasta) - planDiasEntre(a.desde, a.hasta) ||
+        (a.tipo === b.tipo ? 0 : a.tipo === "objetivo" ? -1 : 1) ||
+        a.orden - b.orden
+    );
+  }
+  function planNormalizarPos() {
+    planEventosOrdenados().forEach((ev, i) => (ev.p.pos = i * 10));
+  }
+  // Pone el tramo `planId` justo antes (o después) de `otroId`
+  function planReordenar(planId, otroId, despues) {
+    planNormalizarPos();
+    const evs = planEventosOrdenados();
+    const yo = evs.find((ev) => ev.p.id === planId);
+    const otro = evs.find((ev) => ev.p.id === otroId);
+    if (!yo || !otro) return false;
+    const antes = yo.p.pos;
+    yo.p.pos = otro.p.pos + (despues ? 5 : -5);
+    planNormalizarPos();
+    return yo.p.pos !== antes;
   }
 
   // El tramo que se arrastra, tal como está ahora en los datos
@@ -16695,6 +18611,9 @@
           x: e.clientX,
           y: e.clientY,
           movido: false,
+          // Para deshacer el orden con Escape
+          posAntes: new Map(planEventos().map((ev) => [ev.p.id, ev.p.pos])),
+          reordenado: false,
         };
       });
     }
@@ -16711,6 +18630,28 @@
       const p = planTramoMoviendo();
       const iso = planDiaEn(e.clientX, e.clientY);
       if (!p || !iso) return;
+      // Arriba o abajo sobre otra barra de su mismo papel: se reordena, delante
+      // (en su mitad de arriba) o detrás (en la de abajo)
+      let reordenado = false;
+      if (m.modo === "mover") {
+        const otra = document
+          .elementsFromPoint(e.clientX, e.clientY)
+          .map((el) => el.closest && el.closest("#plan-semanas .plan-evento"))
+          .find((el) => el && el.dataset.planId !== m.planId);
+        const rolYo = planRol(m.tipo, p);
+        if (otra) {
+          const oo = planDueno(otra.dataset.tipo, otra.dataset.id);
+          const po = oo && planesDe(oo).find((x) => x.id === otra.dataset.planId);
+          if (po && planRol(otra.dataset.tipo, po) === rolYo) {
+            const r = otra.getBoundingClientRect();
+            const despues = e.clientY > r.top + r.height / 2;
+            if (planReordenar(m.planId, po.id, despues)) {
+              reordenado = true;
+              m.reordenado = true;
+            }
+          }
+        }
+      }
       const delta = planDiasEntre(m.isoAgarre, iso);
       let desde = m.desde;
       let hasta = m.hasta;
@@ -16724,7 +18665,7 @@
         hasta = addDaysISO(m.hasta, delta);
         if (hasta < m.desde) hasta = m.desde;
       }
-      if (desde === p.desde && hasta === p.hasta) return;
+      if (desde === p.desde && hasta === p.hasta && !reordenado) return;
       p.desde = desde;
       p.hasta = hasta;
       renderPlanObjetivos();
@@ -16744,7 +18685,21 @@
           tramo.desde = m.desde;
           tramo.hasta = m.hasta;
         } else if (tramo.desde !== m.desde || tramo.hasta !== m.hasta) {
-          planGuardar(m.tipo);
+          if (!m.reordenado) planGuardar(m.tipo);
+        }
+      }
+      if (m.reordenado) {
+        if (!guardar) {
+          // El orden, como estaba
+          planEventos().forEach((ev) => {
+            const v = m.posAntes.get(ev.p.id);
+            if (typeof v === "number") ev.p.pos = v;
+            else delete ev.p.pos;
+          });
+        } else {
+          // El orden toca tramos de objetivos y de proyectos: se guardan los dos
+          planGuardar("objetivo");
+          planGuardar("proyecto");
         }
       }
       renderPlanObjetivos();
@@ -16754,6 +18709,184 @@
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && planMoviendo) terminar(false);
     });
+  }
+
+  /* Tooltip rico de una barra del calendario (con ratón): al pasar por
+     encima, tras un momento, una tarjeta con lo esencial del objetivo o
+     proyecto: tipo y papel, nombre, categoría, estado, este periodo (semanas,
+     fechas y días), cuántos periodos tiene y, de un proyecto, su progreso y
+     sus objetivos; de un objetivo, sus proyectos completados. Uno solo, en el
+     body (`plan-tip`), fijo junto a la barra. Se va al salir, al pulsar y
+     mientras se arrastra. */
+  var planTipEl = null;
+  var planTipTimer = null;
+  var planTipBar = null;
+
+  function planTipFila(etiqueta, valor) {
+    const fila = document.createElement("div");
+    fila.className = "plan-tip-fila";
+    const e = document.createElement("span");
+    e.className = "plan-tip-etiqueta";
+    e.textContent = etiqueta;
+    const v = document.createElement("span");
+    v.className = "plan-tip-valor";
+    if (valor instanceof Node) v.appendChild(valor);
+    else v.textContent = valor;
+    fila.append(e, v);
+    return fila;
+  }
+
+  function planTipContenido(tipo, o, p) {
+    const caja = document.createDocumentFragment();
+    const col = proyectoCatColores(o.category);
+    // Cabecera: icono, "Objetivo · Protagonista" y el nombre
+    const head = document.createElement("div");
+    head.className = "plan-tip-head";
+    const av = avatarCardEl(tipo, o.category);
+    av.classList.add("plan-tip-avatar");
+    const titulos = document.createElement("div");
+    titulos.className = "plan-tip-titulos";
+    const sup = document.createElement("span");
+    sup.className = "plan-tip-sup";
+    sup.textContent =
+      (tipo === "proyecto" ? "Proyecto" : "Objetivo") +
+      " · " +
+      (planRol(tipo, p) === "protagonista" ? "Protagonista" : "Mantenimiento");
+    const nom = document.createElement("strong");
+    nom.className = "plan-tip-nombre";
+    nom.textContent = planNombre(tipo, o);
+    titulos.append(sup, nom);
+    head.append(av, titulos);
+    caja.appendChild(head);
+
+    const filas = document.createElement("div");
+    filas.className = "plan-tip-filas";
+    const cat = proyectoCatDe(o.category);
+    if (cat) {
+      const chip = document.createElement("span");
+      chip.className = "plan-tip-chip";
+      chip.textContent = cat.name;
+      if (col) {
+        chip.style.background = col.bg;
+        chip.style.color = col.text;
+      }
+      filas.appendChild(planTipFila("Categoría", chip));
+    }
+    if (tipo === "proyecto") {
+      filas.appendChild(
+        planTipFila(
+          "Estado",
+          proyectoEnEspera(o) ? "🕑 En espera" : proyectoEstadoTexto(o)
+        )
+      );
+    } else {
+      const est = OBJETIVO_ESTADOS.find((x) => x.id === objetivoEstado(o));
+      if (est) filas.appendChild(planTipFila("Estado", est.name));
+    }
+    const a = p.desde <= p.hasta ? p.desde : p.hasta;
+    const b = p.desde <= p.hasta ? p.hasta : p.desde;
+    const dias = planDiasEntre(a, b) + 1;
+    filas.appendChild(
+      planTipFila(
+        "Este periodo",
+        planSemanasTexto(a, b) +
+          " · " +
+          planRangoTexto(a, b) +
+          " (" +
+          dias +
+          (dias === 1 ? " día)" : " días)")
+      )
+    );
+    const n = planesDe(o).length;
+    if (n > 1) filas.appendChild(planTipFila("Periodos", n + " en total"));
+    if (tipo === "proyecto") {
+      const prog = proyectoProgreso(o.id);
+      if (prog.total)
+        filas.appendChild(
+          planTipFila("Tareas", prog.done + " de " + prog.total + " hechas")
+        );
+      const suyos = objetivos.filter((x) => objetivoTieneProyecto(x, o.id));
+      if (suyos.length)
+        filas.appendChild(
+          planTipFila(
+            suyos.length === 1 ? "Objetivo" : "Objetivos",
+            suyos.map((x) => objetivoNombre(x)).join(", ")
+          )
+        );
+    } else {
+      const suyos = objetivoProyectoIds(o)
+        .map((id) => proyectos.find((x) => x.id === id))
+        .filter(Boolean);
+      if (suyos.length) {
+        const hechos = suyos.filter((x) => proyectoEstado(x) === "completado").length;
+        filas.appendChild(
+          planTipFila("Proyectos", hechos + " de " + suyos.length + " completados")
+        );
+      }
+    }
+    caja.appendChild(filas);
+    return caja;
+  }
+
+  function ocultarPlanTip() {
+    clearTimeout(planTipTimer);
+    planTipTimer = null;
+    planTipBar = null;
+    if (planTipEl) planTipEl.hidden = true;
+  }
+
+  function mostrarPlanTip(bar) {
+    const o = planDueno(bar.dataset.tipo, bar.dataset.id);
+    const p = o && planesDe(o).find((x) => x.id === bar.dataset.planId);
+    if (!p || !bar.isConnected) return;
+    if (!planTipEl) {
+      planTipEl = document.createElement("div");
+      planTipEl.className = "plan-tip";
+      planTipEl.setAttribute("role", "tooltip");
+      document.body.appendChild(planTipEl);
+    }
+    planTipEl.innerHTML = "";
+    planTipEl.appendChild(planTipContenido(bar.dataset.tipo, o, p));
+    planTipEl.hidden = false;
+    // Debajo de la barra (si no cabe, encima), sin salirse de la ventana
+    const r = bar.getBoundingClientRect();
+    const t = planTipEl.getBoundingClientRect();
+    const margen = 8;
+    let x = Math.min(
+      Math.max(margen, r.left),
+      window.innerWidth - t.width - margen
+    );
+    let y = r.bottom + 6;
+    if (y + t.height > window.innerHeight - margen) y = r.top - t.height - 6;
+    planTipEl.style.left = Math.round(x) + "px";
+    planTipEl.style.top = Math.round(Math.max(margen, y)) + "px";
+  }
+
+  {
+    const cont = document.getElementById("plan-semanas");
+    if (cont) {
+      cont.addEventListener("pointerover", (e) => {
+        if (e.pointerType !== "mouse") return;
+        const bar = e.target.closest(".plan-evento");
+        if (!bar || bar === planTipBar) return;
+        if (planMoviendo && planMoviendo.movido) return;
+        ocultarPlanTip();
+        planTipBar = bar;
+        planTipTimer = setTimeout(() => {
+          if (planTipBar === bar && !(planMoviendo && planMoviendo.movido))
+            mostrarPlanTip(bar);
+        }, 350);
+      });
+      cont.addEventListener("pointerout", (e) => {
+        const bar = e.target.closest(".plan-evento");
+        if (!bar) return;
+        // Dentro de la misma barra (su icono, su texto…) no cuenta
+        if (e.relatedTarget && bar.contains(e.relatedTarget)) return;
+        ocultarPlanTip();
+      });
+      cont.addEventListener("pointerdown", ocultarPlanTip);
+    }
+    window.addEventListener("scroll", ocultarPlanTip, true);
   }
 
   // Los días que se están eligiendo arrastrando, resaltados
@@ -16827,6 +18960,13 @@
       });
     if (addBtn)
       addBtn.addEventListener("click", () => {
+        // En la Semana, un bloque: hoy (su día de la semana), la primera
+        // hora del día
+        if (planVista === "semana") {
+          const ini = planHorarioActual().inicio * 60;
+          openBloqueNew(dowOf(todayISO()), ini, ini + 60);
+          return;
+        }
         // Hoy, si se está en su mes; si no, el día 1 del que se ve
         const hoy = todayISO();
         const dia =
@@ -17032,6 +19172,262 @@
     closePlanModal();
     planGuardar(tipo);
     if (ed && p && ed.tipo !== tipo) planGuardar(ed.tipo);
+    renderPlanObjetivos();
+  });
+
+  /* Modal: un bloque de la Semana (crear, editar, quitar) */
+  const bloqueOverlay = document.getElementById("bloque-overlay");
+  const bloqueForm = document.getElementById("bloque-form");
+  const bloqueTitle = document.getElementById("bloque-title");
+  const bloqueText = document.getElementById("bloque-text");
+  const bloqueCat = document.getElementById("bloque-cat");
+  const bloqueDiasEl = document.getElementById("bloque-dias");
+  const bloqueDesde = document.getElementById("bloque-desde");
+  const bloqueHasta = document.getElementById("bloque-hasta");
+  const bloqueDelete = document.getElementById("bloque-delete");
+  const bloqueCancel = document.getElementById("bloque-cancel");
+  const bloqueSubmit = document.getElementById("bloque-submit");
+  colorSelect(bloqueCat);
+
+  var bloqueEditando = null; // id del bloque que se edita, o null
+  var bloqueDias = []; // días marcados (1 = lunes … 7 = domingo; uno como poco)
+  var PLAN_DIAS_LETRA = ["L", "M", "X", "J", "V", "S", "D"];
+
+  // Horas cada 15 min: Desde, de 0:00 a 23:45; Hasta, de 0:15 a 24:00
+  (function llenarHorasBloque() {
+    for (let m = 0; m <= 24 * 60; m += PLAN_BLOQUE_PASO) {
+      const op = () => {
+        const o = document.createElement("option");
+        o.value = String(m);
+        o.textContent = planMinTexto(m);
+        return o;
+      };
+      if (m < 24 * 60) bloqueDesde.appendChild(op());
+      if (m > 0) bloqueHasta.appendChild(op());
+    }
+  })();
+  bloqueDesde.addEventListener("change", () => {
+    const a = Number(bloqueDesde.value);
+    if (Number(bloqueHasta.value) <= a)
+      bloqueHasta.value = String(Math.min(a + 60, 24 * 60));
+  });
+  bloqueHasta.addEventListener("change", () => {
+    const b = Number(bloqueHasta.value);
+    if (Number(bloqueDesde.value) >= b)
+      bloqueDesde.value = String(Math.max(b - 60, 0));
+  });
+
+  function pintarBloqueDias() {
+    bloqueDiasEl.innerHTML = "";
+    PLAN_DIAS_LETRA.forEach((l, i) => {
+      const d = i + 1;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "task-tab";
+      btn.textContent = l;
+      btn.title = PLAN_DIAS_SEMANA[i];
+      const on = bloqueDias.includes(d);
+      btn.classList.toggle("is-active", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+      btn.addEventListener("click", () => {
+        if (on) {
+          if (bloqueDias.length > 1) bloqueDias = bloqueDias.filter((x) => x !== d);
+        } else bloqueDias = bloqueDias.concat([d]).sort((x, y) => x - y);
+        pintarBloqueDias();
+      });
+      bloqueDiasEl.appendChild(btn);
+    });
+  }
+
+  function abrirBloqueModal() {
+    bloqueOverlay.hidden = false;
+    if (!bloqueEditando) setTimeout(() => bloqueText.focus(), 0);
+  }
+
+  function openBloqueNew(dia, desde, hasta) {
+    bloqueEditando = null;
+    bloqueTitle.textContent = "Nuevo bloque";
+    bloqueSubmit.textContent = "Añadir";
+    bloqueText.value = "";
+    fillProyectoCatSelect(bloqueCat);
+    bloqueCat.value = "";
+    pintarSelectElegido(bloqueCat);
+    bloqueDias = [dia];
+    pintarBloqueDias();
+    bloqueDesde.value = String(desde);
+    bloqueHasta.value = String(hasta);
+    bloqueDelete.hidden = true;
+    abrirBloqueModal();
+  }
+
+  function openBloqueEdit(id) {
+    const b = planBloques.find((x) => x.id === id);
+    if (!b) return;
+    bloqueEditando = id;
+    bloqueTitle.textContent = "Bloque";
+    bloqueSubmit.textContent = "Guardar";
+    // Los bloques solo son libres. Uno de antes que apunta a un objetivo o
+    // proyecto se abre con su nombre y su categoría, y al guardar pasa a
+    // libre.
+    const dueno =
+      (b.tipo === "objetivo" || b.tipo === "proyecto") && planDueno(b.tipo, b.refId);
+    bloqueText.value = dueno ? planNombre(b.tipo, dueno) : b.text || "";
+    fillProyectoCatSelect(bloqueCat);
+    const padre = proyectoCatPadreDe(dueno ? dueno.category : b.category);
+    bloqueCat.value = padre ? padre.id : "";
+    pintarSelectElegido(bloqueCat);
+    bloqueDias = b.dias.slice();
+    pintarBloqueDias();
+    bloqueDesde.value = String(b.desde);
+    bloqueHasta.value = String(b.hasta);
+    bloqueDelete.hidden = false;
+    abrirBloqueModal();
+  }
+
+  function closeBloqueModal() {
+    if (bloqueOverlay.hidden) return;
+    bloqueOverlay.hidden = true;
+    bloqueEditando = null;
+    if (planBloqueSel) {
+      planBloqueSel = null;
+      renderPlanObjetivos();
+    }
+  }
+
+  bloqueCancel.addEventListener("click", closeBloqueModal);
+  bloqueOverlay.addEventListener("click", (e) => {
+    if (e.target === bloqueOverlay) closeBloqueModal();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !bloqueOverlay.hidden) closeBloqueModal();
+  });
+
+  bloqueDelete.addEventListener("click", () => {
+    const id = bloqueEditando;
+    const bl = planBloques.find((x) => x.id === id);
+    const n = bl ? bl.dias.length : 1;
+    const msg =
+      n > 1
+        ? "¿Quitar este bloque de la semana? Se quita de los " + n + " días."
+        : "¿Quitar este bloque de la semana?";
+    if (!id || !confirm(msg)) return;
+    closeBloqueModal();
+    planBloques = planBloques.filter((x) => x.id !== id);
+    rememberDeleted(id);
+    savePlanBloques();
+    renderPlanObjetivos();
+  });
+
+  bloqueForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    let desde = Number(bloqueDesde.value);
+    let hasta = Number(bloqueHasta.value);
+    if (hasta <= desde) return;
+    const text = bloqueText.value.trim();
+    if (!text) return;
+    const datos = { desde, hasta, tipo: "libre", text };
+    if (bloqueCat.value) datos.category = bloqueCat.value;
+    if (bloqueEditando) {
+      const i = planBloques.findIndex((x) => x.id === bloqueEditando);
+      if (i === -1) return;
+      planBloques[i] = {
+        id: bloqueEditando,
+        horario: planBloques[i].horario,
+        dias: bloqueDias.slice(),
+        ...datos,
+      };
+    } else {
+      planBloques.push({
+        id: newId(),
+        horario: planHorarioActual().id,
+        dias: bloqueDias.slice(),
+        ...datos,
+      });
+    }
+    planBloqueSel = null;
+    closeBloqueModal();
+    savePlanBloques();
+    renderPlanObjetivos();
+  });
+
+  /* Modal: un horario de la Semana (crear, renombrar, eliminar) */
+  const horarioOverlay = document.getElementById("horario-overlay");
+  const horarioForm = document.getElementById("horario-form");
+  const horarioTitle = document.getElementById("horario-title");
+  const horarioNombre = document.getElementById("horario-nombre");
+  const horarioDelete = document.getElementById("horario-delete");
+  const horarioCancel = document.getElementById("horario-cancel");
+  const horarioSubmit = document.getElementById("horario-submit");
+  var horarioEditando = null; // id del que se edita; null, uno nuevo
+
+  // `id` null: uno nuevo (con las horas de siempre)
+  function openHorarioEdit(id) {
+    const h = id && planHorarios.find((x) => x.id === id);
+    horarioEditando = h ? h.id : null;
+    horarioTitle.textContent = h ? "Horario" : "Nuevo horario";
+    horarioSubmit.textContent = h ? "Guardar" : "Crear";
+    horarioNombre.value = h ? h.name : "";
+    // El último no se elimina: la Semana siempre tiene alguno
+    horarioDelete.hidden = !h || planHorarios.length < 2;
+    horarioOverlay.hidden = false;
+    setTimeout(() => {
+      horarioNombre.focus();
+      horarioNombre.select();
+    }, 0);
+  }
+
+  function closeHorarioModal() {
+    if (horarioOverlay.hidden) return;
+    horarioOverlay.hidden = true;
+    horarioEditando = null;
+  }
+
+  horarioCancel.addEventListener("click", closeHorarioModal);
+  horarioOverlay.addEventListener("click", (e) => {
+    if (e.target === horarioOverlay) closeHorarioModal();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !horarioOverlay.hidden) closeHorarioModal();
+  });
+
+  horarioForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const name = horarioNombre.value.trim();
+    if (!name) return;
+    const h = horarioEditando && planHorarios.find((x) => x.id === horarioEditando);
+    if (h) h.name = name;
+    else {
+      const nuevo = { id: newId(), name, ...PLAN_HORARIO_DEF };
+      planHorarios.push(nuevo);
+      planHorarioSel = nuevo.id; // se pasa a él
+      if (db) idbSet(IDB_KEY_PLAN_HORARIO_SEL, nuevo.id).catch(() => {});
+    }
+    closeHorarioModal();
+    savePlanHorarios();
+    renderPlanObjetivos();
+  });
+
+  // Eliminar un horario se lleva sus bloques
+  horarioDelete.addEventListener("click", () => {
+    const h = planHorarios.find((x) => x.id === horarioEditando);
+    if (!h || planHorarios.length < 2) return;
+    const suyos = planBloques.filter((b) => b.horario === h.id);
+    const aviso =
+      suyos.length === 0
+        ? ""
+        : suyos.length === 1
+          ? " Se borra también su bloque."
+          : " Se borran también sus " + suyos.length + " bloques.";
+    if (!confirm("¿Eliminar el horario «" + h.name + "»?" + aviso)) return;
+    closeHorarioModal();
+    planHorarios = planHorarios.filter((x) => x.id !== h.id);
+    rememberDeleted(h.id);
+    if (suyos.length) {
+      planBloques = planBloques.filter((b) => b.horario !== h.id);
+      rememberDeletedMany(suyos.map((b) => b.id));
+      savePlanBloques();
+    }
+    savePlanHorarios();
     renderPlanObjetivos();
   });
 
@@ -17383,6 +19779,7 @@
     { id: "desarrollos", origin: ORIGEN.desarrollos, name: "Desarrollos" },
     { id: "compras", origin: ORIGEN.compras, name: "Compras" },
     { id: "recados", origin: ORIGEN.recados, name: "Recados" },
+    { id: "confer", origin: ORIGEN.confer, name: "Con Fer" },
     { id: "sintipo", origin: "", name: "Sin tipo" },
   ];
 
@@ -18017,7 +20414,7 @@
     if (prog.total && proyectoEstado(p) !== "completado") {
       // Sin las bloqueadas por otra tarea en el diagrama del proyecto
       const bloqueadas = proyectoBlockedIds(p);
-      const enListas = [tasks, digital, desarrollos, compras, recados].reduce(
+      const enListas = [tasks, digital, desarrollos, compras, recados, conFer].reduce(
         (n, arr) =>
           n +
           arr.filter(
@@ -18380,6 +20777,7 @@
     add(desarrollos, ORIGEN.desarrollos);
     add(compras, ORIGEN.compras);
     add(recados, ORIGEN.recados);
+    add(conFer, ORIGEN.confer);
     add(sinTipo, "Sin tipo");
     return out;
   }
@@ -19903,6 +22301,10 @@
     if (db) localDesarrollos = await idbGet(IDB_KEY_DESARROLLOS);
     desarrollos = Array.isArray(localDesarrollos) ? localDesarrollos : [];
 
+    let localConFer = [];
+    if (db) localConFer = await idbGet(IDB_KEY_CONFER);
+    conFer = Array.isArray(localConFer) ? localConFer : [];
+
     let localSinTipo = [];
     if (db) localSinTipo = await idbGet(IDB_KEY_SIN_TIPO);
     sinTipo = Array.isArray(localSinTipo) ? localSinTipo : [];
@@ -19932,10 +22334,38 @@
     if (db) localTlSec = await idbGet(IDB_KEY_TL_SECCIONES);
     tiempoLibreSecciones = Array.isArray(localTlSec) ? localTlSec : [];
 
+    let localPersonales = [];
+    if (db) localPersonales = await idbGet(IDB_KEY_PERSONALES);
+    pestanasPersonales = Array.isArray(localPersonales) ? localPersonales : [];
+    pintarNavPersonales();
+    renderPersonal();
+
     let localOrden = [];
     if (db) localOrden = await idbGet(IDB_KEY_ORDEN_LISTAS);
     ordenListas = Array.isArray(localOrden) ? localOrden : [];
     aplicarOrdenListas();
+
+    // Horarios de la Semana. Sin ninguno guardado aún, el primero, con las
+    // horas del horario único de antes (si las había)
+    let localHorarios = [];
+    if (db) localHorarios = await idbGet(IDB_KEY_PLAN_HORARIOS);
+    planHorarios = Array.isArray(localHorarios)
+      ? localHorarios.map(planHorarioNorm).filter(Boolean)
+      : [];
+    if (!planHorarios.length) {
+      let legado = null;
+      if (db) legado = await idbGet(IDB_KEY_PLAN_HORARIO);
+      planHorarios = [planHorarioPrincipal(legado)];
+    }
+    let localSel = null;
+    if (db) localSel = await idbGet(IDB_KEY_PLAN_HORARIO_SEL);
+    if (typeof localSel === "string") planHorarioSel = localSel;
+
+    let localBloques = [];
+    if (db) localBloques = await idbGet(IDB_KEY_PLAN_BLOQUES);
+    planBloques = Array.isArray(localBloques)
+      ? localBloques.filter(planBloqueValido)
+      : [];
 
     let localObjetivos = [];
     if (db) localObjetivos = await idbGet(IDB_KEY_OBJETIVOS);
@@ -19954,6 +22384,13 @@
       Array.isArray(localCats) && localCats.length
         ? localCats.filter((c) => c && c.id)
         : PRO_CATEGORIAS_DEF.map((c) => ({ ...c }));
+
+    // Los tonos cambiados de la paleta (Sistema de diseño)
+    let localPaleta = null;
+    if (db) localPaleta = await idbGet(IDB_KEY_CAT_PALETA);
+    catPaletaCambios =
+      localPaleta && typeof localPaleta === "object" ? localPaleta : {};
+    aplicarCatPaleta();
 
     let localPlegadas = [];
     if (db) localPlegadas = await idbGet(IDB_KEY_SECCIONES_PLEGADAS);
@@ -20030,6 +22467,7 @@
     renderCompras();
     renderDigital();
     renderDesarrollos();
+    renderConFer();
     renderInbox();
     renderProyectos();
     renderHoy();
@@ -20245,7 +22683,7 @@
         showError("Al leer la nube: " + (err && err.message ? err.message : err))
     );
 
-    // Listeners: Digital y Desarrollos (iguales que el de compras)
+    // Listeners: Digital, Desarrollos y Con Fer (iguales que el de compras)
     [
       {
         key: FB_KEY_DIGITAL,
@@ -20267,6 +22705,14 @@
         set: (v) => (desarrollos = v),
         save: saveDesarrollos,
         render: renderDesarrollos,
+      },
+      {
+        key: FB_KEY_CONFER,
+        idb: IDB_KEY_CONFER,
+        get: () => conFer,
+        set: (v) => (conFer = v),
+        save: saveConFer,
+        render: renderConFer,
       },
     ].forEach((l) => {
       let first = true;
@@ -20403,6 +22849,78 @@
         showError("Al leer la nube: " + (err && err.message ? err.message : err))
     );
 
+    // Listener: horarios de Planificación > Semana (con tumbas). Sin nada en
+    // la nube, sube los de aquí; si aquí solo está el primero sin tocar, lo
+    // siembra antes con las horas del horario único de antes, que pudo
+    // llegar a la nube desde otro dispositivo.
+    let firstHorarios = true;
+    const refHorarios = fdb.ref(FB_ROOT + "/" + FB_KEY_PLAN_HORARIOS);
+    refHorarios.on(
+      "value",
+      (snap) => {
+        const raw = snap.val();
+        const llegan = Array.isArray(raw) ? raw : raw ? Object.values(raw) : [];
+        const remote = applyDeleted(llegan);
+        if (firstHorarios && remote.length === 0) {
+          firstHorarios = false;
+          const soloPrincipal =
+            planHorarios.length === 1 &&
+            planHorarios[0].id === PLAN_HORARIO_PRINCIPAL &&
+            !planBloques.length;
+          if (!soloPrincipal) {
+            savePlanHorarios();
+            return;
+          }
+          fdb
+            .ref(FB_ROOT + "/" + FB_KEY_PLAN_HORARIO)
+            .once("value")
+            .then((legado) => {
+              if (planHorarioValido(legado.val()))
+                planHorarios = [planHorarioPrincipal(legado.val())];
+            })
+            .catch(() => {})
+            .then(() => {
+              savePlanHorarios();
+              renderPlanObjetivos();
+            });
+          return;
+        }
+        firstHorarios = false;
+        planHorarios = remote.map(planHorarioNorm).filter(Boolean);
+        if (!planHorarios.length) planHorarios = [planHorarioPrincipal(null)];
+        if (db) idbSet(IDB_KEY_PLAN_HORARIOS, planHorarios).catch(() => {});
+        if (remote !== llegan) savePlanHorarios(); // ya sin lo quitado
+        renderPlanObjetivos();
+      },
+      (err) =>
+        showError("Al leer la nube: " + (err && err.message ? err.message : err))
+    );
+
+    // Listener: bloques de Planificación > Semana (con tumbas, como los
+    // widgets de Tiempo libre)
+    let firstBloques = true;
+    const refBloques = fdb.ref(FB_ROOT + "/" + FB_KEY_PLAN_BLOQUES);
+    refBloques.on(
+      "value",
+      (snap) => {
+        const raw = snap.val();
+        const llegan = Array.isArray(raw) ? raw : raw ? Object.values(raw) : [];
+        const remote = applyDeleted(llegan);
+        if (firstBloques && remote.length === 0 && planBloques.length > 0) {
+          firstBloques = false;
+          refBloques.set(planBloques).catch(() => {});
+          return;
+        }
+        firstBloques = false;
+        planBloques = remote.filter(planBloqueValido);
+        if (db) idbSet(IDB_KEY_PLAN_BLOQUES, planBloques).catch(() => {});
+        if (remote !== llegan) savePlanBloques(); // ya sin lo quitado
+        renderPlanObjetivos();
+      },
+      (err) =>
+        showError("Al leer la nube: " + (err && err.message ? err.message : err))
+    );
+
     // Listener: widgets de "Tiempo libre". Quitar uno apunta su tumba, así
     // que un widget quitado sin conexión no vuelve.
     let firstTl = true;
@@ -20423,6 +22941,34 @@
         if (db) idbSet(IDB_KEY_TL_WIDGETS, tiempoLibreWidgets).catch(() => {});
         if (remote !== llegan) saveTiempoLibre(); // ya sin lo quitado
         renderTiempoLibre();
+      },
+      (err) =>
+        showError("Al leer la nube: " + (err && err.message ? err.message : err))
+    );
+
+    // Listener: pestañas personalizadas de Tareas (con tumbas, como los
+    // widgets de Tiempo libre)
+    let firstPersonales = true;
+    const refPersonales = fdb.ref(FB_ROOT + "/" + FB_KEY_PERSONALES);
+    refPersonales.on(
+      "value",
+      (snap) => {
+        const raw = snap.val();
+        const llegan = Array.isArray(raw) ? raw : raw ? Object.values(raw) : [];
+        const remote = applyDeleted(llegan);
+        if (firstPersonales && remote.length === 0 && pestanasPersonales.length > 0) {
+          firstPersonales = false;
+          personalesSync = true;
+          refPersonales.set(pestanasPersonales).catch(() => {});
+          return;
+        }
+        firstPersonales = false;
+        personalesSync = true;
+        pestanasPersonales = remote.filter((x) => x && x.id);
+        if (db) idbSet(IDB_KEY_PERSONALES, pestanasPersonales).catch(() => {});
+        if (remote !== llegan) savePersonales(); // ya sin lo borrado
+        pintarNavPersonales();
+        renderPersonal();
       },
       (err) =>
         showError("Al leer la nube: " + (err && err.message ? err.message : err))
@@ -20551,6 +23097,23 @@
         renderProyectos();
         renderProyectoCatsEditor();
         renderAllLists(); // su color sale en el byline de sus tareas
+      },
+      (err) =>
+        showError("Al leer la nube: " + (err && err.message ? err.message : err))
+    );
+
+    // Listener: tonos de la paleta de categorías (los edita el Sistema de
+    // diseño; aquí solo se leen)
+    fdb.ref(FB_ROOT + "/" + FB_KEY_CAT_PALETA).on(
+      "value",
+      (snap) => {
+        const raw = snap.val();
+        catPaletaCambios = raw && typeof raw === "object" ? raw : {};
+        if (db) idbSet(IDB_KEY_CAT_PALETA, catPaletaCambios).catch(() => {});
+        aplicarCatPaleta();
+        renderProyectos();
+        renderProyectoCatsEditor();
+        renderAllLists();
       },
       (err) =>
         showError("Al leer la nube: " + (err && err.message ? err.message : err))

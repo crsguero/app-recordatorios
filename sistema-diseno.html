@@ -272,6 +272,103 @@
       padding-top: 4px;
     }
 
+    /* El tono intermedio (-mid) va entre los dos, dentro del mismo bloque */
+    .ds-table tr.ds-pair-mid td {
+      border-bottom: none;
+      padding-bottom: 4px;
+    }
+
+    .ds-table tr.ds-pair-mid + tr td {
+      padding-top: 4px;
+    }
+
+    /* --- Paleta editable --- */
+    .ds-subtitulo {
+      margin: 22px 0 6px;
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    .ds-paleta-estado {
+      margin: 0 0 10px;
+      font-size: 0.8125rem;
+      color: var(--text-soft);
+    }
+
+    .ds-paleta-estado.is-aviso {
+      color: var(--danger);
+    }
+
+    .ds-paleta .ds-tono {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* El selector de color nativo, con la pinta de una muestra */
+    .ds-paleta input[type="color"] {
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: none;
+      cursor: pointer;
+    }
+
+    .ds-paleta input[type="color"]::-webkit-color-swatch-wrapper {
+      padding: 0;
+    }
+
+    .ds-paleta input[type="color"]::-webkit-color-swatch {
+      border: none;
+      border-radius: 7px;
+    }
+
+    .ds-paleta input[type="color"]::-moz-color-swatch {
+      border: none;
+      border-radius: 7px;
+    }
+
+    .ds-paleta input[type="color"]:disabled {
+      cursor: not-allowed;
+      opacity: 0.6;
+    }
+
+    .ds-paleta .ds-val.is-cambiado {
+      color: var(--primary);
+      font-weight: 700;
+    }
+
+    .ds-paleta .ds-cat-demo {
+      display: inline-block;
+      padding: 6px 10px;
+      white-space: nowrap;
+    }
+
+    .ds-paleta-reset,
+    .ds-paleta-reset-todo {
+      padding: 6px 10px;
+      font: inherit;
+      font-size: 0.8125rem;
+      color: var(--text-soft);
+      background: none;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .ds-paleta-reset:hover,
+    .ds-paleta-reset-todo:hover {
+      color: var(--text);
+    }
+
+    .ds-paleta-pie {
+      margin: 10px 0 0;
+      text-align: right;
+    }
+
     /* Aviso: algo que la documentación destapa y conviene tener a la vista */
     .ds-warn {
       margin-top: 14px;
@@ -524,7 +621,7 @@
         </p>
         <p>
           Los colores de <a href="#categorias">categoría</a> también son
-          variables, pero van por parejas (<code>-bg</code> y <code>-text</code>)
+          variables, pero van de tres en tres (<code>-bg</code>, <code>-mid</code> y <code>-text</code>)
           y se aplican a través de las clases <code>.cat-&lt;id&gt;</code>.
         </p>
         <p>
@@ -684,11 +781,14 @@
         <h2>Categorías</h2>
         <p class="ds-group-note">
           Las siete categorías de <code>HOY_CATEGORIES</code> (<code>app.js</code>).
-          Cada una tiene dos tonos del mismo color: <code>-bg</code> es el fondo
-          suave que tiñe la tarea entera en Hoy y en Rutinas, y <code>-text</code>
+          Cada una tiene tres tonos del mismo color: <code>-bg</code> es el fondo
+          suave que tiñe la tarea entera en Hoy y en Rutinas, <code>-text</code>
           es la versión oscurecida con la que se pinta el nombre del proyecto en
-          el byline y en la pestaña Proyectos. Se aplican mediante la clase
-          <code>.cat-&lt;id&gt;</code>.
+          el byline y en la pestaña Proyectos, y <code>-mid</code> es el
+          intermedio entre los dos (la media de cada canal, o el que se fije en la
+          Paleta), el fondo de las barras protagonistas de Planificación. Se
+          aplican mediante la clase <code>.cat-&lt;id&gt;</code>. Sus tonos se
+          editan en la Paleta de aquí debajo.
         </p>
 
         <!-- Las dos variables de cada pareja, funcionando juntas -->
@@ -701,6 +801,40 @@
           <span class="ds-cat-demo" style="background: var(--cat-relaciones-bg); color: var(--cat-relaciones-text)">Relaciones</span>
           <span class="ds-cat-demo" style="background: var(--cat-maternidad-bg); color: var(--cat-maternidad-text)">Maternidad</span>
         </div>
+
+        <!-- Paleta editable: lo cambiado se guarda en la nube y lo usa la app -->
+        <h3 class="ds-subtitulo">Paleta</h3>
+        <p class="ds-group-note">
+          Los diez colores que se pueden dar a una categoría (<code>CAT_PALETA</code>).
+          Toca el fondo, el intermedio o el texto para cambiarlo. El intermedio,
+          mientras no se toque, se calcula solo (la mezcla de los otros dos) y
+          sigue sus cambios; una vez fijado, se queda hasta que se restablezca.
+          Es el fondo de las barras protagonistas del calendario de
+          Planificación.
+          Se guarda en la nube (<code>recordatorios/catPaleta</code>) y la app lo
+          aplica en todas partes, también en las variables de abajo.
+        </p>
+        <p class="ds-paleta-estado" id="ds-paleta-estado">Conectando…</p>
+        <div class="ds-table-wrap">
+          <table class="ds-table ds-paleta">
+            <thead>
+              <tr>
+                <th>Color</th>
+                <th>Fondo</th>
+                <th>Intermedio</th>
+                <th>Texto</th>
+                <th>Muestra</th>
+                <th><span class="sr-only">Restablecer</span></th>
+              </tr>
+            </thead>
+            <tbody id="ds-paleta-body"></tbody>
+          </table>
+        </div>
+        <p class="ds-paleta-pie">
+          <button type="button" class="ds-paleta-reset-todo" id="ds-paleta-reset-todo" hidden>Restablecer todos</button>
+        </p>
+
+        <h3 class="ds-subtitulo">Variables</h3>
 
         <div class="ds-table-wrap">
           <table class="ds-table">
@@ -721,6 +855,13 @@
                 <td class="ds-val">#e9ebef</td>
                 <td class="ds-same">igual</td>
               </tr>
+              <tr class="ds-pair-mid">
+                <td><span class="ds-swatch"><span style="background: var(--cat-general-mid)"></span></span></td>
+                <td class="ds-col-name"><span class="ds-name">--cat-general-mid</span></td>
+                <td class="ds-use">General: tono intermedio entre el fondo y el texto: fondo de las barras protagonistas del calendario de Planificación.</td>
+                <td class="ds-val">#9aa0a9</td>
+                <td class="ds-same">igual</td>
+              </tr>
               <tr>
                 <td><span class="ds-swatch"><span style="background: var(--cat-general-text)"></span></span></td>
                 <td class="ds-col-name"><span class="ds-name">--cat-general-text</span></td>
@@ -734,6 +875,13 @@
                 <td class="ds-col-name"><span class="ds-name">--cat-hogar-bg</span></td>
                 <td class="ds-use">Hogar: fondo de la tarea en Hoy y en Rutinas.</td>
                 <td class="ds-val">#fff8e1</td>
+                <td class="ds-same">igual</td>
+              </tr>
+              <tr class="ds-pair-mid">
+                <td><span class="ds-swatch"><span style="background: var(--cat-hogar-mid)"></span></span></td>
+                <td class="ds-col-name"><span class="ds-name">--cat-hogar-mid</span></td>
+                <td class="ds-use">Hogar: tono intermedio entre el fondo y el texto: fondo de las barras protagonistas del calendario de Planificación.</td>
+                <td class="ds-val">#d0ad74</td>
                 <td class="ds-same">igual</td>
               </tr>
               <tr>
@@ -751,6 +899,13 @@
                 <td class="ds-val">#f3e8ff</td>
                 <td class="ds-same">igual</td>
               </tr>
+              <tr class="ds-pair-mid">
+                <td><span class="ds-swatch"><span style="background: var(--cat-personal-mid)"></span></span></td>
+                <td class="ds-col-name"><span class="ds-name">--cat-personal-mid</span></td>
+                <td class="ds-use">Personal: tono intermedio entre el fondo y el texto: fondo de las barras protagonistas del calendario de Planificación.</td>
+                <td class="ds-val">#b985e7</td>
+                <td class="ds-same">igual</td>
+              </tr>
               <tr>
                 <td><span class="ds-swatch"><span style="background: var(--cat-personal-text)"></span></span></td>
                 <td class="ds-col-name"><span class="ds-name">--cat-personal-text</span></td>
@@ -764,6 +919,13 @@
                 <td class="ds-col-name"><span class="ds-name">--cat-salud-bg</span></td>
                 <td class="ds-use">Salud: fondo de la tarea en Hoy y en Rutinas.</td>
                 <td class="ds-val">#eaf7ef</td>
+                <td class="ds-same">igual</td>
+              </tr>
+              <tr class="ds-pair-mid">
+                <td><span class="ds-swatch"><span style="background: var(--cat-salud-mid)"></span></span></td>
+                <td class="ds-col-name"><span class="ds-name">--cat-salud-mid</span></td>
+                <td class="ds-use">Salud: tono intermedio entre el fondo y el texto: fondo de las barras protagonistas del calendario de Planificación.</td>
+                <td class="ds-val">#80bc96</td>
                 <td class="ds-same">igual</td>
               </tr>
               <tr>
@@ -781,6 +943,13 @@
                 <td class="ds-val">#eaf2ff</td>
                 <td class="ds-same">igual</td>
               </tr>
+              <tr class="ds-pair-mid">
+                <td><span class="ds-swatch"><span style="background: var(--cat-profesional-mid)"></span></span></td>
+                <td class="ds-col-name"><span class="ds-name">--cat-profesional-mid</span></td>
+                <td class="ds-use">Profesional: tono intermedio entre el fondo y el texto: fondo de las barras protagonistas del calendario de Planificación.</td>
+                <td class="ds-val">#84a0ec</td>
+                <td class="ds-same">igual</td>
+              </tr>
               <tr>
                 <td><span class="ds-swatch"><span style="background: var(--cat-profesional-text)"></span></span></td>
                 <td class="ds-col-name"><span class="ds-name">--cat-profesional-text</span></td>
@@ -796,6 +965,13 @@
                 <td class="ds-val">#fff0e0</td>
                 <td class="ds-same">igual</td>
               </tr>
+              <tr class="ds-pair-mid">
+                <td><span class="ds-swatch"><span style="background: var(--cat-relaciones-mid)"></span></span></td>
+                <td class="ds-col-name"><span class="ds-name">--cat-relaciones-mid</span></td>
+                <td class="ds-use">Relaciones: tono intermedio entre el fondo y el texto: fondo de las barras protagonistas del calendario de Planificación.</td>
+                <td class="ds-val">#e19976</td>
+                <td class="ds-same">igual</td>
+              </tr>
               <tr>
                 <td><span class="ds-swatch"><span style="background: var(--cat-relaciones-text)"></span></span></td>
                 <td class="ds-col-name"><span class="ds-name">--cat-relaciones-text</span></td>
@@ -809,6 +985,13 @@
                 <td class="ds-col-name"><span class="ds-name">--cat-maternidad-bg</span></td>
                 <td class="ds-use">Maternidad: fondo de la tarea en Hoy y en Rutinas. Lo comparten las tareas que llegan de App lactancia (<code>.task-item.is-lact</code>): mismo asunto, mismo color.</td>
                 <td class="ds-val">#fff1f6</td>
+                <td class="ds-same">igual</td>
+              </tr>
+              <tr class="ds-pair-mid">
+                <td><span class="ds-swatch"><span style="background: var(--cat-maternidad-mid)"></span></span></td>
+                <td class="ds-col-name"><span class="ds-name">--cat-maternidad-mid</span></td>
+                <td class="ds-use">Maternidad: tono intermedio entre el fondo y el texto: fondo de las barras protagonistas del calendario de Planificación.</td>
+                <td class="ds-val">#df85aa</td>
                 <td class="ds-same">igual</td>
               </tr>
               <tr>
@@ -828,7 +1011,7 @@
           categoría, así que en tema oscuro las tareas mantienen estos fondos
           claros. Por eso existe la regla que pone el círculo del check en blanco
           sobre las tareas con color: sin ella no se vería. Ahora que son
-          variables, darles versión oscura sería solo añadir las doce a ese
+          variables, darles versión oscura sería solo añadir las veintiuna a ese
           bloque, sin tocar ninguna regla.
         </p>
       </section>
@@ -947,19 +1130,264 @@
     </main>
   </div>
 
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+  <script>
+    /* ---------- Paleta editable (Colores > Categorías) ----------
+       Los tonos de CAT_PALETA de app.js se cambian aquí. Lo cambiado (solo lo
+       que difiere de lo de siempre) va a `recordatorios/catPaleta` como
+       `{<id>: {bg?, mid?, text?}}`; la app lo lee y lo aplica. El intermedio
+       se puede fijar a mano; si no, sale de los otros dos (`mezclaHex`, igual
+       que en app.js) y sigue sus cambios. Usa la sesión de la app (mismo
+       origen): sin ella, solo se ve. */
+    (function () {
+      // Lo de siempre: copia de CAT_PALETA y del color de las categorías fijas
+      // (PRO_CATEGORIAS_DEF) de app.js
+      const PALETA = [
+        { id: "gris", name: "Gris", bg: "#e9ebef", text: "#4b5563", cat: "general", catName: "General" },
+        { id: "ambar", name: "Ámbar", bg: "#fff8e1", text: "#a16207", cat: "hogar", catName: "Hogar" },
+        { id: "violeta", name: "Violeta", bg: "#f3e8ff", text: "#7e22ce", cat: "personal", catName: "Personal" },
+        { id: "verde", name: "Verde", bg: "#eaf7ef", text: "#15803d", cat: "salud", catName: "Salud" },
+        { id: "azul", name: "Azul", bg: "#eaf2ff", text: "#1d4ed8", cat: "profesional", catName: "Profesional" },
+        { id: "naranja", name: "Naranja", bg: "#fff0e0", text: "#c2410c", cat: "relaciones", catName: "Relaciones" },
+        { id: "rosa", name: "Rosa", bg: "#fff1f6", text: "#be185d", cat: "maternidad", catName: "Maternidad" },
+        { id: "turquesa", name: "Turquesa", bg: "#ccfbf1", text: "#0f766e" },
+        { id: "rojo", name: "Rojo", bg: "#ffe4e6", text: "#be123c" },
+        { id: "lima", name: "Lima", bg: "#ecfccb", text: "#4d7c0f" },
+      ];
+      let cambios = {};
+      let ref = null; // la de la nube, con sesión
+      let puedeGuardar = false;
+
+      const cuerpo = document.getElementById("ds-paleta-body");
+      const estado = document.getElementById("ds-paleta-estado");
+      const resetTodo = document.getElementById("ds-paleta-reset-todo");
+
+      function hexValido(v) {
+        return typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : null;
+      }
+
+      function mezclaHex(a, b) {
+        let out = "#";
+        for (let i = 1; i < 7; i += 2) {
+          const m = Math.round(
+            (parseInt(a.slice(i, i + 2), 16) + parseInt(b.slice(i, i + 2), 16)) / 2
+          );
+          out += m.toString(16).padStart(2, "0");
+        }
+        return out;
+      }
+
+      function tonos(c) {
+        const cam = cambios[c.id] || {};
+        const bg = hexValido(cam.bg) || c.bg;
+        const text = hexValido(cam.text) || c.text;
+        return { bg, text, mid: hexValido(cam.mid) || mezclaHex(bg, text) };
+      }
+
+      function ponerEstado(txt, aviso) {
+        estado.textContent = txt;
+        estado.classList.toggle("is-aviso", !!aviso);
+      }
+
+      // Variables de las categorías fijas y los valores de la tabla de abajo
+      function aplicar() {
+        const raiz = document.documentElement.style;
+        PALETA.forEach((c) => {
+          if (!c.cat) return;
+          const t = tonos(c);
+          ["bg", "mid", "text"].forEach((k) => {
+            const v = "--cat-" + c.cat + "-" + k;
+            raiz.setProperty(v, t[k]);
+            document.querySelectorAll("#categorias .ds-table:not(.ds-paleta) tr").forEach((tr) => {
+              const n = tr.querySelector(".ds-name");
+              const val = tr.querySelector(".ds-val");
+              if (n && val && n.textContent.trim() === v) val.textContent = t[k];
+            });
+          });
+        });
+      }
+
+      function guardar() {
+        if (!ref || !puedeGuardar) return;
+        ponerEstado("Guardando…");
+        ref
+          .set(Object.keys(cambios).length ? cambios : null)
+          .then(() => ponerEstado("Guardado. La app ya usa estos colores."))
+          .catch((e) => ponerEstado("No se pudo guardar: " + (e && e.message ? e.message : e), true));
+      }
+
+      // Pone un tono; si vuelve a ser el de siempre, deja de ser un cambio. El
+      // de siempre del intermedio es la mezcla de los otros dos
+      function cambiar(c, k, valor) {
+        const cam = { ...(cambios[c.id] || {}) };
+        const t = tonos(c);
+        const deSiempre = k === "mid" ? mezclaHex(t.bg, t.text) : c[k];
+        if (valor === deSiempre) delete cam[k];
+        else cam[k] = valor;
+        if (Object.keys(cam).length) cambios[c.id] = cam;
+        else delete cambios[c.id];
+      }
+
+      // ¿Este tono está cambiado? (el intermedio, si se fijó a mano)
+      function esCambiado(c, k) {
+        const cam = cambios[c.id] || {};
+        return k === "mid" ? !!hexValido(cam.mid) : !!hexValido(cam[k]) && cam[k] !== c[k];
+      }
+
+      function celdaTono(c, k, t) {
+        const td = document.createElement("td");
+        const caja = document.createElement("div");
+        caja.className = "ds-tono ds-tono-" + k;
+        const val = document.createElement("span");
+        val.className = "ds-val" + (esCambiado(c, k) ? " is-cambiado" : "");
+        val.textContent = t[k];
+        const input = document.createElement("input");
+        input.type = "color";
+        input.value = t[k];
+        input.disabled = !puedeGuardar;
+        input.setAttribute(
+          "aria-label",
+          (k === "bg" ? "Fondo" : k === "mid" ? "Intermedio" : "Texto") + " de " + c.name
+        );
+        if (k === "mid" && !esCambiado(c, k)) val.title = "Calculado: la mezcla del fondo y el texto";
+        else if (k !== "mid" && t[k] !== c[k]) val.title = "Antes: " + c[k];
+        // Mientras se elige, se ve al momento; al soltar, se guarda
+        input.addEventListener("input", () => {
+          cambiar(c, k, input.value.toLowerCase());
+          aplicar();
+          const t2 = tonos(c);
+          const fila = input.closest("tr");
+          ["bg", "mid", "text"].forEach((kk) => {
+            const cj = fila.querySelector(".ds-tono-" + kk);
+            if (!cj) return;
+            cj.querySelector(".ds-val").textContent = t2[kk];
+            if (kk !== k) cj.querySelector("input").value = t2[kk];
+          });
+          const demo = fila.querySelector(".ds-cat-demo");
+          demo.style.background = t2.bg;
+          demo.style.color = t2.text;
+        });
+        input.addEventListener("change", () => {
+          cambiar(c, k, input.value.toLowerCase());
+          pintar();
+          guardar();
+        });
+        caja.append(input, val);
+        td.appendChild(caja);
+        return td;
+      }
+
+      function pintar() {
+        cuerpo.innerHTML = "";
+        PALETA.forEach((c) => {
+          const t = tonos(c);
+          const tr = document.createElement("tr");
+          const nombre = document.createElement("td");
+          nombre.className = "ds-col-name";
+          const n = document.createElement("span");
+          n.className = "ds-name";
+          n.textContent = c.name;
+          nombre.appendChild(n);
+          const muestra = document.createElement("td");
+          const demo = document.createElement("span");
+          demo.className = "ds-cat-demo";
+          demo.textContent = c.catName || c.name;
+          demo.style.background = t.bg;
+          demo.style.color = t.text;
+          muestra.appendChild(demo);
+          const acciones = document.createElement("td");
+          if (cambios[c.id]) {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "ds-paleta-reset";
+            b.textContent = "Restablecer";
+            b.disabled = !puedeGuardar;
+            b.addEventListener("click", () => {
+              delete cambios[c.id];
+              pintar();
+              guardar();
+            });
+            acciones.appendChild(b);
+          }
+          tr.append(nombre, celdaTono(c, "bg", t), celdaTono(c, "mid", t), celdaTono(c, "text", t), muestra, acciones);
+          cuerpo.appendChild(tr);
+        });
+        resetTodo.hidden = !Object.keys(cambios).length;
+        resetTodo.disabled = !puedeGuardar;
+        aplicar();
+      }
+
+      resetTodo.addEventListener("click", () => {
+        if (!confirm("¿Volver a los colores de siempre en toda la paleta?")) return;
+        cambios = {};
+        pintar();
+        guardar();
+      });
+
+      pintar();
+
+      if (typeof firebase === "undefined") {
+        ponerEstado("Sin conexión con la nube: se ven los colores de siempre.", true);
+        return;
+      }
+      firebase.initializeApp({
+        apiKey: "AIzaSyDEBCJbasCSAH_o6L-VR63LLxoL9IM9BWk",
+        authDomain: "app-tareas-f38e5.firebaseapp.com",
+        databaseURL: "https://app-tareas-f38e5-default-rtdb.europe-west1.firebasedatabase.app",
+        projectId: "app-tareas-f38e5",
+        storageBucket: "app-tareas-f38e5.firebasestorage.app",
+        messagingSenderId: "991941627960",
+        appId: "1:991941627960:web:7a6eeedda963354e3596cd",
+      });
+      firebase.auth().onAuthStateChanged((user) => {
+        if (ref) ref.off();
+        ref = null;
+        puedeGuardar = !!user;
+        if (!user) {
+          ponerEstado("Inicia sesión en la app para poder cambiar los colores.", true);
+          pintar();
+          return;
+        }
+        ponerEstado("Conectando…");
+        ref = firebase.database().ref("recordatorios/catPaleta");
+        ref.on(
+          "value",
+          (snap) => {
+            const raw = snap.val();
+            cambios = raw && typeof raw === "object" ? raw : {};
+            ponerEstado("Los cambios se guardan solos al elegir el color.");
+            pintar();
+          },
+          (e) => ponerEstado("No se pudo leer la nube: " + (e && e.message ? e.message : e), true)
+        );
+      });
+    })();
+  </script>
   <script>
     (function () {
       /* ---------- Datos de ejemplo ---------- */
       // Colores de las categorías (CAT_PALETA / PRO_CATEGORIAS_DEF de app.js)
-      const CAT = {
-        general: { name: "General", bg: "#e9ebef", text: "#4b5563" },
-        hogar: { name: "Hogar", bg: "#fff8e1", text: "#a16207" },
-        personal: { name: "Personal", bg: "#f3e8ff", text: "#7e22ce" },
-        salud: { name: "Salud", bg: "#eaf7ef", text: "#15803d" },
-        profesional: { name: "Profesional", bg: "#eaf2ff", text: "#1d4ed8" },
-        relaciones: { name: "Relaciones", bg: "#fff0e0", text: "#c2410c" },
-        maternidad: { name: "Maternidad", bg: "#fff1f6", text: "#be185d" },
-      };
+      // Colores de las categorías (PRO_CATEGORIAS_DEF de app.js). Van por sus
+      // variables, así que siguen la paleta editada (ver "Paleta editable").
+      const CAT = {};
+      [
+        ["general", "General"],
+        ["hogar", "Hogar"],
+        ["personal", "Personal"],
+        ["salud", "Salud"],
+        ["profesional", "Profesional"],
+        ["relaciones", "Relaciones"],
+        ["maternidad", "Maternidad"],
+      ].forEach(([id, name]) => {
+        CAT[id] = {
+          name,
+          bg: "var(--cat-" + id + "-bg)",
+          mid: "var(--cat-" + id + "-mid)",
+          text: "var(--cat-" + id + "-text)",
+        };
+      });
 
       function el(tag, cls, text) {
         const n = document.createElement(tag);
@@ -969,7 +1397,7 @@
       }
 
       /* ---------- Tarea (createTaskItem) ----------
-         o: text, done, starred, porProyecto, origin, originCat, project
+         o: text, done, starred, origin, originCat, project
          ({text, cat}), date, clock, hoy, subtasks ([hechas, total]), piensos
          (número; 0 = el botón de añadir), desorden, nota, motivo, split
          (fecha y motivo en su propia línea), noCheck, noStar, handle, previa,
@@ -979,7 +1407,7 @@
           "li",
           "task-item" +
             (o.done ? " is-done" : "") +
-            ((o.starred || o.porProyecto) ? " is-starred" : "") +
+            (o.starred ? " is-starred" : "") +
             (o.origin ? " has-origin" : "") +
             (o.cls ? " " + o.cls : "")
         );
@@ -1063,8 +1491,8 @@
         if (!o.noStar && !o.previa) {
           const star = el(
             "button",
-            "star-btn" + (o.porProyecto ? " is-por-proyecto" : ""),
-            o.starred || o.porProyecto ? "★" : "☆"
+            "star-btn",
+            o.starred ? "★" : "☆"
           );
           star.type = "button";
           li.appendChild(star);
@@ -1545,7 +1973,7 @@
           ]
         ),
         grupo(
-          "Tareas, Digital, Desarrollos, Compras y Recados",
+          "Tareas, Digital, Desarrollos, Compras, Recados y Con Fer",
           null,
           [
             {
@@ -1565,20 +1993,10 @@
                   },
                 },
                 { id: "destacada", label: "Destacada", on: false },
-                {
-                  id: "proyDest",
-                  label: "Proyecto destacado",
-                  on: false,
-                  depende: {
-                    id: "proyecto",
-                    motivo: "Sin proyecto no hay destacado que heredar: activa «Proyecto» para usarlo.",
-                  },
-                },
                 { id: "completada", label: "Completada", on: false },
               ],
               // Completada: la fecha pasa a "Completada hoy" y se van el
-              // distintivo de Hoy y el 🤔; una completada no hereda el
-              // destacado de su proyecto. Pensamientos apagado = a 0 (el
+              // distintivo de Hoy y el 🤔. Pensamientos apagado = a 0 (el
               // botón solo sale al pasar el ratón).
               pintar: (e) =>
                 tarea({
@@ -1590,7 +2008,6 @@
                   subtasks: e.subtareas ? [2, 5] : null,
                   piensos: e.piensos ? 4 : 0,
                   starred: e.destacada,
-                  porProyecto: e.proyDest && !e.destacada && !e.completada,
                   desorden: e.desorden,
                 }),
             },
@@ -1616,15 +2033,6 @@
                   },
                 },
                 { id: "destacada", label: "Destacada", on: false },
-                {
-                  id: "proyDest",
-                  label: "Proyecto destacado",
-                  on: false,
-                  depende: {
-                    id: "proyecto",
-                    motivo: "Sin proyecto no hay destacado que heredar: activa «Proyecto» para usarlo.",
-                  },
-                },
               ],
               pintar: (e) =>
                 tarea({
@@ -1634,7 +2042,6 @@
                   subtasks: e.subtareas ? [2, 5] : null,
                   desorden: e.desorden,
                   starred: e.destacada,
-                  porProyecto: e.proyDest && !e.destacada,
                   motivo: e.motivo ? "Hasta que pasen las heladas" : "",
                   date: e.fecha ? "A partir de 15 dic" : "",
                   clock: true,
@@ -1803,14 +2210,17 @@
           null,
           [
             {
-              controles: [{ id: "completada", label: "Completada", on: false }],
+              controles: [
+                { id: "mama", label: "Categoría Sofía", on: false },
+                { id: "completada", label: "Completada", on: false },
+              ],
               pintar: (e) =>
                 tarea({
-                  text: "Poner una lavadora",
-                  cls: "is-at",
+                  text: e.mama ? "Preparar la bolsa de Sofía" : "Poner una lavadora",
+                  cls: "is-at" + (e.mama ? " is-at-mama" : ""),
                   done: e.completada,
                   origin: "App tareas",
-                  originCat: "hogar",
+                  originCat: e.mama ? "maternidad" : "hogar",
                   date: e.completada ? "Completada hoy" : "",
                   noStar: true,
                 }),
@@ -1823,11 +2233,47 @@
           [
             {
               label: "Un día que aún no ha llegado: sin casilla, borde punteado y apagada",
-              controles: [{ id: "at", label: "De App tareas", on: false }],
+              controles: [
+                { id: "at", label: "De App tareas", on: false },
+                { id: "mama", label: "Categoría Sofía", on: false, depende: { id: "at", motivo: "Solo las de App tareas tienen categoría Sofía." } },
+              ],
               pintar: (e) =>
                 e.at
-                  ? tarea({ text: "Poner una lavadora", cls: "is-at is-external is-previa", previa: true, origin: "App tareas", originCat: "hogar" })
+                  ? tarea({ text: e.mama ? "Preparar la bolsa de Sofía" : "Poner una lavadora", cls: "is-at is-external is-previa" + (e.mama ? " is-at-mama" : ""), previa: true, origin: "App tareas", originCat: e.mama ? "maternidad" : "hogar" })
                   : tarea({ text: "Regar el huerto", cls: "is-planned cat-hogar is-previa", previa: true, origin: "Rutina", originCat: "hogar" }),
+            },
+          ]
+        ),
+        grupo(
+          "Rutinas de mañana (Hoy)",
+          "La última sección de Hoy: lo que nacerá mañana, con casilla para completarlo ya. Como borradores: borde a rayas de 4px. Se reordenan desde el asa. Sin fecha (lo dice la sección) y con su procedencia.",
+          [
+            {
+              controles: [
+                { id: "origen", label: "De App tareas", on: false },
+                { id: "mama", label: "Categoría Sofía", on: false, depende: { id: "origen", motivo: "Solo las de App tareas tienen categoría Sofía." } },
+                { id: "completada", label: "Completada", on: false },
+              ],
+              pintar: (e) =>
+                e.origen
+                  ? tarea({
+                      text: e.mama ? "Preparar la bolsa de Sofía" : "Poner una lavadora",
+                      cls: "is-at is-manana" + (e.mama ? " is-at-mama" : "") + (e.completada ? "" : " is-external"),
+                      done: e.completada,
+                      origin: "App tareas",
+                      originCat: e.mama ? "maternidad" : "hogar",
+                      noStar: true,
+                      handle: true,
+                    })
+                  : tarea({
+                      text: "Regar el huerto",
+                      cls: "is-planned cat-hogar is-manana",
+                      done: e.completada,
+                      origin: "Rutina",
+                      originCat: "hogar",
+                      noStar: true,
+                      handle: true,
+                    }),
             },
           ]
         ),

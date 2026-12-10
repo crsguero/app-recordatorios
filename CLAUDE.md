@@ -15,8 +15,8 @@ diagrama de un proyecto, están en Cards > Tareas > Proyectos > Diagrama).
 
 **Cards** tiene cuatro pestañas (`#cards/tareas`, `#cards/rutinas`,
 `#cards/proyectos`, `#cards/objetivos`; en Rutinas, Repetición de una
-rutina (Categoría, Completada), App lactancia y App tareas (Completada), Prevista en la
-Agenda (De App tareas) y las filas de Planificadas) con todas las cards de la app y sus variantes, cada una
+rutina (Categoría, Completada), App lactancia y App tareas (Categoría Sofía, Completada), Prevista en la
+Agenda (De App tareas, Categoría Sofía), Rutinas de mañana (Hoy; De App tareas, Categoría Sofía, Completada) y las filas de Planificadas) con todas las cards de la app y sus variantes, cada una
 con su nombre, sus clases y dónde sale. Las pinta el script de la página con
 **las mismas clases y estructura que `app.js`** (`tarea` ≈ `createTaskItem`,
 `rutina` ≈ `renderPlanned`, `proyecto` ≈ `proyectoItemEl`, `objetivo` ≈
@@ -41,13 +41,12 @@ superior (`superTitulo`, `.ds-super`): **Tareas**, **Proyectos** (Listado,
 con Pensamientos, Destacada y Completada; Tablero, con Bloqueada; y
 Diagrama, los post-it de las tareas en sus siete estados) y **Objetivos**
 (Tareas: una card por proyecto y otra por tipo, con Fecha, Hoy, Subtareas y
-Completada; `objTareasVariante`). Bajo Tareas: Tareas, Digital, Desarrollos, Compras y Recados (Subtareas, Hoy y Desorden,
-encendidos al entrar; Proyecto, Fecha, Pensamientos, Desorden, Destacada, Proyecto
-destacado y Completada; Desorden y Proyecto destacado dependen de Proyecto), Inbox (Notas,
+Completada; `objTareasVariante`). Bajo Tareas: Tareas, Digital, Desarrollos, Compras, Recados y Con Fer (Subtareas, Hoy y Desorden,
+encendidos al entrar; Proyecto, Fecha, Pensamientos, Desorden, Destacada y
+Completada; Desorden depende de Proyecto), Inbox (Notas,
 Destacada, Completada; va la primera),
 En espera (Subtareas, Proyecto, Fecha, Motivo, Desorden, que depende de
-Proyecto, Destacada y Proyecto destacado, que depende de Proyecto; todos
-encendidos al entrar menos los dos de destacado), Hoy (Subtareas,
+Proyecto, y Destacada; todos encendidos al entrar menos Destacada), Hoy (Subtareas,
 encendido al entrar, Proyecto, Pospuesta y Completada) y Agenda (Subtareas y Hoy, encendidos al entrar,
 Proyecto y Completada; sin Pospuesta, que en la Agenda no se ve). En Proyectos, las de Empezados, Todos, Pestañas de tipo y En espera llevan además Pensamientos (🤔, encendido al entrar). Las hay en Proyectos > Empezados (Subcategoría, Tareas, Desorden,
 En listas, Objetivos y Destacado; Destacado apagado al entrar; sin Tareas,
@@ -67,6 +66,23 @@ byline enseña la categoría, "Hogar", en vez de "Terraza") y
 En espera (Subcategoría y Proyectos), todos encendidos al
 entrar. Una variante sin `label` (la única de su grupo) va sin título. En la vista
 Post-it, los post-it se ponen en fila (`.ds-canvas`, sin la posición absoluta del lienzo).
+**Paleta editable** (Colores > Categorías, tabla "Paleta"): los diez colores
+de `CAT_PALETA` tienen tres tonos, fondo (`bg`), intermedio (`mid`) y texto
+(`text`). Fondo y texto se cambian aquí con un selector de color; el
+intermedio sale siempre de los otros dos (`mezclaHex`: la media de cada
+canal, con el .5 hacia arriba, en `app.js` y en la página). Lo cambiado
+(solo lo que difiere de lo de siempre) se guarda en
+`recordatorios/catPaleta` (`{<id de color>: {bg?, text?}}`) al soltar el
+selector, con "Restablecer" por color y "Restablecer todos". La página usa
+Firebase con la sesión de la app (mismo origen); sin sesión, solo se ve. En
+la app, `catPaletaCambios` (+ IndexedDB `catPaleta`, con su listener; no va
+en la copia) y `aplicarCatPaleta`, que vuelca los tonos en los objetos de
+`CAT_PALETA` (los que leen los render; los de siempre quedan en
+`CAT_PALETA_DEF`) y en las variables `--cat-<id>-bg/mid/text` de las
+categorías fijas (`PRO_CATEGORIAS_DEF`: gris → general, ámbar → hogar…).
+En la página, las cards de ejemplo (`CAT`) usan esas variables, así que
+también siguen la paleta. Si se añade un color a `CAT_PALETA`, hay que
+añadirlo también a `PALETA` de `sistema-diseno.html`.
 **Regla: siempre que se cambie una card o un post-it** (estructura, clases,
 estilos que cambien cómo se ve, una variante nueva o una que se retira), **se
 actualiza también el Sistema de diseño** en el mismo cambio: su builder y sus
@@ -246,10 +262,79 @@ calendario (`favicon-planificacion.svg`). Abrir desde aquí un objetivo pasa a
 la sección Objetivos (`openObjetivoPagina`) y un proyecto, a Proyectos
 (`openProyectoTasks`): su "‹" vuelve a sus índices, no aquí.
 
-- **Dos pestañas** debajo de la cabecera (`plan-vista-tabs`,
-  `data-plan-vista`): **Calendario** (`plan-cal`, la de entrada) y
-  **Listado** (`plan-listado`). La elegida vive en memoria (`planVista`); el
-  + de la cabecera sale en las dos.
+- **Tres pestañas** debajo de la cabecera (`plan-vista-tabs`,
+  `data-plan-vista`): **Semana** (`plan-semana-tipo`, la primera y la de
+  entrada), **Calendario** (`plan-cal`) y **Listado** (`plan-listado`). La
+  elegida vive en memoria (`planVista`); el + de la cabecera sale en las
+  tres (en Semana, añade un bloque: hoy, a la primera hora del día).
+- **Semana** (`renderPlanSemana`): el horario de una **semana tipo**, de
+  lunes a domingo y **sin fechas** (siempre la misma), en el marco del
+  calendario (`plan-cal plan-horario`). Debajo, la cabecera de los días y
+  una fila por hora (`plan-horario-fila`, con la hora sobre su raya de
+  arriba y la de fin sobre la última, `plan-horario-fin`).
+- **Varios horarios, como páginas**: arriba del marco, a la izquierda, una
+  pestaña por horario (`plan-horarios-tabs`), cada uno **independiente**,
+  con sus bloques y sus horas; la elegida lleva un ✎ que abre su modal, y
+  al final un **+** crea otro (`horario-overlay`, `openHorarioEdit(id |
+  null)`: Nombre y, al editar, "🗑 Eliminar horario", que se lleva sus
+  bloques, con confirmación; el último no se puede eliminar). Uno nuevo
+  nace con las horas de por defecto y se pasa a él. A la derecha, dos
+  selectores, **Empieza** y **Termina**, de la pestaña elegida (horas
+  enteras, 0:00–24:00; el inicio siempre antes del fin; por defecto, de
+  8:00 a 23:00, `PLAN_HORARIO_DEF`).
+  - Datos: `planHorarios` (`{id, name, inicio, fin}`, en su orden;
+    `recordatorios/planHorarios` + IndexedDB, con su listener y tumbas al
+    eliminar; no va en la copia). El que se ve, `planHorarioSel`, solo en
+    este dispositivo (IndexedDB `planHorarioSel`); `planHorarioActual()` lo
+    resuelve (o el primero). Código: `savePlanHorarios`, `planHorarioNorm`,
+    `planHorarioValido`.
+  - Antes había uno solo, con sus horas en `recordatorios/planHorario`.
+    Ya no se escribe: siembra el primero de `planHorarios`, de id fijo
+    `"principal"` (`PLAN_HORARIO_PRINCIPAL`, `planHorarioPrincipal`, al
+    cargar con lo de IndexedDB y, si la nube no tiene horarios, con lo de
+    la nube), y los bloques sin `horario` son suyos.
+- **Bloques de la Semana** (`planBloques`, `recordatorios/planBloques` +
+  IndexedDB, con su listener y tumbas al quitar; no van en la copia): `{id,
+  horario (el id del suyo; solo se pintan los de la pestaña elegida), dias, desde, hasta (minutos desde las 0:00), tipo}`, con `dias` uno o
+  **varios** días (1 = lunes … 7, en orden): un mismo bloque sale en todos,
+  a la misma hora (los primeros llevaban uno solo, `dia`: `planBloqueDias` /
+  `planBloqueValido` los pasan a `dias` al leerlos), y con
+  `tipo: "libre"`, `text` y, opcional, `category` (una categoría de los
+  proyectos, la de primer nivel, que le da el color). Al principio un
+  bloque podía ser también de un **objetivo** o un **proyecto** (`tipo` +
+  `refId`; nombre y color de él, en vivo; sin él, no se pinta). El modal ya
+  no lo ofrece, pero esos se siguen pintando y, al editarlos, se abren con
+  su nombre y su categoría y pasan a libres al guardar. Encima de las rayas va una capa (`plan-horario-capa`) con una
+  columna por día (`plan-horario-col`); cada bloque (`plan-bloque`, fondo
+  claro de su categoría y raya izquierda en su color; sin ella, gris) se
+  coloca en % del alto (`planFranjaEstilo`) y se recorta al horario; lo que
+  cae entero fuera no se ve. Los que se pisan se reparten el ancho en
+  carriles (`planBloquesColocados`). De 30 min o menos (`is-corto`), en una
+  línea y sin las horas.
+  - **Crear**: un clic o toque en una hora abre el modal con un bloque de
+    esa hora en punto a la siguiente; con ratón, **arrastrar** en un día
+    elige la franja, cada 15 min (`PLAN_BLOQUE_PASO`; se marca con
+    `plan-bloque-sel` hasta cerrar el modal); y el + de la cabecera.
+  - **Modal** (`bloque-overlay`, `openBloqueNew(dia, desde, hasta)` /
+    `openBloqueEdit(id)`): Nombre (obligatorio), Categoría, Días (pastillas L–D,
+    uno o varios, también al editar: desmarcar uno lo quita de ese día; como
+    poco, uno) y Desde / Hasta (cada 15 min; si uno pasa al otro, el otro se
+    corre). Tocar un bloque lo edita; "🗑 Quitar el bloque" lo quita de
+    todos sus días (con confirmación, que dice cuántos).
+  - **Mover arrastrando** (con ratón; en táctil no, por el scroll): a
+    partir de 5 px empieza el arrastre (un clic quieto sigue abriéndolo).
+    Cambia de día por la columna bajo el puntero (la más cercana) y de hora
+    cada 15 min, con la misma duración, sin salirse del horario que se ve.
+    En un bloque de varios días, el cambio de hora (y el de estirar) lo
+    siguen todos, y el de día mueve solo el que se arrastra
+    (`planBloqueMov.dia`; a un día en el que ya está, no se mueve de día).
+    Se ve al momento (repinta con el bloque levantado, `is-arrastrando`), se
+    guarda al soltar y Escape lo deja como estaba. Estado: `planBloqueMov`.
+    **Estirar**: por sus **asas** de arriba y de abajo (`plan-bloque-asa`,
+    6 px, cursor ↕; no en un lado recortado por el horario) cambia solo el
+    inicio o el fin, cada 15 min, sin pasar del otro (como poco, 15 min) ni
+    salirse del horario que se ve (`planBloqueMov.modo`: `"mover"`, `"ini"`
+    o `"fin"`; `is-estirando`).
 - **Semana del Listado**: arriba y **centradas** (con las columnas del
   paginado de meses), flechas ‹ / › para pasar de semana (hacia
   delante y hacia atrás, sin límite), con la semana en medio: su nombre
@@ -261,8 +346,9 @@ la sección Objetivos (`openObjetivoPagina`) y un proyecto, a Proyectos
   cada vez que se entra en la sección. "La semana de ahora" de abajo es la
   elegida.
 - **Listado** (`renderPlanListado`, lo llama `renderPlanObjetivos`): tres
-  bloques con la pinta de los de Búsqueda (`busqueda-bloque`, con su
-  número). Un bloque **vacío no se enseña**; si lo están los tres, solo el
+  bloques con la pinta de los de Búsqueda (`busqueda-bloque
+  plan-listado-bloque`, con su número; **no** `plan-bloque`, que es el
+  bloque del horario de la Semana y les metía sus estilos). Un bloque **vacío no se enseña**; si lo están los tres, solo el
   aviso "Nada planificado en el calendario todavía.". **Protagonistas** y **Mantenimiento**: lo que
   tiene algún tramo que toca la **semana de ahora** (lunes a domingo), por
   el inicio de ese tramo; va en Protagonistas si alguno de esos tramos lo es
@@ -331,10 +417,15 @@ la sección Objetivos (`openObjetivoPagina`) y un proyecto, a Proyectos
   tramos de antes, sin `rol`, conservan su pinta: los de objetivos,
   Protagonista; los de proyectos, Mantenimiento). Uno nuevo nace con el
   último papel elegido (`planRolElegido`; al principio, Protagonista).
-- **A la vista**: el **Protagonista** (`is-protagonista`) va con relleno del
-  color de su categoría y su borde rebajado al 25 %; el de **Mantenimiento** (`is-mantenimiento`), en
-  blanco, con texto de ese color y el borde también, rebajado al 25 %
-  (`color-mix`) (sin categoría, gris). Los colores
+- **A la vista**: el **Protagonista** (`is-protagonista`, objetivo o
+  proyecto) va con fondo del **tono intermedio** de su categoría (`mid` de
+  `CAT_PALETA`, en `--plan-mid`; sin categoría, el del gris), sin borde, y
+  texto e icono en **blanco**. El intermedio se edita en el Sistema de
+  diseño (Colores > Categorías > Paleta), como el fondo y el texto: se guarda
+  en `recordatorios/catPaleta` (`{<id>: {bg?, mid?, text?}}`) y, sin fijar,
+  sale de la mezcla de los otros dos (`aplicarCatPaleta`, `mezclaHex`); el de **Mantenimiento** (`is-mantenimiento`), con el
+  fondo claro de su categoría (`--plan-bg`, el que llevaban antes los
+  protagonistas), texto de su color y sin borde (sin categoría, gris). Los colores
   van en `--plan-bg` / `--plan-fg`. Objetivo o proyecto lo dice el icono
   delante del nombre (`plan-evento-ico`, los SVG en trazo de
   `planIcono`: diana / documento con texto), en el color del texto de la
@@ -366,6 +457,27 @@ la sección Objetivos (`openObjetivoPagina`) y un proyecto, a Proyectos
   (`planDiaEn`; fuera, el más cercano). Se ve al momento (repinta con la
   barra levantada, `is-arrastrando`), se guarda al soltar y Escape lo
   deja como estaba. Estado: `planMoviendo`.
+- **Tooltip rico** (con ratón): al pasar por una barra, tras 350 ms, una
+  tarjeta (`plan-tip`, en el body, fija debajo de la barra o, si no cabe,
+  encima; sin `title` nativo, la barra lleva `aria-label`): el avatar,
+  "Objetivo · Protagonista" (tipo y papel) y el nombre; debajo, Categoría
+  (chip en su color), Estado (el del objetivo, o `proyectoEstadoTexto` / "🕑
+  En espera" del proyecto), **Este periodo** ("S49–S50 · 1 – 7 dic 2026 (7
+  días)"), Periodos (si tiene más de uno) y, de un proyecto, Tareas ("3 de 8
+  hechas", `proyectoProgreso`) y sus Objetivos; de un objetivo, Proyectos ("1
+  de 3 completados"). Se va al salir, al pulsar, al hacer scroll, mientras se
+  arrastra y al repintar. Código: `planTipContenido`, `mostrarPlanTip`,
+  `ocultarPlanTip`.
+- **Reordenar las barras de un día**: en ese mismo arrastre (por el medio),
+  llevarla arriba o abajo sobre otra barra **de su mismo papel** la pone
+  delante (en la mitad de arriba de la otra) o detrás (en la de abajo); los
+  Protagonistas siguen siempre encima de Mantenimiento. Cada tramo guarda
+  `pos` (menos, más arriba), que manda en el reparto de carriles antes que
+  el inicio y la duración; la primera vez, todos reciben su `pos` con el
+  orden que tenían (`planNormalizarPos`), y uno nuevo, sin `pos`, va detrás.
+  Al soltar se guardan objetivos y proyectos; Escape deshace también el
+  orden (`posAntes`). Código: `planPosDe`, `planEventosOrdenados`,
+  `planReordenar`.
 
 ## Sección Búsqueda (🔍 del rail)
 
@@ -455,10 +567,22 @@ existiendo.
 
 ## Listas de tareas
 
-Son cinco, en este orden (barra lateral, menú de móvil, ＋ y campo Tipo):
+Son seis, en este orden (barra lateral, menú de móvil, ＋ y campo Tipo):
 **Tareas** (`tasks`), **Digital** (`digital`), **Desarrollos**
-(`desarrollos`), **Compras** (`compras`) y **Recados** (`recados`), más
-`sinTipo` (las que viven solo dentro de su proyecto) y el Inbox.
+(`desarrollos`), **Compras** (`compras`), **Recados** (`recados`) y
+**Con Fer** (`conFer`, vista `confer`, 👫), más `sinTipo` (las que viven
+solo dentro de su proyecto) y el Inbox. Donde este documento dice "las
+cinco listas", incluye también Con Fer.
+
+**Con Fer** es otra copia de Compras, como Digital y Desarrollos:
+`ctxConFer`, `saveConFer`, `renderConFer`, `recordatorios/conFer` +
+IndexedDB (`conFer`), con su listener, tumbas y en la copia de seguridad
+(`conFer`). Procedencia en el byline: "Con Fer" (`ORIGEN.confer`). Sale en
+todo lo que reúne las listas: En espera, Agenda/Hoy, Completados, Tiempo
+libre, Búsqueda, pestañas personalizadas, Tareas de un objetivo ("Por
+tipo"), progreso y chip "✅ N" de los proyectos, filtros y Pensamientos. En
+el ＋, Inbox y Rutina van a todo el ancho para que el resto cuadre de dos en
+dos.
 
 **Sin formulario**: las cinco listas no tienen el campo "Añadir…" de arriba
 (`task-form`, `digital-form`, `desarrollos-form`, `compras-form`,
@@ -707,12 +831,95 @@ Cuando ya no queden dispositivos viejos, se puede retirar todo ese bloque
 (`migrarPendientes`, `pendientes`, `FB_KEY_PENDIENTES`, `IDB_KEY_PENDIENTES` y
 su listener).
 
+## Sección "Rutinas de mañana" (Hoy)
+
+La **última sección de Hoy**, siempre debajo de todas (también de las
+automáticas). No vive en `hoySections`: la pinta `hoyRutinasMananaEl` al
+final de `renderHoyView`, no se renombra ni se reordena, y vacía no sale (en
+modo edición, sí, con su aviso). Se pliega como las demás, pero el plegado
+va en `seccionesPlegadas` (`"hoy:rutinas-manana"`, solo este dispositivo).
+Cabecera con "hechas/total".
+
+- **Qué enseña** (`rutinasMananaEntries`), lo que nacerá **mañana**, en
+  este orden: nuestras rutinas (`plannedOccursOn`, sin las ya despejadas;
+  si ya tienen copia de mañana, la copia), las de **App lactancia** (sus
+  tareas con mañana encima, `lactDiaDe`, y la plantilla de "Durante el día",
+  `extra === 0`, de la que aún no haya copia `auto` con `fecha` mañana) y
+  las de **App tareas** (sus tareas con `addedDate` mañana y lo que anuncia
+  `agendaAtPreviasFor`, como en la Agenda). Filas de `createTaskItem` con su
+  procedencia y sin fecha (`is-manana`), con pinta de **borrador**: borde
+  a rayas de 4px (raya y hueco), del color de siempre (#A1A0A0 al 20 %),
+  dibujado por un SVG en `::after` porque `dashed` no deja elegir el largo,
+  con su
+  casilla. Las que aún no existen en su app no se abren ni suben al pasar
+  el ratón (`is-external`); la rutina abre la rutina.
+- **Orden a mano**: cada fila lleva el asa ⠿ (`dragHandle`) y se arrastra
+  (`enableReorder` con `onCommit`). Se guarda en `dayOrder.manana` (junto al
+  orden de cada día de la Agenda, así que se sincroniza), con **claves
+  estables** de cada fila (`mananaClave`: `r:<rutina>`, `lp:<texto>` para la
+  plantilla de lactancia y su copia, `l:<id>`, `a:<plantilla de App
+  tareas>`…), no ids, para que una fila conserve su sitio al pasar de
+  anuncio a tarea real. Lo que no está en el orden va al final. Al marcar
+  una, antes se fija el orden que se ve (`guardarOrdenManana`), así que
+  completarla no la mueve. Las claves de rutinas que no tocan mañana se
+  conservan detrás.
+- **Completar por adelantado** (`toggleRutinaManana`, por la opción
+  `onToggle` de `createTaskItem`): se crea **hoy** la tarea de mañana, ya
+  completada, para que mañana no vuelva a nacer:
+  - Rutina: copia con `occurrenceDate` mañana, `completedAt` hoy y
+    `anticipada: true` (sin `hoyDia`). `runPlannedMaterialization` **se
+    salta las ocurrencias que ya tienen copia** (`plannedCopyFor`) y las da
+    por despejadas.
+  - Lactancia: copia `{auto, fecha: mañana, hecha}` en `tareas-mama`, con la
+    op `"add"` de `enviarLact` (transacción; también en `lactOutbox`). Su
+    `aplicarPlantillaDia` no repite un texto que ya tenga copia `auto` del
+    día. Las suyas que ya existen (p. ej. "Bañar a Sofía") se marcan con
+    `toggleLactDone`.
+  - App tareas: tarea con `addedDate` mañana y su `seriesId`
+    (`atSerieOcupada` la da por creada; réplica de su generación), más una
+    `x` en `hoyFijadas` para que mañana no salga tachada en "Durante el día"
+    por su plantilla (`reconcileFijadasDone`).
+  - Desmarcar una anticipada la **borra** (mañana nace como siempre).
+- **Lo pospuesto** ("Posponer a mañana", fuera del modo edición): los
+  ítems propios de Hoy (`isHoyPostponed`, tipo `pospHoy`, fila de mentira
+  con procedencia "Hoy" y el color de su categoría) y las tareas que están
+  en Hoy por "Añadir a Hoy" (`isTaskPostponed`, tipo `posp`, la tarea real)
+  **dejan de verse en su sección** (Durante el día o una propia) y salen
+  aquí, las primeras si no tienen sitio en el orden (claves `ph:<id>` /
+  `pt:<hoyOrdenClave>`). Una copia de rutina pospuesta tapa la previsión de
+  su rutina (mañana no nacerá otra mientras siga pendiente), y una de App
+  tareas, la de su plantilla. Tocarla abre su panel (donde se quita el
+  posponer); marcarla la completa **hoy**: deja de estar pospuesta y vuelve
+  a su sección, tachada. En modo edición todo sigue en su sección.
+- `hoyPinnedTasks` no saca a Hoy las de lactancia o App tareas de un día que
+  aún no ha llegado (`dia` en `lactToItem`, `_at.date`), aunque se
+  completaran hoy.
+
+## Secciones vacías en Hoy
+
+Fuera del modo edición, una sección propia de Hoy sin tareas (ni ítems
+propios ni rutinas que vayan a ella; las pospuestas a mañana no cuentan,
+porque se van a "Rutinas de mañana") **no se enseña** (`renderHoyView`).
+En modo edición sí, con su "Nada por ahora.", para poder añadir y soltar
+tareas en ella. "Durante el día" se ve siempre (lleva el formulario para
+añadir), y las demás automáticas ya se ocultaban vacías.
+
 ## Subtareas en Hoy
 
 Las tareas propias de Hoy (`hoyViewItem`) llevan, como las de las listas, el
 chip **"☑ hechas/total"** de sus subtareas (`subtask-badge`, dentro de
 `hoy-view-text`), salvo en modo edición. Son las subtareas del día, así que
 amanece a 0. Las de "Durante el día" ya lo llevaban (`createTaskItem`).
+
+## Reordenar subtareas
+
+En el panel de una tarea (`detail-subtasks`) y en el de una tarea de Hoy
+(`hoy-detail-subtasks`), cada subtarea lleva delante un asa ⠿
+(`subtask-asa`, con la pinta de `day-handle`; con ratón, solo al pasar por
+la fila) que la arrastra a otro sitio de la lista (`enableReorder` con
+`onCommit`). Al soltar, `reordenarSubtareas(item, ids)` pone `subtasks` en
+el orden de la pantalla y se guarda (`saveOpenTask` / `saveHoy`); un toque
+quieto en el asa no guarda nada.
 
 ## Arrastrar tareas entre secciones de Hoy
 
@@ -831,8 +1038,9 @@ se hayan añadido, apilados uno debajo de otro (`tl-widgets`).
 
 ## Pestaña "Completados"
 
-Vista de Tareas (`completados`, `#completados`, `view-completados`), la
-última de la barra lateral: debajo de las cinco listas, con un divisor
+Vista de Tareas (`completados`, `#completados`, `view-completados`), debajo
+de las cinco listas en la barra lateral (y encima de las pestañas
+personalizadas, ver abajo), con un divisor
 (`app-nav-sep`) entre medias. En móvil, al final del menú Tareas, también
 tras un divisor. No se reordena con las listas (va fuera de `nav-listas`) y
 no lleva contador.
@@ -875,6 +1083,64 @@ no lleva contador.
   25/07/2026 (`LEGACY_COMPLETED_DATE`).
 - `renderList` llama al final a `renderCompletados`, que solo pinta con la
   vista delante. Código: `completadosPorDia`, `compEtiquetaDia`.
+
+## Pestañas personalizadas (Tareas)
+
+Debajo de Completados, tras un divisor (`app-nav-sep`), van las pestañas que
+se crea la usuaria (`nav-personales`, las pinta `pintarNavPersonales`) y, al
+final, **"+ Nueva pestaña"** (`nav-personal-add`, `app-nav-add`). En móvil,
+lo mismo al final del menú Tareas (`menu-personales`, con 🔖; "＋ Nueva
+pestaña" es `data-action="personal-new"`).
+
+- Cada una: `{id, name, filtro?}` en `pestanasPersonales`
+  (`recordatorios/pestanasPersonales` + IndexedDB, con tumbas al borrar; no
+  va en la copia de seguridad). En `filtro` solo se guarda lo que filtra.
+- **Una sola vista** para todas: `personal` (`view-personal`), con el id en
+  la URL, `#personal/<id>` (`irAPersonal`); la que se ve es `personalId`. Sin
+  id (volver por el rail) abre la última. Si la pestaña ya no existe (y ha
+  llegado la nube, `personalesSync`), se pasa a Tareas.
+- **Qué enseña** (`personalTareas`): las tareas **pendientes** (nunca las
+  completadas) de todas las listas (`PERSONAL_LISTAS`: Inbox, Tareas,
+  Rutinas —las copias de rutinas, aparte de Tareas—, Digital, Desarrollos,
+  Compras, Recados y Sin tipo), en ese orden y en el de cada lista, con su
+  procedencia en el byline (`createTaskItem`, como en Búsqueda). Se
+  completan, se destacan y se abren como en su lista.
+- **Filtros** (todos se suman; `personalFiltroDe` rellena los de por
+  defecto): **Listas** (casillas; ninguna = todas), **Proyecto** y
+  **Objetivo** (Cualquiera / Contiene / No contiene / Sin / Con, con casillas
+  y buscador para los concretos; sin ninguno marcado, Contiene y No contiene
+  no filtran; las mismas reglas que los selectores de las listas:
+  `tareaEnObjetivos`, `tareaObjetivoModo`), **Destacada** (Da igual / Solo
+  destacadas / Sin destacar; cuenta la ★ propia y la del proyecto,
+  `tareaDestacada`), **Planificación esta semana** (Da igual / Esta
+  semana: solo las tareas cuyo proyecto, o alguno de sus objetivos, tiene
+  un periodo en Planificación que toca la semana de ahora, Protagonista o
+  Mantenimiento, por `planEstadoDe`; las sin proyecto no salen;
+  `tareaPlanEstaSemana`, `filtro.plan: "semana"`), **En espera** (Ocultarlas, por defecto / Incluirlas /
+  Solo en espera; "en espera" es `isTaskHidden`: a mano, por fecha o de un
+  proyecto parado) y **El título contiene** (todas las palabras, sin
+  mayúsculas ni tildes).
+- La cabecera lleva el nombre, "N tareas pendientes", un embudo y un ⚙️
+  que abre el modal para editarla.
+- **Filtro por tipo** (fuera del modal): el embudo (`personal-filtro-btn`)
+  enseña u oculta una barra con un selector **Tipo**, igual que los de las
+  listas (`crearSelectorFiltro` + `conectarSelectorFiltro`; solo Contiene /
+  No contiene). Opciones: las listas de `PERSONAL_LISTAS` con alguna tarea
+  en lo que enseña la pestaña, más las marcadas, con su número ("Inbox",
+  "Sin tipo"…). Se suma a los filtros de la pestaña; con él, el subtítulo
+  dice "3 de 12 tareas pendientes" y el embudo y la pastilla se resaltan.
+  No se guarda: vive en memoria (`personalTipo`) y se vacía al cambiar de
+  pestaña (la barra se queda como se dejó). El número de la barra lateral
+  no lo mira. `personalTareas` da la lista de cada tarea (`lista`). Llevaba también un resumen de los filtros en una
+  línea (`personal-filtros`, `personalFiltroTexto`); se quitó: el elemento
+  queda siempre oculto y la función, sin uso.
+- **Modal** (`personal-overlay`, `openPersonal(id | null)`): Nombre
+  (obligatorio) y los filtros, sobre un borrador (`personalDraft`); solo
+  Crear / Guardar lo guarda (y abre la pestaña). Al editar, "🗑 Eliminar
+  pestaña" (con confirmación; las tareas no se tocan).
+- Cada entrada lleva su número de pendientes (también a 0). Se repinta con
+  las listas (`renderList` → `renderPersonal`; `updateNavCounts` →
+  `pintarNavPersonales`) y con los proyectos y objetivos (`renderProyectos`).
 
 ## Pestaña "En espera"
 
@@ -1017,9 +1283,10 @@ Campo **Instrucciones** del panel de una rutina (`instructions`): cómo se hace,
 con formato básico (negrita, cursiva, lista con puntos, lista numerada, lista
 de casillas y enlaces). Se guarda **HTML**, así que entra y sale siempre por
 `sanitizeInstr`, que solo deja pasar `b/strong/i/em/u/ul/ol/li/br/p/div/a` y
-ningún atributo, **salvo** dos: `class="instr-check"` en un `<ul>`, que es lo
-que marca una lista de casillas, y el `href` de un enlace (de las demás
-etiquetas conserva el texto). Pegar entra como texto plano.
+ningún atributo, **salvo** tres: `class="instr-check"` en un `<ul>`, que es lo
+que marca una lista de casillas, `class="is-checked"` en un `<li>` de esa
+lista (un paso hecho, en el Plan de un proyecto) y el `href` de un enlace (de
+las demás etiquetas conserva el texto). Pegar entra como texto plano.
 
 **Enlaces:** el botón 🔗 enlaza lo seleccionado, o inserta la dirección como
 texto si no hay nada seleccionado; sobre un enlace, lo quita. El destino pasa
@@ -1252,6 +1519,19 @@ panel se oculta: se decide allí.
   la fecha de hoy, **solo si su `addedDate` es hoy** (de las de días
   anteriores no se sabe cuándo se completaron). El listener de
   `AT_DETAIL_ROOT` repinta Hoy, para que cambiar el toggle allí se note aquí.
+
+### Categoría "Sofía" de App tareas (en rosa)
+
+Las tareas de App tareas cuya **plantilla** (`detail-tasks`, por
+`seriesId`, leída en vivo como `atAutoHoy`) tiene la categoría **Sofía**
+(`category: "sofia"`, `AT_CAT_MATERNIDAD`) se pintan como las de App
+lactancia: fondo en el rosa de Maternidad (`is-at-mama`, sobre `is-at`) y la
+procedencia "App tareas" del byline en ese rosa (`cat-maternidad`). Vale en
+todas partes donde salen (Rutinas, Hoy, Agenda, sus previstas y "Rutinas de
+mañana"). Las escritas a mano allí, sin plantilla, siguen en amarillo.
+Código: `atEsMaternidad(task)`, `atPlantillaEsMaternidad(plantilla)`. En el
+Sistema de diseño, el toggle "Categoría Sofía" de App tareas, Prevista en la
+Agenda y Rutinas de mañana.
 
 ### Previsión de App tareas en la Agenda
 
@@ -2114,7 +2394,7 @@ El espaciado entre campos es la misma regla CSS que la de los ajustes.
   elegido)` y `pintarPlazoTabs(cont, actual)`. `addProyecto(text, category,
   tipo, { plazo, desorden })`.
 
-## Tareas de proyectos destacados o con desorden
+## Tareas de proyectos con desorden
 
 El **fondo de destacada** (`is-starred`) es el mismo en todas partes, también
 en las filas con procedencia en el byline (En espera, el Listado de un
@@ -2123,18 +2403,17 @@ Destacadas, retirada).
 
 En las listas (Tareas, Compras, Recados… todo lo que pinta `renderList`):
 
-- Una tarea **pendiente** de un proyecto **destacado** sale destacada aunque
-  ella no lo esté: fondo y ★, y sube con las destacadas al ordenar
-  (`tareaDestacadaPorProyecto`, `tareaDestacada`). Se lee en vivo, no se guarda
-  en la tarea: quitar el destacado del proyecto se lo quita a ella. Esa ★ no
-  se quita desde la tarea (`is-por-proyecto`, el botón no hace nada).
-- **No** la mete en la pestaña Destacadas (`ctxRutinas` sigue filtrando por la
-  ★ propia, `starred`), ni cambia nada en Hoy, la Agenda o el tablero del
-  proyecto, que no enseñan la estrella (`hideStar`).
+- **Destacado por proyecto (retirado)**: una tarea pendiente de un proyecto
+  destacado salía destacada aunque ella no lo estuviera (fondo y una ★ que
+  no se quitaba desde la tarea, `is-por-proyecto`, y subía con las
+  destacadas; `tareaDestacadaPorProyecto`). Se quitó: una tarea solo está
+  destacada por su ★ propia (`tareaDestacada` = `starred`), también en el
+  filtro Destacada de las pestañas personalizadas. El destacado del proyecto
+  sigue existiendo, pero ya no pasa a sus tareas.
 - Si su proyecto lleva **desorden**, la tarea muestra 🔥 a la izquierda de la
   estrella (`task-desorden`).
 
-Cambiar el destacado o el desorden de un proyecto repinta las listas.
+Cambiar el desorden de un proyecto repinta las listas.
 
 El destacado de un proyecto se cambia con la ☆/★ de su fila (solo en las
 pestañas que la enseñan) o, desde cualquier sitio, con el interruptor
@@ -2201,7 +2480,17 @@ Primera pestaña de la barra lateral del proyecto, encima de "Tareas"
 al recargar sobre uno; en móvil, que no tiene la barra para cambiar de pestaña,
 por Tareas (`proyectoPaginaInicial`). Es un
 texto con formato que ocupa toda la página (`proyecto-plan-editor`): negrita,
-cursiva, listas con puntos y numeradas, y enlaces. Sin lista de casillas.
+cursiva, listas con puntos y numeradas, lista de casillas y enlaces.
+
+- **Lista de casillas** (botón ☐— de la barra, como en las Instrucciones):
+  aquí se **marcan en el propio texto**, tocando el ☐ a la izquierda del
+  paso (los primeros 24 px de la línea; ahí el cursor es la mano y no se
+  mueve el cursor de texto). Hecho, pasa a ☑ y el texto se tacha, como una
+  tarea completada. Se guarda en el HTML del plan (`li.is-checked`), así que
+  viaja con él. Un paso nuevo creado con Enter tras uno hecho nace sin
+  marcar. Lo activa la clase `is-casillas-marcables` del editor
+  (`conectarCasillasMarcables`, desde `editorTextoLargo`); las Notas de un
+  objetivo no tienen el botón.
 
 - **Listas con varios niveles**: dentro de una lista, Tab baja el paso un
   nivel y Mayús+Tab lo sube (también los botones ⇥ / ⇤ de la barra;

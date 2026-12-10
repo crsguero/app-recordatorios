@@ -90,9 +90,15 @@
         <button type="button" class="app-nav-item" data-view="desarrollos">Desarrollos</button>
         <button type="button" class="app-nav-item" data-view="compras">Compras</button>
         <button type="button" class="app-nav-item" data-view="recados">Recados</button>
+        <button type="button" class="app-nav-item" data-view="confer">Con Fer</button>
       </div>
       <hr class="app-nav-sep" />
       <button type="button" class="app-nav-item" data-view="completados">Completados</button>
+      <hr class="app-nav-sep" />
+      <!-- Pestañas personalizadas (las pinta `pintarNavPersonales`): un
+           nombre y unos filtros sobre todas las tareas pendientes -->
+      <div class="nav-personales" id="nav-personales"></div>
+      <button type="button" class="app-nav-item app-nav-add" id="nav-personal-add">+ Nueva pestaña</button>
     </nav>
 
     <!-- Barra lateral de la sección Proyectos: una entrada por estado (las
@@ -196,10 +202,19 @@
           <button type="button" class="menu-item" data-view="recados">
             <span class="menu-item-ico">🛒</span> Recados
           </button>
+          <button type="button" class="menu-item" data-view="confer">
+            <span class="menu-item-ico">👫</span> Con Fer
+          </button>
         </div>
         <hr class="more-menu-sep" />
         <button type="button" class="menu-item" data-view="completados">
           <span class="menu-item-ico">📊</span> Completados
+        </button>
+        <hr class="more-menu-sep" />
+        <!-- Pestañas personalizadas, como en la barra lateral -->
+        <div class="nav-personales" id="menu-personales"></div>
+        <button type="button" class="menu-item" data-action="personal-new">
+          <span class="menu-item-ico">＋</span> Nueva pestaña
         </button>
       </div>
     </div>
@@ -241,6 +256,9 @@
           </button>
           <button type="button" class="fab-choice" data-create="recados">
             <span class="fab-choice-ico">🛒</span><span>Recado</span>
+          </button>
+          <button type="button" class="fab-choice" data-create="confer">
+            <span class="fab-choice-ico">👫</span><span>Con Fer</span>
           </button>
           <button type="button" class="fab-choice" data-create="rutinas">
             <span class="fab-choice-ico">🔁</span><span>Rutina</span>
@@ -382,6 +400,29 @@
           <button type="button" class="comp-semana-btn" id="comp-semana-next" aria-label="Semana siguiente">›</button>
         </div>
         <ol class="comp-dias" id="comp-dias"></ol>
+      </section>
+
+      <!-- Vista: una pestaña personalizada (#personal/<id>): las tareas
+           pendientes de todas las listas que pasan sus filtros -->
+      <section class="view" id="view-personal" hidden>
+        <header class="app-header">
+          <div class="header-top">
+            <h1 id="personal-title">Pestaña</h1>
+            <div class="header-actions">
+              <!-- Filtro por tipo del listado, como el de las listas (aparte
+                   de los filtros de la pestaña, que van en su ⚙️) -->
+              <button type="button" class="header-icon-btn filtro-btn" id="personal-filtro-btn" aria-expanded="false" aria-label="Mostrar filtros" title="Filtros">
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 5h18l-7 8.5V19l-4 2v-7.5L3 5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+              </button>
+              <button type="button" class="header-icon-btn" id="personal-edit-btn" aria-label="Editar la pestaña" title="Editar la pestaña">⚙️</button>
+            </div>
+          </div>
+          <p class="subtitle" id="personal-summary"></p>
+          <p class="personal-filtros" id="personal-filtros" hidden></p>
+        </header>
+
+        <ul class="task-list" id="personal-list"></ul>
+        <p class="empty-state" id="personal-empty" hidden>No hay tareas pendientes con estos filtros.</p>
       </section>
 
       <!-- Vista: "En espera". Tareas, compras y recados con una fecha que
@@ -650,6 +691,37 @@
         </div>
       </section>
 
+      <!-- Vista: Con Fer (igual que Compras) -->
+      <section class="view" id="view-confer" hidden>
+        <header class="app-header">
+          <div class="header-top">
+            <h1>Con Fer</h1>
+            <div class="header-actions">
+              <div class="filtro-proyecto" id="confer-filtro">
+                <button type="button" class="header-icon-btn filtro-btn" aria-expanded="false" aria-label="Mostrar filtros" title="Filtros">
+                  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M3 5h18l-7 8.5V19l-4 2v-7.5L3 5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+          <p class="subtitle" id="confer-summary">Sin tareas todavía</p>
+        </header>
+
+        <ul class="task-list" id="confer-list"></ul>
+
+        <p class="empty-state" id="confer-empty" hidden>
+          No hay tareas aquí. ¡Añade una con el +! 🎉
+        </p>
+
+        <div class="done-section" id="confer-done-section" hidden>
+          <div class="done-header">
+            <button type="button" class="toggle-done-btn" id="confer-toggle-done"></button>
+            <button type="button" class="clear-btn" id="confer-clear-done">Borrar completadas</button>
+          </div>
+          <ul class="task-list done-list" id="confer-done-list" hidden></ul>
+        </div>
+      </section>
+
       <!-- Vista: GTD (sección ℹ️ del rail). Es la app GTD 2 tal cual, con sus
            datos en este navegador. El src se pone al entrar la primera vez. -->
       <section class="view" id="view-gtd" hidden>
@@ -668,14 +740,19 @@
             </div>
           </div>
         </header>
-        <!-- Dos vistas: el calendario y el listado (En curso / En espera) -->
+        <!-- Tres vistas: la semana tipo (horario), el calendario y el listado
+             (En curso / En espera) -->
         <div class="task-tabs" id="plan-vista-tabs" role="tablist" aria-label="Vista">
-          <button type="button" class="task-tab is-active" data-plan-vista="calendario" role="tab" aria-selected="true">Calendario</button>
+          <button type="button" class="task-tab is-active" data-plan-vista="semana" role="tab" aria-selected="true">Semana</button>
+          <button type="button" class="task-tab" data-plan-vista="calendario" role="tab" aria-selected="false">Calendario</button>
           <button type="button" class="task-tab" data-plan-vista="listado" role="tab" aria-selected="false">Listado</button>
         </div>
+        <!-- Semana: un horario de lunes a domingo, sin fechas (lo pinta
+             renderPlanSemana) -->
+        <div class="plan-cal plan-horario" id="plan-semana-tipo"></div>
         <!-- Listado: lo de esta semana y lo del resto (lo pinta renderPlanListado) -->
         <div class="plan-listado" id="plan-listado" hidden></div>
-        <div class="plan-cal" id="plan-cal">
+        <div class="plan-cal" id="plan-cal" hidden>
           <!-- El paginado de meses en el centro y Hoy a la derecha -->
           <div class="plan-cal-nav">
             <div class="plan-cal-pag">
@@ -691,7 +768,7 @@
           <div class="plan-cal-semanas" id="plan-semanas"></div>
         </div>
         <!-- Debajo del calendario (solo en esa pestaña): qué es una entrada -->
-        <aside class="plan-cal-nota" id="plan-cal-nota">
+        <aside class="plan-cal-nota" id="plan-cal-nota" hidden>
           <strong>Bloques de tiempo, no fechas límite.</strong>
           Una entrada del calendario no significa que el objetivo o el proyecto
           tenga que estar completado en esas fechas: es un bloque de tiempo para
@@ -922,13 +999,14 @@
               <button type="button" class="detail-instr-btn" data-cmd="italic" aria-label="Cursiva" title="Cursiva"><em>I</em></button>
               <button type="button" class="detail-instr-btn" data-cmd="insertUnorderedList" aria-label="Lista con puntos" title="Lista con puntos">•—</button>
               <button type="button" class="detail-instr-btn" data-cmd="insertOrderedList" aria-label="Lista numerada" title="Lista numerada">1.—</button>
+              <button type="button" class="detail-instr-btn" data-cmd="checklist" aria-label="Lista de casillas" title="Lista de casillas">☐—</button>
               <button type="button" class="detail-instr-btn" data-cmd="outdent" aria-label="Quitar sangría" title="Quitar sangría (Mayús+Tab)">⇤</button>
               <button type="button" class="detail-instr-btn" data-cmd="indent" aria-label="Sangrar" title="Sangrar (Tab)">⇥</button>
               <button type="button" class="detail-instr-btn" data-cmd="link" aria-label="Enlace" title="Enlace (quita el enlace si ya lo hay)">🔗</button>
             </div>
             <div
               id="proyecto-plan-editor"
-              class="detail-instr proyecto-plan-editor"
+              class="detail-instr proyecto-plan-editor is-casillas-marcables"
               contenteditable="true"
               role="textbox"
               aria-multiline="true"
@@ -1131,6 +1209,7 @@
             <option value="desarrollos">Desarrollos</option>
             <option value="compras">Compras</option>
             <option value="recados">Recados</option>
+            <option value="confer">Con Fer</option>
             <!-- Sin Rutinas: se gestionan aparte y no se convierten en tareas
                  ni al revés (en el panel de una rutina este campo no sale) -->
             <!-- Solo con proyecto asignado: la tarea vive únicamente allí -->
@@ -1511,6 +1590,7 @@
           <option value="desarrollos">Desarrollos</option>
           <option value="compras">Compras</option>
           <option value="recados">Recados</option>
+          <option value="confer">Con Fer</option>
         </select>
 
         <div class="fab-actions">
@@ -1672,6 +1752,57 @@
     </div>
   </div>
 
+  <!-- Pestaña personalizada de Tareas: nombre y filtros (crear y editar) -->
+  <div class="fab-overlay" id="personal-overlay" hidden>
+    <div class="fab-box" role="dialog" aria-modal="true" aria-labelledby="personal-overlay-title">
+      <h2 class="fab-title" id="personal-overlay-title">Nueva pestaña</h2>
+
+      <form id="personal-form" autocomplete="off">
+        <label class="fab-label" for="personal-name">Nombre</label>
+        <input type="text" id="personal-name" class="date-input personal-name" maxlength="60" placeholder="Nombre de la pestaña" />
+
+        <!-- Listas de las que salen las tareas (ninguna marcada = todas) -->
+        <span class="fab-label">Listas</span>
+        <div class="filtro-proyectos personal-opciones" id="personal-listas"></div>
+
+        <span class="fab-label">Proyecto</span>
+        <div class="task-tabs plazo-tabs" id="personal-proyecto" role="radiogroup" aria-label="Proyecto"></div>
+        <div id="personal-proyectos-wrap" hidden>
+          <input type="search" class="filtro-pop-buscar personal-buscar" id="personal-proyectos-buscar" placeholder="Buscar proyectos…" aria-label="Buscar proyectos" />
+          <div class="filtro-proyectos personal-opciones" id="personal-proyectos"></div>
+        </div>
+
+        <span class="fab-label">Objetivo</span>
+        <div class="task-tabs plazo-tabs" id="personal-objetivo" role="radiogroup" aria-label="Objetivo"></div>
+        <div id="personal-objetivos-wrap" hidden>
+          <input type="search" class="filtro-pop-buscar personal-buscar" id="personal-objetivos-buscar" placeholder="Buscar objetivos…" aria-label="Buscar objetivos" />
+          <div class="filtro-proyectos personal-opciones" id="personal-objetivos"></div>
+        </div>
+
+        <span class="fab-label">Planificación esta semana</span>
+        <div class="task-tabs plazo-tabs" id="personal-plan" role="radiogroup" aria-label="Planificación esta semana"></div>
+
+        <span class="fab-label">Destacada</span>
+        <div class="task-tabs plazo-tabs" id="personal-destacada" role="radiogroup" aria-label="Destacada"></div>
+
+        <span class="fab-label">En espera</span>
+        <div class="task-tabs plazo-tabs" id="personal-espera" role="radiogroup" aria-label="En espera"></div>
+
+        <label class="fab-label" for="personal-texto">El título contiene</label>
+        <input type="text" id="personal-texto" class="date-input personal-name" maxlength="100" placeholder="Opcional" />
+
+        <button class="detail-delete" id="personal-delete" type="button" hidden>
+          🗑 Eliminar pestaña
+        </button>
+
+        <div class="fab-actions">
+          <button type="button" class="fab-cancel" id="personal-cancel">Cancelar</button>
+          <button type="submit" class="fab-submit" id="personal-submit">Crear</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Un objetivo (sección Objetivos): crear, editar y eliminar -->
   <div class="fab-overlay" id="objetivo-overlay" hidden>
     <div class="fab-box" role="dialog" aria-modal="true" aria-labelledby="objetivo-title">
@@ -1753,6 +1884,59 @@
         <div class="fab-actions">
           <button type="button" class="fab-cancel" id="plan-cancel">Cancelar</button>
           <button type="submit" class="fab-submit" id="plan-submit">Añadir</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Planificación > Semana: un bloque del horario (crear, editar, quitar) -->
+  <div class="fab-overlay" id="bloque-overlay" hidden>
+    <div class="fab-box" role="dialog" aria-modal="true" aria-labelledby="bloque-title">
+      <h2 class="fab-title" id="bloque-title">Nuevo bloque</h2>
+      <form id="bloque-form" autocomplete="off">
+        <label class="fab-label" for="bloque-text">Nombre</label>
+        <input type="text" id="bloque-text" class="date-input" placeholder="Ej.: Correo, Gimnasio…" required />
+        <label class="fab-label" for="bloque-cat">Categoría</label>
+        <select id="bloque-cat" class="date-mode"></select>
+
+        <!-- Días: uno o varios; el bloque sale en todos, a la misma hora -->
+        <span class="fab-label">Días</span>
+        <div class="task-tabs plazo-tabs bloque-dias" id="bloque-dias" role="group" aria-label="Días"></div>
+
+        <div class="plan-fechas">
+          <div>
+            <label class="fab-label" for="bloque-desde">Desde</label>
+            <select id="bloque-desde" class="date-mode"></select>
+          </div>
+          <div>
+            <label class="fab-label" for="bloque-hasta">Hasta</label>
+            <select id="bloque-hasta" class="date-mode"></select>
+          </div>
+        </div>
+
+        <button class="detail-delete" id="bloque-delete" type="button" hidden>🗑 Quitar el bloque</button>
+
+        <div class="fab-actions">
+          <button type="button" class="fab-cancel" id="bloque-cancel">Cancelar</button>
+          <button type="submit" class="fab-submit" id="bloque-submit">Añadir</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Planificación > Semana: un horario (pestaña): crear, renombrar, eliminar -->
+  <div class="fab-overlay" id="horario-overlay" hidden>
+    <div class="fab-box" role="dialog" aria-modal="true" aria-labelledby="horario-title">
+      <h2 class="fab-title" id="horario-title">Nuevo horario</h2>
+      <form id="horario-form" autocomplete="off">
+        <label class="fab-label" for="horario-nombre">Nombre</label>
+        <input type="text" id="horario-nombre" class="date-input" placeholder="Ej.: Verano, Semana de exámenes…" required />
+
+        <button class="detail-delete" id="horario-delete" type="button" hidden>🗑 Eliminar horario</button>
+
+        <div class="fab-actions">
+          <button type="button" class="fab-cancel" id="horario-cancel">Cancelar</button>
+          <button type="submit" class="fab-submit" id="horario-submit">Crear</button>
         </div>
       </form>
     </div>
