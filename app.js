@@ -10367,22 +10367,17 @@
     // Fija el orden que se ve antes de cambiar nada: así la fila no se mueve
     // al completarla, aunque nunca se hubiera arrastrado.
     guardarOrdenManana(mananaClavesPintadas);
-    // Las pospuestas: marcarla es hacerla ya, hoy. Deja de estar pospuesta y
-    // vuelve a su sección, completada.
+    // Las pospuestas: marcarla la completa, pero sigue pospuesta, así que se
+    // queda aquí, tachada (y no vuelve a su sección de hoy).
     if (e.tipo === "pospHoy") {
-      toggleHoy(e.item.id); // completarla ya le quita el posponer
+      toggleHoy(e.item.id, true);
       return;
     }
     if (e.tipo === "posp") {
       const t = e.t;
-      if (t._lact || t._at) {
-        setFijadaPostponed(t, null);
-        if (t._lact) toggleLactDone(t._lact);
-        else toggleAtDone(t._at);
-      } else {
-        delete t.postponedOn;
-        toggleTask(t.id);
-      }
+      if (t._lact) toggleLactDone(t._lact);
+      else if (t._at) toggleAtDone(t._at);
+      else toggleTask(t.id);
       return;
     }
     if (e.tipo === "rutina") {
@@ -10667,12 +10662,14 @@
     renderHoy();
   }
 
-  function toggleHoy(id) {
+  // `mantenerPospuesta`: desde "Rutinas de mañana", donde completarla no la
+  // saca de allí (sigue pospuesta, y tachada)
+  function toggleHoy(id, mantenerPospuesta) {
     const item = hoy.find((h) => h.id === id);
     if (!item) return;
     item.done = !item.done;
     // Completarla deja sin sentido el "hoy no toca"
-    if (item.done) {
+    if (item.done && !mantenerPospuesta) {
       delete item.postponedOn;
       delete item.postponed; // formato antiguo (booleano)
     }

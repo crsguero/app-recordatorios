@@ -889,8 +889,10 @@ Cabecera con "hechas/total".
   `pt:<hoyOrdenClave>`). Una copia de rutina pospuesta tapa la previsión de
   su rutina (mañana no nacerá otra mientras siga pendiente), y una de App
   tareas, la de su plantilla. Tocarla abre su panel (donde se quita el
-  posponer); marcarla la completa **hoy**: deja de estar pospuesta y vuelve
-  a su sección, tachada. En modo edición todo sigue en su sección.
+  posponer); marcarla la completa, pero **sigue pospuesta**, así que se
+  queda aquí, tachada, y no vuelve a su sección (`toggleHoy(id, true)`;
+  las tareas, por su toggle de siempre, que no toca el posponer). Al
+  desmarcarla, sigue aquí. En modo edición todo sigue en su sección.
 - `hoyPinnedTasks` no saca a Hoy las de lactancia o App tareas de un día que
   aún no ha llegado (`dia` en `lactToItem`, `_at.date`), aunque se
   completaran hoy.
