@@ -49,7 +49,7 @@ En espera (Subtareas, Proyecto, Fecha, Motivo, Desorden, que depende de
 Proyecto, y Destacada; todos encendidos al entrar menos Destacada), Hoy (Subtareas,
 encendido al entrar, Proyecto, Pospuesta y Completada) y Agenda (Subtareas y Hoy, encendidos al entrar,
 Proyecto y Completada; sin Pospuesta, que en la Agenda no se ve). En Proyectos, las de Empezados, Todos, Pestañas de tipo y En espera llevan además Pensamientos (🤔, encendido al entrar). Las hay en Proyectos > Empezados (Subcategoría, Tareas, Desorden,
-En listas, Objetivos y Destacado; Destacado apagado al entrar; sin Tareas,
+En listas, Objetivos, Empezado (apagado, En curso), En la cola, que depende de él, y Destacado; estos dos, apagados al entrar; En la cola está también, apagado, en Todos, tipo, personalizadas y En espera, y el grupo "En curso" lleva una card por sección; sin Tareas,
 el byline no lleva progreso, y En listas se apaga y se deshabilita, con un ⓘ
 cuyo tooltip explica por qué), Proyectos > Todos (una card por cada
 "Agrupar por:" —categoría, estado, tipo, plazo y objetivo—, porque la fila
@@ -92,7 +92,7 @@ variantes en `sistema-diseno.html`. No hace falta pedirlo.
 
 Rutinas ya no es una pestaña de Tareas: es una **sección del rail**, entre
 📁 Proyectos y ✅ Tareas, con el 🔁 del ＋. Se ocultan la barra lateral de
-Tareas, la barra inferior y el ＋ de móvil (`is-otra-seccion`), y lleva **su
+Tareas (`is-otra-seccion`), y lleva **su
 propia barra lateral** (`rutinas-nav`) con dos pestañas:
 
 - **Rutinas** (`repeticiones`, `#repeticiones`): las repeticiones pendientes
@@ -249,6 +249,14 @@ sin barra lateral, el índice lleva arriba una fila con las tres
 
 ## Sección Planificación (🗓️ del rail)
 
+**Móvil**: **sin barra de arriba** (`#app-rail` oculto). La barra inferior
+lleva Hoy, **Agenda** (🗓️, `data-view="agenda"`: abre Planificación por su
+pestaña Agenda, y se resalta con Planificación delante), Tareas y Más; el
+menú Más, Búsqueda, Objetivos, Proyectos, Rutinas y Ajustes. GTD y el
+Sistema de diseño no tienen acceso en móvil. La barra inferior se ve en
+**todas** las secciones menos GTD, y es la que lleva de vuelta a Tareas;
+el ＋ (FAB), también.
+
 **Orden del rail** (grupo de arriba): 🔍 Búsqueda, 🗓️ Planificación,
 🎯 Objetivos, 📁 Proyectos, 🔁 Rutinas y ✅ Tareas (en `index.html`; abajo,
 GTD, Sistema de diseño y Ajustes).
@@ -262,11 +270,24 @@ calendario (`favicon-planificacion.svg`). Abrir desde aquí un objetivo pasa a
 la sección Objetivos (`openObjetivoPagina`) y un proyecto, a Proyectos
 (`openProyectoTasks`): su "‹" vuelve a sus índices, no aquí.
 
-- **Tres pestañas** debajo de la cabecera (`plan-vista-tabs`,
-  `data-plan-vista`): **Semana** (`plan-semana-tipo`, la primera y la de
-  entrada), **Calendario** (`plan-cal`) y **Listado** (`plan-listado`). La
-  elegida vive en memoria (`planVista`); el + de la cabecera sale en las
-  tres (en Semana, añade un bloque: hoy, a la primera hora del día).
+- **Cuatro pestañas** debajo de la cabecera (`plan-vista-tabs`,
+  `data-plan-vista`): **Agenda** (`plan-agenda`, la primera y la de
+  entrada; ver abajo), **Semana** (`plan-semana-tipo`), **Calendario**
+  (`plan-cal`) y **Listado** (`plan-listado`). La
+  elegida (`planVista`) se recuerda entre cargas, solo en este dispositivo
+  (IndexedDB, `IDB_KEY_PLAN_VISTA`; no se sincroniza); el + de la cabecera sale en las
+  cuatro (en Agenda, "Nueva tarea" para hoy, `openFabEnDia(todayISO())`; en
+  Semana, añade un bloque: hoy, a la primera hora del día).
+- **Agenda**: era la vista Tareas > Agenda (`view-agenda`, retirada de la
+  barra lateral de Tareas, de la barra inferior de móvil y de `VIEWS`). Es
+  la misma de siempre (`renderAgenda`, `agenda-calendario` y
+  `agenda-sections` dentro de `plan-agenda`; ver "Agenda en columnas" y lo
+  que sigue), pintada por `renderPlanObjetivos` con esa pestaña delante.
+  Una URL vieja `#agenda` se reescribe a `#planificacion` con esta pestaña
+  (al principio de `activateView`, que la deja como pestaña recordada). Al
+  entrar en la sección o en la
+  pestaña se deja la columna de hoy a la vista (`agendaIrAHoy`), y sus
+  modales (Ver rutinas, Asignar tarea) se cierran al salir de la sección.
 - **Semana** (`renderPlanSemana`): el horario de una **semana tipo**, de
   lunes a domingo y **sin fechas** (siempre la misma), en el marco del
   calendario (`plan-cal plan-horario`). Debajo, la cabecera de los días y
@@ -372,7 +393,7 @@ la sección Objetivos (`openObjetivoPagina`) y un proyecto, a Proyectos
   por línea, **debajo** del texto; la card con el ratón
   encima sube de `z-index` para que no la tape la siguiente; el cursor es
   el de la card, la mano); uno
-  Completado, tachado. En el bloque **Protagonistas**, la card va con el
+  Completado, con el nombre en gris (sin tachar). En el bloque **Protagonistas**, la card va con el
   **fondo del color de su categoría** (sin ella, gris) y su borde rebajado
   al 25 %, como su barra en el calendario, y el avatar en blanco (`is-protagonista`,
   `--plan-bg`). En **Mantenimiento**, blanca con el **borde del color de su
@@ -410,8 +431,30 @@ la sección Objetivos (`openObjetivoPagina`) y un proyecto, a Proyectos
   carril libre (`planEventos`: por inicio, el más largo primero y, a
   igualdad, los objetivos antes). Si cruza de semana se parte, y el lado
   cortado va sin redondear (`is-corte-izq`/`is-corte-der`), con el mismo
-  margen que los extremos de verdad. Uno Completado,
-  tachado y apagado.
+  margen que los extremos de verdad. Uno Completado se
+  ve como los demás (ni tachado ni apagado; lleva `is-completado`, sin
+  estilo). Las semanas anteriores a la de ahora **ya no se
+  apagan solas** (lo hacían, con `is-pasado`, que se quitó): solo va
+  apagado lo apagado a mano. En la **semana de ahora y en las
+  anteriores** (no en las que vienen) se puede **apagar a mano** o
+  **poner en espera**: el tooltip de la barra lleva "🌑 Apagar" / "💡
+  Encender" y "🕒 En espera" / "▶️ Quitar de espera". Apagado
+  (`is-apagado`) va en gris, sin los colores de su categoría y
+  semitransparente (Protagonista y Mantenimiento siguen con su tono); en
+  espera (`is-espera`), igual, pero con 🕒 en vez de la diana o el
+  documento (`plan-evento-ico.is-emoji`). Las dos se excluyen: poner una
+  quita la otra. Se guardan en el tramo, `apagadas` y `esperas` (los lunes
+  ISO de esas semanas; sin ninguna, sin el campo; `planApagadoEn`,
+  `planSetApagado`, `planEsperaEn`, `planSetEspera`) y se conservan al
+  editar el tramo. Solo cambian cómo se ve: el Listado y `planEstadoDe` no
+  lo miran; la pestaña "Esta semana" sí (`semanaPlanDe`: ni apagado ni en
+  espera cuenta como activo). Apagadas o en espera, **al pasar el ratón**
+  (o con su tooltip abierto, `is-tip`) recuperan el color de su categoría.
+  Por el botón, el tooltip admite el ratón: al salir de la barra se cierra
+  tras 200 ms (`cerrarPlanTipLuego`), salvo que se entre en él. Con un
+  tooltip a la vista, pasar por otra barra (la de debajo, camino del
+  tooltip) no cambia al suyo al momento: espera 400 ms (`planTipCambio`), y
+  entrar antes en el tooltip lo anula.
 - **Papel de cada tramo** (campo Papel del modal, `plan-rol`; se guarda en
   el tramo, `rol`): **Protagonista** o **Mantenimiento** (`planRol`; los
   tramos de antes, sin `rol`, conservan su pinta: los de objetivos,
@@ -465,7 +508,10 @@ la sección Objetivos (`openObjetivoPagina`) y un proyecto, a Proyectos
   En espera" del proyecto), **Este periodo** ("S49–S50 · 1 – 7 dic 2026 (7
   días)"), Periodos (si tiene más de uno) y, de un proyecto, Tareas ("3 de 8
   hechas", `proyectoProgreso`) y sus Objetivos; de un objetivo, Proyectos ("1
-  de 3 completados"). Se va al salir, al pulsar, al hacer scroll, mientras se
+  de 3 completados"). Abajo, una fila de acciones (`plan-tip-acciones`):
+  en la semana de ahora y en las anteriores, Apagar / Encender y En espera / Quitar de espera, y siempre, a la derecha del
+  todo, un **↗** (`plan-tip-abrir`) que abre el objetivo (en su sección) o
+  el proyecto (en Proyectos). Se va al salir, al pulsar, al hacer scroll, mientras se
   arrastra y al repintar. Código: `planTipContenido`, `mostrarPlanTip`,
   `ocultarPlanTip`.
 - **Reordenar las barras de un día**: en ese mismo arrastre (por el medio),
@@ -940,11 +986,49 @@ En Hoy las filas de "Durante el día" van **sin fondo de destacada**, ni por
 la ★ propia ni por su proyecto (`sinDestacado` en `dayEntryEl` con `from
 === "hoy"` y en la otra llamada de `renderHoyView`). En la Agenda no cambia.
 
-## Pestaña "Tiempo libre"
+## Pestaña "Esta semana" (Tareas)
 
-Vista de Tareas (`tiempolibre`, `#tiempolibre`, `view-tiempolibre`), justo
+Vista de Tareas (`semana`, `#semana`, `view-semana`), justo debajo de Hoy en
+la barra lateral; en móvil, la primera del menú Tareas
+(`TAREAS_MENU_VIEWS`). Lleva contador (`navCounts.semana`).
+
+- **Qué enseña** (`semanaEntradas`): las tareas pendientes de los proyectos
+  planificados en la **semana de ahora** (lunes a domingo): con un periodo
+  propio en Planificación que la toca, o asignados a un objetivo
+  (`objetivoTieneProyecto`) que lo tiene. Por `proyectoTasks`, así que de
+  todas las listas (también Inbox y sin tipo) y aunque el proyecto no esté
+  Empezado.
+- **Apagados**: un tramo apagado esta semana (🌑 del tooltip del
+  calendario, `planApagadoEn`) o en espera (🕒, `planEsperaEn`) no
+  cuenta. Un proyecto con tramos esta
+  semana y todos apagados queda **fuera**, aunque su objetivo esté
+  encendido; un objetivo apagado solo deja de aportar sus proyectos
+  (`semanaPlanDe`: `toca`, `activo`, `prota`).
+- Sin las completadas, las descartadas, las bloqueadas por el diagrama
+  (`proyectoBlockedIds`) ni las que esperan (`objetivoTareaEnEspera`), como
+  las Tareas de un objetivo.
+- Un bloque plegable por proyecto (`proyecto-sec`, plegado
+  `"semana:<id>"` en `seccionesPlegadas`), con la chip del color de su
+  categoría, el número y un ↗ que abre el proyecto; primero los
+  Protagonistas (por un tramo propio o de su objetivo), luego el resto, en
+  el orden de los proyectos. Filas de `createTaskItem` sin el proyecto.
+- Subtítulo: "N tareas pendientes · S50 · 7 – 13 dic 2026".
+- Se repinta con `renderList` y `renderProyectos` (`renderSemana`, que
+  solo pinta con la vista delante).
+
+## Pestaña "Tiempo libre" (retirada)
+
+**Se quitó de la navegación** (barra lateral y menú Tareas de móvil) y de
+`VIEWS` y `TAREAS_MENU_VIEWS`, así que nunca se enseña: una URL
+`#tiempolibre` cae en Tareas (vista desconocida). Su HTML
+(`view-tiempolibre`, siempre oculto), su código (`renderTiempoLibre`, que
+no pinta con la vista oculta) y sus datos (`tiempoLibreWidgets`,
+`tiempoLibreSecciones`, que se siguen sincronizando) se quedan. Lo de abajo
+es cómo funcionaba.
+
+Era una vista de Tareas (`tiempolibre`, `#tiempolibre`, `view-tiempolibre`), justo
 debajo de Agenda en la barra lateral. En móvil, Agenda está en la barra
-inferior, así que esta va la primera del menú Tareas (`TAREAS_MENU_VIEWS`).
+inferior, así que esta iba la primera del menú Tareas (`TAREAS_MENU_VIEWS`).
 Tiene el mismo ancho que las listas (la columna centrada de `.app-main`; no
 es `is-wide`).
 
@@ -1160,6 +1244,13 @@ tarea **no aparece** en Tareas / Compras / Recados / Destacadas / Rutinas.
   de rutina no, porque vuelve a nacer sola, ni en una tarea "sin tipo", que ya
   tiene el estado "En espera" de su proyecto (`projectState`, otra cosa: ese
   aparta la tarea dentro del proyecto y **no** la trae a esta pestaña).
+- **Estado**: en una tarea con proyecto, poner el interruptor pone su
+  Estado (`projectState`) en "En espera"; quitarlo, si sigue en "En espera",
+  lo devuelve a "Sin empezar" (sin `projectState`). Una tarea con el
+  interruptor puesto y otro Estado (las apartadas antes de esto) se pone al
+  día al abrir su panel (`renderDetailState`). Al revés, elegir en Estado
+  otro que no sea "En espera" quita el interruptor y su motivo; elegir "En
+  espera" no lo pone.
 - **Motivo**: con el interruptor puesto, debajo aparece un campo de texto
   (`detail-espera-motivo`) que se guarda en `esperaMotivo`. Sale al final del
   byline, con el 🕑 delante (como "A partir de …"), de la tarea **solo** en la pestaña "En espera" (`ctxEspera.itemOpts` →
@@ -1446,9 +1537,84 @@ etiqueta, "Instrucciones". Sin notas no se enseña ni la etiqueta.
   las casillas vacías, y las dos apps ven lo mismo. `marcarInstrCheck` lo
   distingue por `_atPlantilla`, la marca del objeto que devuelve `atNotas`.
 
+### Agenda en columnas
+
+(La Agenda es ahora la pestaña Agenda de 🗓️ Planificación: ver "Sección
+Planificación". Lo que dicen estos apartados de ella sigue valiendo.)
+
+En escritorio, la Agenda es una **tabla**: una columna por día, de lunes a
+domingo (`#agenda-sections`, rejilla de 7 de al menos 176px), a todo el ancho
+(`is-wide`); si no caben, se desplaza en horizontal, y al entrar deja la de hoy
+a la vista (`agendaIrAHoy`). De alto, como poco, lo que queda de pantalla
+bajo la cabecera y las pestañas (`#plan-agenda`). La de hoy, en el morado claro de acento. Las cards
+son las de siempre, más compactas, solo por CSS (`.agenda-tabla`, que usa
+también el Sistema de diseño); el asa ⠿ va encima, en la
+esquina, y con ratón solo sale al pasar por la card. Se reordena dentro de cada
+día, no entre días. En **móvil**, un día debajo de otro, como antes,
+y cada día **se pliega** tocando su título (con un ▼ delante,
+`agenda-chevron`, `is-plegado`; en escritorio ni sale ni hace nada). Los
+plegados valen para la semana en curso: se guardan con su lunes, solo en
+este dispositivo (localStorage `recordatorios-agenda-plegados`, `{lunes,
+dias}`; `agendaPlegados`, `toggleAgendaPlegado`), y con la semana nueva
+(de domingo a lunes) todos vuelven a salir desplegados.
+
+### Eventos del calendario de iOS (iCloud)
+
+Una web no puede leer el calendario del iPhone, así que un **atajo de iOS** (lo
+monta la usuaria; automatización diaria) lee los eventos y los deja en
+`recordatorios/calendarioIOS`: `{actualizado, eventos}`, con `eventos` en un
+texto, una línea por evento: `inicio;fin;todo el día;calendario;título` (fechas
+`yyyy-MM-ddTHH:mm`; el título, el último, porque puede llevar ";"). El atajo
+entra con un usuario de Firebase propio (REST: `signInWithPassword` y `PUT` con
+`?auth=`). La app **solo lee** (listener + IndexedDB `calendarioIOS`; no va en
+la copia). En cada día de la Agenda, delante de las tareas, salen sus eventos
+(`agenda-eventos`), de solo lectura: todo el día primero y luego por hora; uno
+de varios días, en todos. Bajo el título, cuándo se actualizaron
+(`agenda-calendario`). Código: `calIOSLeer`, `calIOSDe`, `calIOSHora`,
+`calIOSListaEl`.
+
+### "Nueva tarea": crear una en un día con el formulario completo
+
+Encima de "Asignar tarea" (tampoco en los días ya pasados), **"Nueva tarea"**
+abre el modal del ＋ (`openFabEnDia(iso)`): primero el tipo, sin Inbox ni
+Rutina, que no llevan fecha, y luego el formulario completo con Fecha "En
+fecha" y ese día puestos (se pueden cambiar). `fabDia` guarda el día.
+
+Los dos botones van al **pie de la columna** (`agenda-pie`), a la misma altura
+en todos los días. Había además un campo "Añadir…" que creaba apuntes solo de
+la Agenda, sin lista (`agenda`); se quitó (`addAgenda`). Los que ya existían se
+siguen viendo, completando y editando.
+
+### "Asignar tarea": traer una tarea de las listas a un día
+
+Al final de cada día (no en los ya pasados), **"Asignar tarea"**
+(`agenda-asignar-btn`) abre un modal (`agenda-asignar-overlay`,
+`openAgendaAsignar(dow, iso)`) con las pendientes de las seis listas
+(`COMP_LISTAS`, agrupadas, con su proyecto y la fecha que ya tengan) y un
+buscador por título. Tocar una le pone **"En fecha"** ese día (`dateMode:
+"on"`, `asignarADia`; lo mismo que en su panel) y el modal sigue abierto para
+asignar más. Por eso, como cualquier "En fecha", hasta ese día está en "En
+espera" y no en su lista. Si tenía un plazo o un "A partir de", pregunta antes
+de cambiarlo. No se ofrecen (`agendaAsignable`) las que ya están en ese día,
+las apartadas a mano, las retenidas por su proyecto ni las copias de rutinas.
+
+### "Ver rutinas": las rutinas, en un modal
+
+En la columna de cada día van solo las **tareas**. Sus rutinas (copias,
+previstas y las de App lactancia y App tareas; todo lo de los tres apartados
+siguientes) se ven en un modal (`agenda-rutinas-overlay`,
+`openAgendaRutinas(dow, iso)`) que abre el botón **"Ver rutinas"**
+(`agenda-rutinas-btn`), al principio de la lista de cada día, con
+"hechas/total"; sin rutinas, en su lugar va el texto "No hay rutinas", que
+ocupa lo mismo. También en móvil. Las filas son las de
+siempre: se completan, se abren (el panel sale encima: el modal va a z-index
+95) y se reordenan. El reparto lo hace `agendaDia`. El orden del día
+(`dayOrder`) sigue siendo uno, común a las dos listas y a Hoy: arrastrar en una
+solo recoloca las suyas (`mezclarDayOrder`). Se repinta con `renderAgenda`.
+
 ### Rutinas en la Agenda (semana del calendario)
 
-Cada día de la pestaña **Agenda** muestra, además de lo suyo, las rutinas que
+Cada día de la pestaña **Agenda** incluye, en su modal, las rutinas que
 tocan **ese día de la semana en curso**, para poder ver la semana entera por
 delante (en Rutinas solo salen la de hoy y las pendientes de días anteriores).
 
@@ -1625,11 +1791,25 @@ App tareas llevan el byline "App tareas" y no se abren. Solo lectura. Código:
 ## Estados de un proyecto
 
 En orden (`PROYECTO_ESTADOS`, que es también el de los bloques de las vistas
-"Por estado" y el del campo Estado): **Empezado** (`curso`), **Sin empezar**
-(`sinempezar`) y Completado. En las vistas "Por estado", entre Sin empezar y
+"Por estado" y el del campo Estado): **En curso** (`encurso`), **Empezado**
+(`curso`), **Sin empezar** (`sinempezar`) y Completado. En las vistas "Por estado", entre Sin empezar y
 Completados va además el bloque "En espera", que no es un estado (ver
 "Proyectos En espera"). Ninguno tiene pestaña propia
-(`tab: false`); los empezados se ven en la pestaña Empezados.
+(`tab: false`); los En curso y los Empezados se ven, juntos, en la pestaña
+Empezados (`proyectoEnEstadoTab`), cuyo byline dice cuál es cada uno. Los En
+curso salen además en la pestaña **En curso**, con la cola (ver 'Pestaña "En
+curso" y la cola').
+
+- **En curso** (`encurso`, dic 2026): como Empezado a todos los efectos
+  (`proyectoEnMarcha`: sus tareas salen en las listas y cuenta en el número
+  del rail); dice en cuáles se está ahora. Antes, "En curso" era un Empezado y
+  **destacado**, solo en el post-it y en las Tareas de un objetivo; ahora
+  depende solo del estado, y la ★ solo destaca. **Migración de una sola
+  vez** (`maybeMigrarEstadoEnCurso`, marca
+  `recordatorios/migraciones/estadoEnCurso`): los Empezados con ★ pasaron a En
+  curso (conservan la ★), y las pestañas personalizadas que filtraban por
+  Empezado pasaron a pedir los dos. Una vez hecha en todos los dispositivos,
+  se puede retirar.
 
 - **Abandonado** y **Aparcado** se quitaron. `migrarProyectos` pasa a
   Completado cualquier proyecto que aún tenga uno de los dos (al arrancar, con
@@ -1637,10 +1817,10 @@ Completados va además el bloque "En espera", que no es un estado (ver
   no existe contaría como Empezado. No se puede dejar "sin estado": sin
   `status`, un proyecto es Empezado.
 
-- "Empezado" se llamaba **"En curso"**. Solo cambió el nombre: el id sigue
-  siendo `curso`, que es también el de por defecto (un proyecto sin `status`
-  cuenta como empezado), así que los datos no se tocaron. Donde este documento
-  o el código dicen "En curso", es este estado.
+- "Empezado" se llamó antes **"En curso"** (no confundir con el de ahora,
+  `encurso`). Solo cambió el nombre: el id sigue siendo `curso`, que es también el de por defecto (un proyecto sin `status`
+  cuenta como empezado), así que los datos no se tocaron. Donde el
+  código o lo más viejo de este documento hablan de `curso`, es Empezado.
 - **Fecha de completado**: el proyecto guarda `completedAt` (ISO, como las
   tareas) al pasar a Completado, y la pierde al salir de él. Todo cambio de
   estado va por `setProyectoEstado` (ajustes, arrastre entre bloques "Por
@@ -1649,12 +1829,17 @@ Completados va además el bloque "En espera", que no es un estado (ver
   "Completado hoy/ayer" o "Completado el 2 oct 2026" (`labelCompletada` con
   la palabra cambiada). Los que se completaron antes, o que pasó a Completado
   `migrarProyectos`, no tienen fecha y dicen solo "Completado".
-- "Sin empezar" es nuevo. Como cualquier estado que no sea `curso`, sus tareas
+- "Sin empezar" es nuevo. Como Completado, no está en marcha: sus tareas
   no salen en las listas (`isTaskProyectoParado`).
 - Por eso, al elegir en el campo **Proyecto** del panel uno que no está
-  Empezado (o que está En espera), sale un aviso: la tarea deja de verse en
+  En curso ni Empezado (o que está En espera), sale un aviso: la tarea deja de verse en
   su lista y está en la pestaña Tareas del proyecto. No en el Inbox ni en las
   sin tipo, que se siguen viendo donde estaban.
+  El aviso es un modal (`proyecto-parado-overlay`, `avisarSiProyectoParado`),
+  también al crear la tarea desde el ＋ o la Agenda, con dos botones: **Marcar
+  como empezado** (pone Empezado y, si estaba apartado, le quita la espera; si
+  solo estaba apartado dice "Quitar de En espera") y **Dejar sin empezar** (o
+  "en espera" / "completado"), que no cambia nada, como un toque fuera o Escape.
 
 ### Aviso al completar la última tarea
 
@@ -1675,6 +1860,49 @@ listas, Hoy, Agenda y la casilla del panel), el campo Estado del panel y el
 arrastre a "Completadas" del board. Código: `avisarSiUltimaTarea(task)`,
 `cerrarUltimaTarea`.
 
+## Pestaña "En curso" y la cola (Proyectos)
+
+La **primera** de la barra de Proyectos, encima de Empezados (eje e id
+`"encurso"` en `proyectosSel`, `proyectosEnPestanaEnCurso`). La de entrada
+sigue siendo Empezados. Dos secciones, siempre las dos (vacía, su aviso), que
+se pliegan (`"cola:encurso"` / `"cola:cola"`):
+
+- **Proyectos en curso**: los de estado En curso (`encurso`), en el orden de
+  `proyectos`; se reordenan arrastrando (solo entre ellos).
+- **En la cola**: los marcados con "Añadir a la cola", en su propio orden, que
+  se cambia **arrastrando**. No se arrastra de una sección a otra. Su
+  cabecera lleva un **+**: abre "Nuevo proyecto" con "Añadir a la cola" ya
+  marcado (`openProyectoNew(tipo, cat, { cola: true })`) y con el tipo
+  que se está viendo.
+
+Su número cuenta las dos. Los apartados "En espera" no salen en ninguna (uno
+de la cola conserva su puesto). Filas como las de Todos, pero el byline lleva
+solo la categoría (u hoja) y, en la cola, el estado: ni el tipo (lo dicen las
+pestañas de arriba) ni el progreso "✅ N/M". A la izquierda, solo en esta
+pestaña, el **avatar** de Planificación > Listado (`avatarCardEl("proyecto",
+category)`: el documento sobre el color de su categoría; sin ella, gris).
+
+- **Pestañas de tipo**: arriba, una fila (`proyectos-vista`, la misma de los
+  plazos de Empezados): **Quiero** (la primera y la de entrada), Tengo,
+  Necesito y Otros; siempre se ve uno, en las dos secciones (hubo un "Todos" y
+  se quitó; también se probó detrás de un embudo). "Sin tipo" solo sale si
+  algún proyecto de la pestaña no tiene (`enCursoTipos`). El número de la
+  pestaña En curso cuenta todos los tipos. La elección vive en memoria
+  (`enCursoTipo`). Arrastrar solo recoloca los que se ven, en los puestos que
+  ya ocupaban. Crear un proyecto de otro tipo pasa al suyo.
+- **Marcar**: el **⏭️** de la fila (`cola-btn`, detrás del 🤔; en todo el
+  índice y en la Lista de un objetivo; sin estar en la cola, solo al pasar el
+  ratón, y en móvil no sale) o el interruptor **Añadir a la cola** de los
+  ajustes (`proyecto-detail-cola`). Uno nuevo va al final.
+- **Ni los En curso ni los Completados** pueden estar en la cola
+  (`proyectoPuedeCola`): no llevan ⏭️ ni interruptor, y pasar a uno de esos
+  estados lo saca (`setProyectoEstado`).
+- Datos: en el proyecto, `cola`, su puesto (1, 2, 3…; sin el campo, no está).
+  Va aparte del orden de `proyectos`, así que ordenar la cola no cambia el
+  resto de pestañas. Código: `proyectosCola`, `setProyectoCola`,
+  `ordenarCola` (desde `commitOrder`, eje `"cola"`), `toggleProyectoCola`.
+- Es independiente de la ★ y no cambia en qué listas salen sus tareas.
+
 ## Cards de Proyectos
 
 En **todas** las pestañas de Proyectos (también las cards de los objetivos y
@@ -1693,41 +1921,87 @@ Agenda (`is-previa`) conservan su borde punteado, y las de App tareas
 (`is-external`), que no se abren, no suben. Las filas de **Planificadas**
 (`.planned-item`) no cambian: borde y sombra de antes.
 
+## Pestañas personalizadas (Proyectos)
+
+Como las de Tareas, pero de proyectos: al final de la barra lateral de
+Proyectos, tras un divisor, las que se crea la usuaria y **"+ Nueva
+pestaña"**; en móvil, lo mismo al final de la fila de pestañas del índice.
+
+- Cada una: `{id, name, filtro?, agrupar?}` en `proyectosPersonales`
+  (`recordatorios/proyectosPersonales` + IndexedDB, con tumbas al borrar; no
+  va en la copia de seguridad). En `filtro` solo se guarda lo que filtra.
+- Es **una pestaña más del índice**: `proyectosSel` en el eje `"personal"`
+  con su id (el grupo lo añade `proyectosGrupos`). Se pinta como "Todos"
+  (`proyectosComoTodos`): mismas filas, bloques, completados aparte y
+  "Agrupar por:", que aquí **se guarda en la pestaña** (`agrupar`, por
+  defecto categoría). Los bloques vacíos no salen, salvo al arrastrar.
+  Reordenar solo recoloca los suyos (como la Lista de un objetivo).
+- **Filtros** (se suman; `proPersonalFiltroDe`, `proPersonalProyectos`):
+  Categoría (una padre incluye sus subcategorías; también "Sin categoría",
+  `"_sin"`), Tipo, Estado y Plazo (varios a la vez; ninguno = todos),
+  Objetivo (Cualquiera / Contiene / No contiene / Sin / Con, con las reglas
+  de las tareas), Planificación esta semana (`proyectoPlanEstaSemana`),
+  Destacado, Desorden, **En espera** (Ocultarlos, por defecto / Incluirlos /
+  Solo en espera) y El título contiene. Una categoría u objetivo que ya no
+  existe se cae del filtro.
+- Con el Estado solo en Completado, los completados no se apartan al final:
+  son la lista (`proPersonalSoloCompletados`).
+- Su **número** (también a 0) no cuenta los completados, salvo en ese caso.
+- Un apartado lleva "🕑 En espera" en el byline (no agrupando por estado) y
+  su motivo en una línea propia, como en la pestaña "En espera".
+- **Modal** (`pro-personal-overlay`, `openProPersonal(id | null)`): sobre un
+  borrador; se edita con el ⚙️ de la cabecera (`pro-personal-edit-btn`), y al
+  editar lleva "🗑 Eliminar pestaña" (se pasa a Empezados).
+- "Nuevo proyecto" desde una viene con lo que su filtro fija a un solo valor
+  (tipo, categoría, plazo y desorden; `proPersonalPrefill`); el estado sigue
+  naciendo en "Sin empezar". Si el filtro lo deja fuera, se pasa a Empezados
+  o a la pestaña de su tipo.
+- En el Sistema de diseño: grupo "Pestañas personalizadas" de Cards >
+  Proyectos (`todosVariante(agrupar, false, true)`).
+
 ## Pestañas dentro de Proyectos y de Objetivos
 
 Como las de un navegador, pero dentro de la sección, 📁 Proyectos o 🎯
-Objetivos, **cada una con las suyas** (solo escritorio). Cada fila
-(`proyectoItemEl`, `objetivoItemEl`) lleva, delante del ⚙️ y como él solo al
-pasar por encima, un botón **"Abrir en una pestaña nueva"** (`proPestanaBtn`,
-`proyecto-ajustes proyecto-abrir`). También en la Lista de un objetivo (abre
-el proyecto en una pestaña de Objetivos, con su "‹ Objetivo"); no en Búsqueda
-ni en Planificación.
+Objetivos, **cada una con las suyas** (solo escritorio: en móvil,
+`seccionConPestanas` devuelve "" y todo va como siempre).
 
-- Sin pestañas no hay barra. La primera vez se crean **dos**: primero la
-  **lista** desde la que se tocó ("📁 Empezados", "🎯 En curso") y detrás la
-  de lo abierto, a la que se pasa. Las siguientes van al final. Si ya tiene
-  pestaña en esa sección, se va a ella.
+- **Abrir un proyecto o un objetivo, desde donde sea** (una fila, un
+  post-it, el byline, Planificación, Búsqueda, una tarea…), lo abre en
+  **una pestaña nueva** de su sección (los proyectos de un objetivo, en
+  Objetivos) o, si ya tiene una, **va a ella**. Lo hacen
+  `openProyectoTasks` y `openObjetivoPagina` (`abrirEnProPestana(proyectoId,
+  objetivoId, ajustar)`) y, cuando se llega por la URL o desde otra sección,
+  `entrarEnProPestana` (en `activateView`).
+- **Sin nada abierto no hay barra**: se navega por las listas. Al abrir el
+  primero salen **dos**: la **de las listas** ("📁 Empezados", "🎯 Todos"…),
+  que es siempre la primera, **sin ×**, y la de lo abierto. Con más
+  abiertos, más pestañas. En la de las listas se navega por todas las
+  listas de la sección.
+- **Volver a una lista** desde la pestaña de un proyecto u objetivo
+  ("‹ Proyectos", "‹ Objetivos", el icono del rail) lleva a la primera
+  pestaña, sin cerrar la de ahora (`volverAProPestanaListas`; desde el
+  rail, `entrarEnProPestana`). "‹ Objetivo" de un proyecto abierto desde un
+  objetivo va a la pestaña de ese objetivo (o a una nueva).
 - Barra `proyectos-pestanas` (`pro-pestanas`, común a las dos), fija arriba
   del todo, **por encima de la barra lateral** de la sección y del contenido
   (a la derecha del rail); `is-con-pestanas` en `#app-root` los baja sus
-  44px. Cada una con su ×. Cerrar la de delante pasa a la de su izquierda; al
-  quedar una sola, la barra se va y se sigue donde se está.
+  44px. Cerrar la de delante pasa a la de su izquierda; al quedar solo la
+  de las listas, la barra se va y se sigue en ella.
 - Cada una guarda su vista (`view`: en Objetivos, Todos, En curso…), lista
   (`sel`), plazo, proyecto, objetivo, la página de dentro de cada uno, a qué
-  objetivo vuelve el "‹" y el scroll. Navegar con una delante la cambia **a
-  ella** ("‹ Proyectos" la convierte en la lista); los "Agrupar por:", los
-  filtros y los plegados son comunes a todas.
-- Al volver a la sección desde otra se vuelve a la pestaña como se dejó. Un
-  proyecto u objetivo abierto desde fuera va a su pestaña o, con pestañas
-  abiertas, a una nueva (`entrarEnProPestana`, en `activateView`). Sin
-  pestañas, todo como siempre.
-- Cambiar de pestaña no añade historial (`replaceState`). Se guardan en
-  `sessionStorage` (`recordatorios-pestanas`): sobreviven a recargar, no a
-  cerrar la ventana; ni se sincronizan ni van en la copia. Borrar un proyecto
-  o un objetivo quita las suyas.
-- Código: `proPestanas` (por sección), `apuntarProPestana` (lo que se ve → la
-  pestaña; en cada `renderProyectosTabs`), `cargarProPestana` (al revés),
-  `irAProPestana`, `abrirEnProPestana(proyectoId, objetivoId)`,
+  objetivo vuelve el "‹" y el scroll. Los "Agrupar por:", los filtros y los
+  plegados son comunes a todas.
+- Al volver a la sección desde otra se vuelve a la pestaña como se dejó.
+- Cambiar de pestaña (y abrir en una) no añade historial (`replaceState`).
+  Se guardan en `sessionStorage` (`recordatorios-pestanas`): sobreviven a
+  recargar, no a cerrar la ventana; ni se sincronizan ni van en la copia.
+  Borrar un proyecto o un objetivo quita las suyas.
+- Hubo un botón **"Abrir en una pestaña nueva"** (↗, `proPestanaBtn`,
+  `proyecto-abrir`) en cada fila; se quitó, porque ahora todo se abre así.
+- Código: `proPestanas` (por sección), `proPestanaEsCosa`,
+  `apuntarProPestana` (lo que se ve → la pestaña; en cada
+  `renderProyectosTabs`), `cargarProPestana` (al revés), `irAProPestana`,
+  `abrirEnProPestana`, `volverAProPestanaListas`, `entrarEnProPestana`,
   `cerrarProPestana`, `pintarProPestanas`.
 
 ## Pestaña "Objetivos"
@@ -1943,8 +2217,7 @@ del índice.
   No contiene): filtra por el estado del proyecto de cada tarea, con las
   opciones de los bloques "Por estado" (`proyectoEstadoBloque`,
   `OBJ_FILTRO_ESTADOS`: **En curso**, Empezado, Sin empezar, En espera y
-  Completado; un Empezado y destacado cuenta como En curso, como en el
-  post-it, y Empezado son los sin destacar: `objFiltroEstadoDe`),
+  Completado; `objFiltroEstadoDe`),
   **siempre las cinco**, aunque no tengan pendientes, con chip neutra y su
   número (a 0 no lo enseña).
   Los dos se suman. Con filtro, la pastilla y el embudo se resaltan. Ocultar la barra
@@ -2028,8 +2301,7 @@ la app. Lo marcado lleva `is-selected` (el contorno de acento).
   none`: el rectángulo la resaltaba) (`objetivo-sel-stats`,
   `pintarObjetivoSelStats`, que llaman `updateObjetivoSel` y
   `renderObjetivoPagina`) con el total y cuántos hay **Completados** ✅,
-  **En curso** 🔄 (Empezado y destacado), **Empezados** ⏸️ (Empezado sin
-  destacar) y **Sin empezar**, como los iconos del post-it. Los textos y
+  **En curso** 🔄, **Empezados** ⏸️ y **Sin empezar**, como los iconos del post-it. Los textos y
   comentarios marcados no cuentan; los apartados "En espera" cuentan en el
   total pero en ninguno de los cuatro. Los que están a 0 salen apagados. Se
   va al deshacer la selección o al dejar la pestaña del diagrama.
@@ -2042,9 +2314,8 @@ la app. Lo marcado lleva `is-selected` (el contorno de acento).
   `lz.apuntarPostit`, y guarda una vez. Cada lienzo trae su `sel`,
   `apuntarPostit` y `alMover` (redibujar las flechas, en el de un proyecto).
 - El post-it lleva el nombre, la categoría (u hoja) en su color y el estado
-  con las pintas del de una tarea (`OBJ_POSTIT_ESTADO`): Empezado y
-  **destacado** como "En proceso" 🔄; Empezado sin destacar, en blanco con
-  ⏸️ (`cursoSinDestacar`); En espera 🕑, Completado ✅, Sin empezar en blanco.
+  con las pintas del de una tarea (`OBJ_POSTIT_ESTADO`): En curso
+  como "En proceso" 🔄; Empezado, en blanco con ⏸️; En espera 🕑, Completado ✅, Sin empezar en blanco.
   El post-it ya no lleva × para quitarlo del objetivo (se quita desde el
   campo Objetivos de sus ajustes). La categoría (u hoja) va
   **arriba**, encima del nombre (`postit-cat-arriba`), y el pie lleva a la
@@ -2078,7 +2349,7 @@ la app. Lo marcado lleva `is-selected` (el contorno de acento).
   también "+ Nueva tarea" con el diagrama de un proyecto a la vista: como un
   texto, la tarea no existe hasta que se coloca, así que descartarla no deja
   nada (`tareaPostitEl` es su post-it, común con `renderProyectoGrafo`). En la
-  vista Listas nace como siempre.
+  vista Tablero nace como siempre.
   Código: `empezarColocar` (el común, con un `alColocar`),
   `empezarColocarTexto`, `empezarColocarProyecto`, `cancelarColocar`,
   `enLienzoColocando`.
@@ -2101,11 +2372,13 @@ Código: `openObjetivoPagina`, `closeObjetivoPagina`, `getObjetivoOpen`,
 `objetivoProyectos` / `setObjetivoProyectos`, `addProyectoAObjetivo`,
 `quitarProyectoDeObjetivo`, `renderObjetivoPick`, `pintarNotasLienzo`.
 
-## Pestaña "En curso" retirada (Proyectos)
+## Pestaña "En curso" de antes, retirada (Proyectos)
 
-El estado "En curso" (`curso`) sigue existiendo, pero ya **no tiene pestaña**
+(No es la de ahora: ver 'Pestaña "En curso" y la cola'.)
+
+El estado `curso` (hoy "Empezado") sigue existiendo, pero ya **no tiene pestaña**
 (`tab: false` en `PROYECTO_ESTADOS`): sus proyectos se ven en **Empezados**, su
-duplicada, que pasa a ser la primera pestaña y la de por defecto (al arrancar,
+duplicada, que es la pestaña de por defecto (al arrancar,
 cuando la elegida ya no existe y al crear un proyecto que no se vería donde
 se está). "Todos" va justo debajo. `proyectosFiltros` pinta una duplicada
 aunque su original no tenga pestaña.
@@ -2282,7 +2555,8 @@ categoría.
   final del byline (`proyecto-prog`), y el número de accionables **no** sale
   (iba "N accionables" en el byline de Todos y en una chip, `proyecto-ready`,
   a la derecha de las de tipo, con el progreso "N/M" detrás; se quitó). En
-  Empezados solo sale el progreso: ni "En espera" ni "Completado". Un
+  Empezados solo sale el progreso (y el estado del proyecto, En curso o
+  Empezado): ni "En espera" ni "Completado". Un
   proyecto **sin tareas** no lleva progreso (no dice "✅ 0/0"). A la derecha
   del todo, las chips —"🔥 Desorden" (`proyecto-desorden`), "✅ N" (tareas en
   listas; antes "📋 N") y "🎯 N"—, con el ⚙️ delante (con ratón, solo al
@@ -2378,14 +2652,16 @@ tienen sentido una vez creado (En espera, vista de diagrama, eliminar): Nombre
 (`date-input`, a todo el ancho y sin sombra), Categoría y Subcategoría (el
 **selector con color**, `colorSelect`; la subcategoría solo sale si la
 categoría tiene alguna), Tipo, Estado (`proyecto-new-status`), Plazo
-(pastillas) e "Implica desorden en casa".
+(pastillas), "Añadir a la cola" (`proyecto-new-cola`; apagado, salvo desde el +
+de "En la cola"; no sale con el estado En curso o Completado) e "Implica
+desorden en casa".
 El espaciado entre campos es la misma regla CSS que la de los ajustes.
 
 - El **estado** viene puesto siempre en "Sin empezar", también en Empezados
   (donde, si se deja así, el proyecto no se vería: ver el punto siguiente). Se
   guarda como en los ajustes: sin `status` si es Empezado.
 - Si la pestaña de ahora no va a enseñar el proyecto nuevo, se pasa a
-  Empezados si nace empezado y, si no, a la pestaña de su tipo.
+  Empezados si nace En curso o Empezado y, si no, a la pestaña de su tipo.
 
 - Se guarda la **hoja** en `category` (la subcategoría si se eligió, si no la
   categoría), como en los ajustes.
@@ -2394,7 +2670,7 @@ El espaciado entre campos es la misma regla CSS que la de los ajustes.
   proyecto nuevo para no perderlo de vista.
 - Código compartido con los ajustes: `fillSubcatSelect(select, wrap, padre,
   elegido)` y `pintarPlazoTabs(cont, actual)`. `addProyecto(text, category,
-  tipo, { plazo, desorden })`.
+  tipo, { estado, plazo, desorden, cola })`.
 
 ## Tareas de proyectos con desorden
 
@@ -2426,33 +2702,46 @@ casa" (`proyecto-detail-starred`). Los dos escriben el mismo `starred`.
 
 Con un proyecto abierto, la barra lateral de Proyectos (`proyectos-nav`, clase
 `is-proyecto`) deja de ser la del índice: sin el título "Proyectos" ni el ⚙️
-de categorías, arriba lleva **‹ Proyectos** (vuelve al índice,
-`closeProyectoTasks`) y una sola pestaña, **Tareas**, que es la página del
-proyecto tal cual. Lo pinta `renderProyectosTabs`. En escritorio el
+de categorías, y **sin botón de volver** ("‹ Proyectos", "‹ Objetivos" ni
+"‹ Objetivo": se quitaron, se navega por la barra de pestañas; en móvil
+sigue el de la cabecera). Lo pinta `renderProyectosTabs`. En escritorio el
 "‹ Proyectos" de la cabecera de la página (`proyecto-tasks-back`) se oculta,
 porque ya está en la barra; en móvil, que no tiene barra, se queda.
 
 Sus pestañas son Plan de proyecto, un divisor (`app-nav-sep`), Tareas,
 Búsquedas y Otras aplicaciones. Las tres últimas llevan contador (`nav-count`,
 como las listas del rail): Tareas, solo las **pendientes** del proyecto
-(`proyectoTasks`, sin completadas); Búsquedas y Otras aplicaciones, todos sus
+(`proyectoTasks`, sin completadas ni descartadas); Búsquedas y Otras aplicaciones, todos sus
 enlaces. A diferencia del rail, sale también
 a 0.
 `renderProyectoBusquedas` / `renderProyectoApps` repintan la barra para que su contador siga al
 crear o borrar una.
 
+## Pestañas de vista de las Tareas de un proyecto (ocultar/mostrar)
+
+En la pestaña Tareas, un **👁️** en la cabecera (`proyecto-vistas`, delante del
+⚙️) abre un menú con Diagrama, Tablero (antes "Listas"; su id sigue siendo `"lista"`) y Listado: cada una se marca o desmarca
+para verla o no en `proyecto-tasks-tabs`. La última visible no se puede
+ocultar (deshabilitada). Es **de cada proyecto**: `vistasOcultas` (ids
+`"grafo"`, `"lista"`, `"listado"`; sin el campo, todas). Un proyecto se abre
+por la primera visible, y si se oculta la de delante se pasa a esa. Ocultar
+Diagrama **no borra** flechas ni colocación y las tareas siguen bloqueadas; la
+"Vista de diagrama" de los ajustes, al apagarla, sí, y entonces Diagrama ni
+sale en el menú. Código: `PROYECTO_VISTAS`, `proyectoVistasVisibles`,
+`toggleProyectoVista`, `pintarProyectoVistas`.
+
 ## Vista "Listado" de la pestaña Tareas de un proyecto
 
 Tercera pestaña de vista (`proyecto-tasks-tabs`), tras **Diagrama** y
-**Listas** (`proyectoTasksTab` `"listado"`, en memoria). Enseña todas las
+**Tablero** (`proyectoTasksTab` `"listado"`, en memoria). Enseña todas las
 tareas del proyecto (`proyectoTasks`) con las **filas de las listas de
 Tareas** (`createTaskItem` con casilla, procedencia y estrella; sin el
 proyecto en el byline, y con el 🤔 solo en las de las cinco listas), en una
-columna de 560 px como las listas. Las pendientes arriba, y las completadas
+columna con el ancho de las filas de las listas (528 px). Las pendientes arriba, y las completadas
 aparte, en su `done-section` plegada ("Mostrar completadas (N)",
 `proyectoListadoDoneVisible`, en memoria). Sin arrastre ni "Borrar
 completadas". Con el diagrama apagado se ocultan solo la pestaña Diagrama:
-Listas y Listado siguen. Código: `renderProyectoListado`, `proyecto-listado`
+Tablero y Listado siguen. Código: `renderProyectoListado`, `proyecto-listado`
 en `index.html`.
 
 ## Nombre del proyecto en su página
@@ -2526,9 +2815,14 @@ aplicación (**ChatGPT** o **Claude**, `APPS_BUSQUEDA`, con su logo en SVG).
 
 - Se guardan en el proyecto, en `busquedas` (`{id, title, url, app}`, como
   `apps`), y se pintan con la misma lista que la pestaña "Otras aplicaciones"
-  (`pintarEnlaces`): logo, título, ↗ (pestaña nueva) y 🗑.
+  (`pintarEnlaces`): logo, título, ↗ (pestaña nueva), ✎ y 🗑. El ✎ abre el
+  mismo modal que "+ Crear" con sus datos (`openProyectoAppNew(campo, id)`);
+  si su aplicación ya no se ofrece (Notion), también sale en el selector.
+  Delante del logo, un asa ⠿ (`apps-asa`; con ratón, solo al pasar por la
+  fila) **reordena** la lista arrastrando (`conectarOrdenEnlaces`): el orden
+  es el del propio array. En las dos pestañas.
 - En esa pestaña, la cabecera cambia "+ Nueva tarea" por **"+ Crear"**
-  (`proyecto-busqueda-add-btn`) y se ocultan las pestañas Diagrama/Listas y los
+  (`proyecto-busqueda-add-btn`) y se ocultan las pestañas Diagrama/Tablero/Listado y los
   botones del lienzo (`renderProyectoTasks`).
 - "+ Crear" abre el **mismo modal** que "Otras aplicaciones"
   (`openProyectoAppNew(campo)`, `DESTINOS_ENLACE`): cambia su título y las
@@ -2542,7 +2836,10 @@ La última de la barra lateral del proyecto, debajo de Búsquedas
 que Búsquedas: misma lista (`pintarEnlaces`), mismo "+ Crear" de la cabecera
 (`proyecto-busqueda-add-btn`, que abre el modal con el campo de la pestaña
 delante) y su contador. Título, enlace y aplicación: **Figma**, **Google
-Drive** u **OneDrive** (`APPS_ENLACE`, con su logo en SVG). **Solo escritorio.**
+Drive**, **OneDrive**, **Notas** (la de Apple, `notas`; `safeHref` solo deja
+pasar su enlace web de iCloud) (`APPS_ENLACE`, con su logo en SVG) o **ChatGPT** (la
+misma entrada de `APPS_BUSQUEDA`, que se añade en `DESTINOS_ENLACE`; los de
+aquí van en `apps`, aparte de los de Búsquedas). **Solo escritorio.**
 
 Antes era un **panel lateral** que se abría con un 🔗 en la cabecera del
 proyecto (`proyecto-apps-overlay`, `proyecto-apps-btn`); se quitó. Usa el mismo

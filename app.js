@@ -101,6 +101,9 @@
   const proyectoTasksByline = document.getElementById("proyecto-tasks-byline");
   const proyectoTasksList = document.getElementById("proyecto-tasks-list");
   const proyectoTasksTabs = document.getElementById("proyecto-tasks-tabs");
+  const proyectoVistasWrap = document.getElementById("proyecto-vistas");
+  const proyectoVistasBtn = document.getElementById("proyecto-vistas-btn");
+  const proyectoVistasMenu = document.getElementById("proyecto-vistas-menu");
   const proyectoTaskForm = document.getElementById("proyecto-task-form");
   const proyectoTaskInput = document.getElementById("proyecto-task-input");
   const proyectoTaskListSel = document.getElementById("proyecto-task-list");
@@ -170,6 +173,11 @@
   // Por estado se ven todos los de ese estado (de cualquier tipo) y por tipo
   // todos los de ese tipo (en cualquier estado).
   let proyectosSel = { eje: "estado", id: "empezados" };
+  // Pestañas personalizadas de Proyectos ({id, name, filtro?, agrupar?}, eje
+  // "personal"; ver "Pestañas personalizadas (Proyectos)"). Hasta que se lean
+  // del dispositivo (`…Cargadas`) no se da ninguna por desaparecida.
+  let proyectosPersonales = [];
+  let proyectosPersonalesCargadas = false;
   // Cómo se agrupan las pestañas de tipo (Quiero, Necesito…): "categoria" o
   // "estado". Una sola elección para todas.
   let proyectosTipoVista = "categoria";
@@ -1020,6 +1028,11 @@
   const IDB_KEY_TL_SECCIONES = "tiempoLibreSecciones";
   // recordatorios/ordenListas = orden de las cinco listas en la navegación
   const FB_KEY_ORDEN_LISTAS = "ordenListas";
+  // recordatorios/calendarioIOS = los eventos del calendario del iPhone, que
+  // escribe un atajo de iOS (ver "Eventos del calendario de iOS"). Aquí solo se
+  // lee: la app no escribe nunca en este nodo.
+  const FB_KEY_CAL_IOS = "calendarioIOS";
+  const IDB_KEY_CAL_IOS = "calendarioIOS";
   const IDB_KEY_ORDEN_LISTAS = "ordenListas";
   // recordatorios/planHorario = {inicio, fin} del horario de Planificación >
   // Semana cuando solo había uno. Ya no se escribe: se lee para sembrar el
@@ -1125,6 +1138,9 @@
   const IDB_KEY_OBJ_TAREAS_AGRUPAR = "objetivoTareasAgrupar";
   // "Agrupar por:" de Objetivos > Todos (solo este dispositivo)
   const IDB_KEY_OBJETIVOS_AGRUPAR = "objetivosAgrupar";
+  // Pestaña de Planificación (Semana, Calendario, Listado; solo este
+  // dispositivo)
+  const IDB_KEY_PLAN_VISTA = "planVista";
   const IDB_KEY_HOY = "hoy";
   const IDB_KEY_HOY_FIJADAS = "hoyFijadas";
   const IDB_KEY_AGENDA = "agenda";
@@ -4027,15 +4043,24 @@
   detailEspera.addEventListener("change", () => {
     const task = getOpenTask();
     if (!task) return;
-    if (detailEspera.checked) task.enEspera = true;
-    else {
+    // Con proyecto, el Estado de la tarea sigue al interruptor: al ponerlo,
+    // "En espera"; al quitarlo, si seguía en "En espera", vuelve a "Sin
+    // empezar"
+    const conProyecto = !!taskProjectOf(task);
+    if (detailEspera.checked) {
+      task.enEspera = true;
+      if (conProyecto && !task.done) task.projectState = "espera";
+    } else {
       delete task.enEspera;
       // El motivo es de esta espera: no debe reaparecer en la siguiente
       delete task.esperaMotivo;
+      if (conProyecto && task.projectState === "espera")
+        delete task.projectState;
     }
     saveOpenTask();
     renderAllLists();
     renderDetailEspera(detailTypeOf(), task);
+    renderDetailState(task);
     if (detailEspera.checked) detailEsperaMotivo.focus();
   });
 
@@ -4916,6 +4941,18 @@
   // `plural` el de la lista de proyectos que están en él (barra lateral y
   // pestañas del índice).
   const PROYECTO_ESTADOS = [
+    // Los empezados en los que se está ahora. Como Empezado a todos los
+    // efectos (`proyectoEnMarcha`: sus tareas salen en las listas). Se ven en
+    // "Empezados" y en la pestaña "En curso", que va aparte (con la cola, eje
+    // "encurso" de `proyectosFiltros`; por eso aquí `tab: false`). Ojo: su id no es "curso",
+    // que es el de Empezado.
+    {
+      id: "encurso",
+      name: "En curso",
+      plural: "En curso",
+      vacio: "No hay proyectos en curso.",
+      tab: false,
+    },
     // Se llamó "En curso": el id se queda en "curso" para no tocar los datos
     // (es también el de por defecto, el de los proyectos sin `status`).
     {
@@ -4953,6 +4990,13 @@
     return PROYECTO_ESTADOS.some((e) => e.id === s) ? s : "curso";
   }
 
+  // ¿Está en marcha (En curso o Empezado)? Son los que reparten trabajo y los
+  // que enseña la pestaña "Empezados"
+  const estadoEnMarcha = (id) => id === "curso" || id === "encurso";
+  function proyectoEnMarcha(p) {
+    return estadoEnMarcha(proyectoEstado(p));
+  }
+
   function proyectoEstadoNombre(id) {
     const e = PROYECTO_ESTADOS.find((x) => x.id === id);
     return e ? e.name : "";
@@ -4965,9 +5009,60 @@
     const antes = proyectoEstado(p);
     if (valor && valor !== "curso") p.status = valor;
     else delete p.status;
+    // Ya se está con él, o está terminado: deja de esperar su turno en la cola
+    if (!proyectoPuedeCola(p)) delete p.cola;
     if (proyectoEstado(p) !== "completado") delete p.completedAt;
     else if (antes !== "completado" || !p.completedAt)
       p.completedAt = todayISO();
+  }
+
+  /* ---------- Proyectos "En la cola" ----------
+     Los que van después de los que están En curso. Se marcan con el ⏭️ de su
+     fila o en sus ajustes, y se ven en la pestaña En curso, en el orden que
+     se les dé ahí. Se guarda en el proyecto, `cola`: su puesto (1, 2, 3…; sin
+     el campo, no está). Va aparte del orden de `proyectos`, para que ordenar
+     la cola no los mueva en el resto de pestañas. */
+  function proyectoPuedeCola(p) {
+    const e = proyectoEstado(p);
+    return e !== "encurso" && e !== "completado";
+  }
+
+  function proyectoEnCola(p) {
+    return !!(p && p.cola) && proyectoPuedeCola(p);
+  }
+
+  // Los de la cola, en su orden (también los apartados "En espera", que no se
+  // ven en ella pero conservan su puesto)
+  function proyectosCola() {
+    return proyectos.filter(proyectoEnCola).sort((a, b) => a.cola - b.cola);
+  }
+
+  // Al añadirlo, va el último
+  function setProyectoCola(p, si) {
+    if (!si) delete p.cola;
+    else if (!proyectoEnCola(p) && proyectoPuedeCola(p))
+      p.cola =
+        proyectosCola().reduce((max, x) => Math.max(max, x.cola), 0) + 1;
+  }
+
+  // Deja los que se ven (`vistos`) en ese orden, en los puestos que ya
+  // ocupaban: los que no se ven no se mueven del suyo
+  function ordenarCola(vistos) {
+    const mios = new Set(vistos);
+    let i = 0;
+    proyectosCola()
+      .map((p) => (mios.has(p) ? vistos[i++] : p))
+      .forEach((p, n) => {
+        p.cola = n + 1;
+      });
+  }
+
+  function toggleProyectoCola(id) {
+    const item = proyectos.find((p) => p.id === id);
+    if (!item) return;
+    setProyectoCola(item, !proyectoEnCola(item));
+    saveProyectos();
+    renderProyectosIndex();
   }
 
   /* ---------- Aviso de la última tarea de un proyecto ----------
@@ -5159,6 +5254,49 @@
     return !!proyecto && proyecto.diagram !== false;
   }
 
+  /* Las pestañas de vista de las Tareas de un proyecto. Cada proyecto puede
+     ocultar las que no use (`vistasOcultas`, sus ids; sin el campo, se ven
+     todas), pero siempre queda una. Ocultar Diagrama no borra nada; apagar la
+     "Vista de diagrama" de los ajustes, sí, y entonces ni se ofrece. */
+  const PROYECTO_VISTAS = [
+    { id: "grafo", name: "Diagrama" },
+    { id: "lista", name: "Tablero" },
+    { id: "listado", name: "Listado" },
+  ];
+
+  function proyectoVistasOfrecidas(p) {
+    return PROYECTO_VISTAS.map((v) => v.id).filter(
+      (id) => id !== "grafo" || proyectoConDiagrama(p)
+    );
+  }
+
+  function proyectoVistasVisibles(p) {
+    const ofrecidas = proyectoVistasOfrecidas(p);
+    const ocultas = (p && p.vistasOcultas) || [];
+    const visibles = ofrecidas.filter((id) => ocultas.indexOf(id) === -1);
+    // Si no quedara ninguna (al apagar el diagrama), la primera
+    return visibles.length ? visibles : ofrecidas.slice(0, 1);
+  }
+
+  // Oculta o enseña una; la última visible no se puede ocultar
+  function toggleProyectoVista(p, id) {
+    const visibles = proyectoVistasVisibles(p);
+    const estaba = visibles.indexOf(id) !== -1;
+    if (estaba && visibles.length === 1) return;
+    const quedan = estaba
+      ? visibles.filter((x) => x !== id)
+      : visibles.concat([id]);
+    // Con el diagrama apagado, lo que tuviera la suya se conserva
+    const antes = p.vistasOcultas || [];
+    const ocultas = PROYECTO_VISTAS.map((v) => v.id).filter((v) =>
+      proyectoVistasOfrecidas(p).indexOf(v) === -1
+        ? antes.indexOf(v) !== -1
+        : quedan.indexOf(v) === -1
+    );
+    if (ocultas.length) p.vistasOcultas = ocultas;
+    else delete p.vistasOcultas;
+  }
+
   // Tareas del proyecto a las que apunta alguna flecha desde otra que sigue
   // pendiente. Una tarea completada ya no bloquea a la que va después: si no,
   // lo bloqueado no se desbloquearía nunca.
@@ -5194,7 +5332,7 @@
     );
   }
 
-  // ¿Su proyecto está parado? Un proyecto que no está "Empezado" (sin
+  // ¿Su proyecto está parado? Uno que no está "En curso" ni "Empezado" (sin
   // empezar, en espera o completado) no reparte trabajo: sus tareas
   // pendientes no salen en las listas ni en Hoy/Agenda. Las completadas sí
   // siguen a la vista, como con los demás motivos para esconder una tarea: ya
@@ -5204,7 +5342,7 @@
     const p = proyectos.find((x) => x.id === task.projectId);
     // Con una referencia colgando (proyecto borrado) no se esconde nada.
     // Apartado a mano ("En espera") tampoco reparte trabajo.
-    return !!p && (proyectoEstado(p) !== "curso" || proyectoEnEspera(p));
+    return !!p && (!proyectoEnMarcha(p) || proyectoEnEspera(p));
   }
 
   // Proyecto apartado a mano con el interruptor "En espera" de sus ajustes:
@@ -5280,6 +5418,12 @@
       detailState.disabled = false; // sin proyecto no hay bloqueo que arrastrar
       return;
     }
+    // Con el interruptor "En espera" puesto, el Estado es "En espera": pone
+    // al día las que se apartaron antes de que fueran de la mano
+    if (task.enEspera && !task.done && task.projectState !== "espera") {
+      task.projectState = "espera";
+      if (task.id === openTaskId) saveOpenTask();
+    }
     detailState.value = task.done
       ? "completada"
       : esEstadoManual(task.projectState)
@@ -5311,9 +5455,16 @@
       if (esEstadoManual(valor)) task.projectState = valor;
       else delete task.projectState;
     }
+    // Otro estado que no sea "En espera" quita el interruptor (y su motivo):
+    // si no, el Estado volvería solo a "En espera"
+    if (valor !== "espera" && task.enEspera) {
+      delete task.enEspera;
+      delete task.esperaMotivo;
+    }
     saveOpenTask();
     detailCheck.checked = task.done; // la casilla del panel, al día
     detailTitle.classList.toggle("is-done", task.done);
+    renderDetailEspera(detailTypeOf(), task);
     renderDetailState(task);
     renderAllLists();
     if (valor === "completada") avisarSiUltimaTarea(task);
@@ -5325,14 +5476,58 @@
     if (!isTaskProyectoParado(task)) return;
     const p = taskProjectOf(task);
     if (!p) return;
-    const motivo = proyectoEnEspera(p)
-      ? "está En espera"
-      : "está " + proyectoEstadoNombre(proyectoEstado(p)).toLowerCase();
-    alert(
-      "El proyecto «" + p.text + "» " + motivo + ": mientras no esté Empezado, " +
-        "la tarea no saldrá en las listas. La verás en la pestaña Tareas del proyecto."
-    );
+    const espera = proyectoEnEspera(p);
+    const estado = proyectoEstadoNombre(proyectoEstado(p)).toLowerCase();
+    proyectoParadoId = p.id;
+    proyectoParadoEl("title").textContent =
+      "Proyecto " + (espera ? "en espera" : estado);
+    proyectoParadoEl("texto").textContent =
+      "«" + p.text + "» está " + (espera ? "en espera" : estado) +
+      ". Mientras siga así, la tarea no saldrá en las listas ni en la Agenda: " +
+      "solo en la pestaña Tareas del proyecto.";
+    // Apartado pero ya en marcha: basta con quitarle la espera
+    proyectoParadoEl("activar").textContent = proyectoEnMarcha(p)
+      ? "Quitar de En espera"
+      : "Marcar como empezado";
+    proyectoParadoEl("dejar").textContent =
+      "Dejar " + (espera ? "en espera" : estado);
+    proyectoParadoEl("overlay").hidden = false;
+    proyectoParadoEl("activar").focus();
   }
+
+  var proyectoParadoId = null; // el proyecto del aviso abierto
+  function proyectoParadoEl(id) {
+    return document.getElementById("proyecto-parado-" + id);
+  }
+
+  function cerrarProyectoParado() {
+    proyectoParadoEl("overlay").hidden = true;
+    proyectoParadoId = null;
+  }
+
+  // Lo pone en marcha: Empezado (si no lo estaba ya) y sin la espera
+  proyectoParadoEl("activar").addEventListener("click", () => {
+    const p = proyectos.find((x) => x.id === proyectoParadoId);
+    cerrarProyectoParado();
+    if (!p) return;
+    if (!proyectoEnMarcha(p)) setProyectoEstado(p, "curso");
+    delete p.enEspera;
+    delete p.esperaMotivo;
+    saveProyectos();
+    renderProyectos();
+    renderAllLists(); // sus tareas vuelven a las listas y a la Agenda
+  });
+  // Dejarlo, un toque fuera o Escape: no cambia nada
+  proyectoParadoEl("dejar").addEventListener("click", cerrarProyectoParado);
+  proyectoParadoEl("overlay").addEventListener("click", (e) => {
+    if (e.target === e.currentTarget) cerrarProyectoParado();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && proyectoParadoId) {
+      e.stopImmediatePropagation(); // no cierra también el panel de debajo
+      cerrarProyectoParado();
+    }
+  });
 
   // Rellena un selector de proyecto: "Sin proyecto" y los que no están
   // cerrados (más `actual`, aunque lo esté, para no perderlo), cada uno con el
@@ -6291,6 +6486,7 @@
     renderCompletados(); // y en los recuentos por día
     renderBusqueda(); // los resultados de la búsqueda, al día
     renderPersonal(); // y la pestaña personalizada que se esté viendo
+    renderSemana(); // y Esta semana
   }
 
   /* ---------- Contadores de la navegación ----------
@@ -6310,6 +6506,8 @@
       confer: pend(conFer),
       // Todas las pendientes: aquí no se esconde ninguna (ver `ctxInbox`)
       inbox: inbox.filter((t) => !t.done).length,
+      // Esta semana: las que enseña su vista
+      semana: semanaEntradas().reduce((n, b) => n + b.items.length, 0),
       // Lo mismo que pinta su lista, por el mismo camino: contar por separado
       // con `isTaskWaiting` se dejaba fuera el filtro de proyecto parado y el
       // número salía más alto que las tareas visibles.
@@ -6321,9 +6519,9 @@
       repeticiones:
         tasks.filter((t) => !t.done && ctxRepeticiones.filter(t)).length +
         ctxRepeticiones.externalPending().length,
-      // Solo los que están en curso: el resto no es trabajo abierto
+      // Solo los En curso y Empezados: el resto no es trabajo abierto
       proyectos: proyectos.filter(
-        (p) => proyectoEstado(p) === "curso" && !proyectoEnEspera(p)
+        (p) => proyectoEnMarcha(p) && !proyectoEnEspera(p)
       ).length,
       // Las pestañas de la sección Objetivos: lo que enseña cada una
       ...objetivosCounts(),
@@ -8136,7 +8334,9 @@
     { id: "semana", name: "Esta semana" },
   ];
   function tareaPlanEstaSemana(t) {
-    const p = taskProjectOf(t);
+    return proyectoPlanEstaSemana(taskProjectOf(t));
+  }
+  function proyectoPlanEstaSemana(p) {
     if (!p) return false;
     const enSemana = (o, tipo) => {
       const e = planEstadoDe(o, tipo);
@@ -8423,6 +8623,155 @@
     personalEmpty.hidden = items.length > 0;
   }
 
+  /* ---------- Pestaña "Esta semana" (Tareas) ----------
+     Las tareas pendientes de los proyectos planificados en la semana de
+     ahora: con un periodo propio en Planificación que la toca, o en un
+     objetivo que lo tiene. Lo apagado a mano esta semana (🌑 del tooltip del
+     calendario) no cuenta, y un proyecto apagado queda fuera aunque su
+     objetivo no lo esté. Como en las Tareas de un objetivo, sin las
+     descartadas, las bloqueadas ni las que esperan. */
+  function semanaLunesHoy() {
+    const hoy = todayISO();
+    return addDaysISO(hoy, 1 - dowOf(hoy));
+  }
+
+  // Cómo está un objetivo o proyecto esta semana: si algún tramo la toca
+  // (`toca`), si alguno de esos está encendido (`activo`) y si alguno
+  // encendido es Protagonista (`prota`)
+  function semanaPlanDe(o, tipo) {
+    const lunes = semanaLunesHoy();
+    const domingo = addDaysISO(lunes, 6);
+    const deEsta = planesDe(o).filter((p) => {
+      const a = p.desde <= p.hasta ? p.desde : p.hasta;
+      const b = p.desde <= p.hasta ? p.hasta : p.desde;
+      return a <= domingo && b >= lunes;
+    });
+    const encendidos = deEsta.filter(
+      (p) => !planApagadoEn(p, lunes) && !planEsperaEn(p, lunes)
+    );
+    return {
+      toca: deEsta.length > 0,
+      activo: encendidos.length > 0,
+      prota: encendidos.some((p) => planRol(tipo, p) === "protagonista"),
+    };
+  }
+
+  // Un bloque por proyecto con pendientes: primero los Protagonistas (por
+  // él o por su objetivo), luego el resto, cada grupo en el orden de los
+  // proyectos
+  function semanaEntradas() {
+    const out = [];
+    proyectos.forEach((p) => {
+      const propio = semanaPlanDe(p, "proyecto");
+      if (propio.toca && !propio.activo) return; // apagado esta semana
+      const objs = objetivos
+        .filter((o) => objetivoTieneProyecto(o, p.id))
+        .map((o) => semanaPlanDe(o, "objetivo"))
+        .filter((x) => x.activo);
+      if (!propio.activo && !objs.length) return;
+      const bloqueadas = proyectoBlockedIds(p);
+      const items = proyectoTasks(p.id).filter((e) => {
+        const t = e.task;
+        return (
+          !t.done &&
+          t.projectState !== "descartada" &&
+          !bloqueadas.has(t.id) &&
+          !objetivoTareaEnEspera(t)
+        );
+      });
+      if (!items.length) return;
+      out.push({
+        proyecto: p,
+        prota: propio.prota || objs.some((x) => x.prota),
+        items,
+      });
+    });
+    return out.filter((b) => b.prota).concat(out.filter((b) => !b.prota));
+  }
+
+  function renderSemana() {
+    if (currentView !== "semana") return;
+    const list = document.getElementById("semana-list");
+    const empty = document.getElementById("semana-empty");
+    const summary = document.getElementById("semana-summary");
+    if (!list) return;
+    const bloques = semanaEntradas();
+    const total = bloques.reduce((n, b) => n + b.items.length, 0);
+    const lunes = semanaLunesHoy();
+    if (summary)
+      summary.textContent =
+        (total === 1 ? "1 tarea pendiente" : total + " tareas pendientes") +
+        " · S" +
+        compNumSemana(lunes) +
+        " · " +
+        compRangoSemana(lunes);
+    list.innerHTML = "";
+    bloques.forEach(({ proyecto, items }) => {
+      const clave = "semana:" + proyecto.id;
+      const plegada = seccionesPlegadas.has(clave);
+      const wrap = document.createElement("section");
+      wrap.className = "proyecto-sec" + (plegada ? " is-plegada" : "");
+      const head = document.createElement("div");
+      head.className = "proyecto-sec-head is-cat is-plegable";
+      head.setAttribute("role", "button");
+      head.tabIndex = 0;
+      head.setAttribute("aria-expanded", plegada ? "false" : "true");
+      const flecha = document.createElement("span");
+      flecha.className = "proyecto-sec-chevron";
+      flecha.textContent = "▼";
+      flecha.setAttribute("aria-hidden", "true");
+      // El nombre del proyecto, en una chip del color de su categoría
+      const title = document.createElement("h2");
+      title.className = "proyecto-sec-title proyecto-sec-chip";
+      title.textContent = proyecto.text || "Sin nombre";
+      const col = proyectoCatColores(proyecto.category);
+      if (col) {
+        title.style.color = col.text;
+        title.style.background = col.bg;
+      } else title.classList.add("is-seccion");
+      const n = document.createElement("span");
+      n.className = "proyecto-sec-count";
+      n.textContent = items.length;
+      const abrir = document.createElement("button");
+      abrir.type = "button";
+      abrir.className = "proyecto-sec-add";
+      abrir.textContent = "↗";
+      abrir.title = "Abrir el proyecto";
+      abrir.setAttribute("aria-label", "Abrir el proyecto " + (proyecto.text || ""));
+      abrir.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openProyectoTasks(proyecto.id);
+      });
+      abrir.addEventListener("keydown", (e) => e.stopPropagation());
+      head.append(flecha, title, n, abrir);
+      const alternar = () => {
+        if (seccionesPlegadas.has(clave)) seccionesPlegadas.delete(clave);
+        else seccionesPlegadas.add(clave);
+        if (db)
+          idbSet(IDB_KEY_SECCIONES_PLEGADAS, [...seccionesPlegadas]).catch(
+            () => {}
+          );
+        renderSemana();
+      };
+      head.addEventListener("click", alternar);
+      head.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          alternar();
+        }
+      });
+      const ul = document.createElement("ul");
+      ul.className = "task-list";
+      // El proyecto ya lo dice el bloque
+      items.forEach((e) =>
+        ul.appendChild(createTaskItem(e.task, e.origin, { hideProject: true }))
+      );
+      wrap.append(head, ul);
+      list.appendChild(wrap);
+    });
+    if (empty) empty.hidden = bloques.length > 0;
+  }
+
   /* Modal: crear o editar una pestaña. Se edita un borrador y solo
      "Crear" / "Guardar" lo guarda. */
   const personalOverlay = document.getElementById("personal-overlay");
@@ -8668,14 +9017,379 @@
     if (personalId) openPersonal(personalId);
   });
 
+  /* ---------- Pestañas personalizadas (Proyectos) ----------
+     Como las de Tareas, pero de proyectos: al final de la barra lateral de
+     Proyectos (en móvil, de la fila de pestañas), cada una con un nombre y
+     unos filtros. Es una pestaña más del índice (`proyectosSel` en el eje
+     "personal"), con la pinta de "Todos" y su propio "Agrupar por:", que se
+     guarda en ella. Se crean y editan en un modal (`pro-personal-overlay`).
+     Datos: `proyectosPersonales` ({id, name, filtro?, agrupar?}), en
+     recordatorios/proyectosPersonales + IndexedDB, con tumbas al borrar. */
+  const FB_KEY_PRO_PERSONALES = "proyectosPersonales";
+  const IDB_KEY_PRO_PERSONALES = "proyectosPersonales";
+  const PRO_PERSONAL_SIN_CAT = "_sin"; // "Sin categoría" en el filtro
+  const PRO_PERSONAL_DESTACADO_OPS = [
+    { id: "all", name: "Da igual" },
+    { id: "si", name: "Solo destacados" },
+    { id: "no", name: "Sin destacar" },
+  ];
+  const PRO_PERSONAL_DESORDEN_OPS = [
+    { id: "all", name: "Da igual" },
+    { id: "si", name: "Con desorden" },
+    { id: "no", name: "Sin desorden" },
+  ];
+  const PRO_PERSONAL_ESPERA_OPS = [
+    { id: "ocultar", name: "Ocultarlos" },
+    { id: "incluir", name: "Incluirlos" },
+    { id: "solo", name: "Solo en espera" },
+  ];
+
+  // La pestaña personalizada que se está viendo en Proyectos (o null)
+  function proPersonalActual() {
+    return proyectosSel.eje === "personal"
+      ? proyectosPersonales.find((x) => x.id === proyectosSel.id) || null
+      : null;
+  }
+
+  // El filtro de una pestaña, completo. Las categorías y los objetivos que ya
+  // no existen se caen.
+  function proPersonalFiltroDe(pt) {
+    const f = (pt && pt.filtro) || {};
+    const arr = (v) => (Array.isArray(v) ? v.filter(Boolean) : []);
+    return {
+      categorias: arr(f.categorias).filter(
+        (id) => id === PRO_PERSONAL_SIN_CAT || proyectoCatDe(id)
+      ),
+      tipos: arr(f.tipos),
+      estados: arr(f.estados),
+      plazos: arr(f.plazos),
+      objetivo: f.objetivo || "all",
+      objetivos: arr(f.objetivos).filter((id) =>
+        objetivos.some((o) => o.id === id)
+      ),
+      plan: f.plan === "semana" ? "semana" : "all",
+      destacado: f.destacado || "all",
+      desorden: f.desorden || "all",
+      espera: f.espera || "ocultar",
+      texto: f.texto || "",
+    };
+  }
+
+  // Los proyectos que enseña una pestaña, completados incluidos
+  function proPersonalProyectos(pt) {
+    const f = proPersonalFiltroDe(pt);
+    const palabras = textoBuscable(f.texto).split(/\s+/).filter(Boolean);
+    const en = (lista, v) => !lista.length || lista.indexOf(v) !== -1;
+    return proyectos.filter((p) => {
+      const espera = proyectoEnEspera(p);
+      if (f.espera === "ocultar" && espera) return false;
+      if (f.espera === "solo" && !espera) return false;
+      // Una categoría marcada incluye sus subcategorías
+      if (f.categorias.length) {
+        const cat = proyectoCategoria(p);
+        const vale = cat
+          ? f.categorias.indexOf(cat) !== -1 ||
+            f.categorias.indexOf(proyectoCatGrupo(p)) !== -1
+          : f.categorias.indexOf(PRO_PERSONAL_SIN_CAT) !== -1;
+        if (!vale) return false;
+      }
+      if (!en(f.tipos, proyectoTipo(p))) return false;
+      if (!en(f.estados, proyectoEstado(p))) return false;
+      if (!en(f.plazos, proyectoPlazo(p))) return false;
+      if (f.objetivo !== "all") {
+        const suyos = objetivos.filter((o) => objetivoTieneProyecto(o, p.id));
+        if (f.objetivo === "sin" && suyos.length) return false;
+        if (f.objetivo === "con" && !suyos.length) return false;
+        // Sin ninguno marcado, "Contiene" y "No contiene" no filtran
+        if (f.objetivos.length) {
+          const alguno = suyos.some((o) => f.objetivos.indexOf(o.id) !== -1);
+          if (f.objetivo === "incluye" && !alguno) return false;
+          // Como en las tareas: con objetivo, pero ninguno de los marcados
+          if (f.objetivo === "excluye" && (!suyos.length || alguno)) return false;
+        }
+      }
+      if (f.plan === "semana" && !proyectoPlanEstaSemana(p)) return false;
+      if (f.destacado === "si" && !proyectoDestacado(p)) return false;
+      if (f.destacado === "no" && proyectoDestacado(p)) return false;
+      if (f.desorden === "si" && !p.desorden) return false;
+      if (f.desorden === "no" && p.desorden) return false;
+      if (palabras.length) {
+        const txt = textoBuscable(p.text || "");
+        if (!palabras.every((w) => txt.indexOf(w) !== -1)) return false;
+      }
+      return true;
+    });
+  }
+
+  // ¿Pide solo los completados? Entonces no se apartan al final: son la lista
+  function proPersonalSoloCompletados(pt) {
+    const e = proPersonalFiltroDe(pt).estados;
+    return e.length === 1 && e[0] === "completado";
+  }
+
+  // Su número en la barra: sin los completados, salvo que solo pida esos
+  function proPersonalCuenta(pt) {
+    const todos = proPersonalProyectos(pt);
+    return proPersonalSoloCompletados(pt)
+      ? todos.length
+      : todos.filter((p) => proyectoEstado(p) !== "completado").length;
+  }
+
+  function saveProyectosPersonales() {
+    if (db)
+      idbSet(IDB_KEY_PRO_PERSONALES, proyectosPersonales).catch(() => {});
+    if (fbReady) {
+      fdb
+        .ref(FB_ROOT + "/" + FB_KEY_PRO_PERSONALES)
+        .set(proyectosPersonales.length ? proyectosPersonales : null)
+        .catch((e) =>
+          showError("Al sincronizar: " + (e && e.message ? e.message : e))
+        );
+    }
+  }
+
+  // "Agrupar por:" de la que se ve: se guarda en ella (por categoría, el de
+  // por defecto, sin el campo)
+  function setProPersonalAgrupar(valor) {
+    const pt = proPersonalActual();
+    if (!pt) return;
+    if (valor === "categoria") delete pt.agrupar;
+    else pt.agrupar = valor;
+    saveProyectosPersonales();
+  }
+
+  // Con qué viene puesto un proyecto nuevo creado desde una de estas
+  // pestañas: lo que el filtro fija a un solo valor
+  function proPersonalPrefill() {
+    const pt = proPersonalActual();
+    if (!pt) return {};
+    const f = proPersonalFiltroDe(pt);
+    const solo = (l) => (l.length === 1 ? l[0] : "");
+    const cat = proyectoCatDe(solo(f.categorias));
+    const padre = cat && proyectoCatPadreDe(cat.id);
+    return {
+      tipo: solo(f.tipos),
+      cat: padre ? padre.id : "",
+      subcat: cat && cat.parent ? cat.id : "",
+      plazo: solo(f.plazos),
+      desorden: f.desorden === "si",
+    };
+  }
+
+  /* Modal: crear o editar una. Se edita un borrador y solo "Crear" /
+     "Guardar" lo guarda. */
+  const proPersonal = {
+    overlay: document.getElementById("pro-personal-overlay"),
+    form: document.getElementById("pro-personal-form"),
+    title: document.getElementById("pro-personal-overlay-title"),
+    name: document.getElementById("pro-personal-name"),
+    categorias: document.getElementById("pro-personal-categorias"),
+    tipos: document.getElementById("pro-personal-tipos"),
+    estados: document.getElementById("pro-personal-estados"),
+    plazos: document.getElementById("pro-personal-plazos"),
+    objetivo: document.getElementById("pro-personal-objetivo"),
+    objetivosWrap: document.getElementById("pro-personal-objetivos-wrap"),
+    objetivosBuscar: document.getElementById("pro-personal-objetivos-buscar"),
+    objetivos: document.getElementById("pro-personal-objetivos"),
+    plan: document.getElementById("pro-personal-plan"),
+    destacado: document.getElementById("pro-personal-destacado"),
+    desorden: document.getElementById("pro-personal-desorden"),
+    espera: document.getElementById("pro-personal-espera"),
+    texto: document.getElementById("pro-personal-texto"),
+    borrar: document.getElementById("pro-personal-delete"),
+    submit: document.getElementById("pro-personal-submit"),
+    editId: null, // null = nueva
+    draft: null, // el filtro, con Sets donde se marcan varios
+  };
+
+  // Pastillas de las que se pueden marcar varias (o ninguna)
+  function pastillasVarias(cont, opciones, elegidos) {
+    cont.innerHTML = "";
+    opciones.forEach((op) => {
+      const on = elegidos.has(op.id);
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "task-tab" + (on ? " is-active" : "");
+      b.dataset.valor = op.id;
+      b.textContent = op.name;
+      b.setAttribute("role", "checkbox");
+      b.setAttribute("aria-checked", on ? "true" : "false");
+      cont.appendChild(b);
+    });
+  }
+
+  function renderProPersonalModal() {
+    const m = proPersonal;
+    const d = m.draft;
+    if (!d) return;
+    // Cada categoría y, detrás, sus subcategorías ("Hogar › Terraza")
+    const cats = [];
+    proyectoCatsPadre().forEach((c) => {
+      const color = proyectoCatColores(c.id) || null;
+      cats.push({ id: c.id, name: c.name, color });
+      proyectoCatsHijas(c.id).forEach((h) =>
+        cats.push({ id: h.id, name: c.name + " › " + h.name, color })
+      );
+    });
+    cats.push({ id: PRO_PERSONAL_SIN_CAT, name: "Sin categoría", color: null });
+    pintarCasillas(m.categorias, cats, d.categorias, "valor");
+    pastillasVarias(m.tipos, PROYECTO_TIPOS, d.tipos);
+    pastillasVarias(m.estados, PROYECTO_ESTADOS, d.estados);
+    pastillasVarias(m.plazos, PROYECTO_PLAZOS, d.plazos);
+    pastillas(m.objetivo, PERSONAL_OBJETIVO_OPS, d.objetivo, "valor");
+    pastillas(m.plan, PERSONAL_PLAN_OPS, d.plan, "valor");
+    pastillas(m.destacado, PRO_PERSONAL_DESTACADO_OPS, d.destacado, "valor");
+    pastillas(m.desorden, PRO_PERSONAL_DESORDEN_OPS, d.desorden, "valor");
+    pastillas(m.espera, PRO_PERSONAL_ESPERA_OPS, d.espera, "valor");
+    // Objetivos concretos: los no completados más los marcados, en su orden
+    const conO = d.objetivo === "incluye" || d.objetivo === "excluye";
+    m.objetivosWrap.hidden = !conO;
+    if (conO) {
+      const q = textoBuscable(m.objetivosBuscar.value.trim());
+      pintarCasillas(
+        m.objetivos,
+        objetivosEnOrden()
+          .filter(
+            (o) => objetivoEstado(o) !== "completado" || d.objetivos.has(o.id)
+          )
+          .map((o) => ({ id: o.id, name: objetivoNombre(o) || "Sin nombre" }))
+          .filter((o) => !q || textoBuscable(o.name).indexOf(q) !== -1),
+        d.objetivos,
+        "valor"
+      );
+    }
+  }
+
+  const PRO_PERSONAL_VARIOS = ["categorias", "tipos", "estados", "plazos", "objetivos"];
+  const PRO_PERSONAL_UNO = ["objetivo", "plan", "destacado", "desorden", "espera"];
+
+  function openProPersonal(id) {
+    const m = proPersonal;
+    const pt = id ? proyectosPersonales.find((x) => x.id === id) : null;
+    const f = proPersonalFiltroDe(pt);
+    m.editId = pt ? pt.id : null;
+    m.draft = {};
+    PRO_PERSONAL_VARIOS.forEach((c) => (m.draft[c] = new Set(f[c])));
+    PRO_PERSONAL_UNO.forEach((c) => (m.draft[c] = f[c]));
+    m.title.textContent = pt ? "Editar pestaña" : "Nueva pestaña";
+    m.submit.textContent = pt ? "Guardar" : "Crear";
+    m.borrar.hidden = !pt;
+    m.name.value = pt ? pt.name || "" : "";
+    m.texto.value = f.texto;
+    m.objetivosBuscar.value = "";
+    renderProPersonalModal();
+    m.overlay.hidden = false;
+    m.name.focus();
+  }
+
+  function closeProPersonal() {
+    proPersonal.overlay.hidden = true;
+    proPersonal.editId = null;
+    proPersonal.draft = null;
+  }
+
+  PRO_PERSONAL_VARIOS.concat(PRO_PERSONAL_UNO).forEach((campo) =>
+    proPersonal[campo].addEventListener("click", (e) => {
+      const b = e.target.closest("[data-valor]");
+      const d = proPersonal.draft;
+      if (!b || !d) return;
+      const v = b.dataset.valor;
+      if (!(d[campo] instanceof Set)) d[campo] = v;
+      else if (!d[campo].delete(v)) d[campo].add(v);
+      renderProPersonalModal();
+    })
+  );
+  proPersonal.objetivosBuscar.addEventListener("input", renderProPersonalModal);
+  document
+    .getElementById("pro-personal-cancel")
+    .addEventListener("click", closeProPersonal);
+  proPersonal.overlay.addEventListener("click", (e) => {
+    if (e.target === proPersonal.overlay) closeProPersonal();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !proPersonal.overlay.hidden) closeProPersonal();
+  });
+  proPersonal.borrar.addEventListener("click", () => {
+    const id = proPersonal.editId;
+    const pt = proyectosPersonales.find((x) => x.id === id);
+    if (!pt) return;
+    if (
+      !confirm(
+        "¿Eliminar la pestaña «" +
+          (pt.name || "Sin nombre") +
+          "»? Los proyectos no se tocan."
+      )
+    )
+      return;
+    closeProPersonal();
+    proyectosPersonales = proyectosPersonales.filter((x) => x.id !== id);
+    rememberDeleted(id);
+    saveProyectosPersonales();
+    renderProyectosIndex(); // si se estaba viendo, pasa a Empezados
+  });
+  proPersonal.form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const d = proPersonal.draft;
+    if (!d) return;
+    const name = proPersonal.name.value.trim();
+    if (!name) {
+      proPersonal.name.focus();
+      return;
+    }
+    // Solo se guarda lo que filtra (sin campos vacíos: Firebase se los come)
+    const filtro = {};
+    ["categorias", "tipos", "estados", "plazos"].forEach((c) => {
+      if (d[c].size) filtro[c] = [...d[c]];
+    });
+    if (d.objetivo !== "all") {
+      filtro.objetivo = d.objetivo;
+      if (
+        (d.objetivo === "incluye" || d.objetivo === "excluye") &&
+        d.objetivos.size
+      )
+        filtro.objetivos = [...d.objetivos];
+    }
+    ["plan", "destacado", "desorden"].forEach((c) => {
+      if (d[c] !== "all") filtro[c] = d[c];
+    });
+    if (d.espera !== "ocultar") filtro.espera = d.espera;
+    const texto = proPersonal.texto.value.trim();
+    if (texto) filtro.texto = texto;
+    const conFiltro = (pt) => {
+      if (Object.keys(filtro).length) pt.filtro = filtro;
+      else delete pt.filtro;
+      return pt;
+    };
+    let id = proPersonal.editId;
+    if (id)
+      proyectosPersonales = proyectosPersonales.map((x) =>
+        x.id === id ? conFiltro({ ...x, name }) : x
+      );
+    else {
+      id = newId();
+      proyectosPersonales = proyectosPersonales.concat([conFiltro({ id, name })]);
+    }
+    closeProPersonal();
+    saveProyectosPersonales();
+    proyectosSel = { eje: "personal", id: id };
+    renderProyectosIndex();
+  });
+  document
+    .getElementById("pro-personal-edit-btn")
+    .addEventListener("click", () => {
+      const pt = proPersonalActual();
+      if (pt) openProPersonal(pt.id);
+    });
+
   /* ---------- Navegación principal ---------- */
   // Cada vista tiene su propio hash en la URL (#hoy, #tareas, …), para poder
   // enlazar/guardar un acceso directo que abra siempre esa pestaña.
   const VIEWS = [
     "hoy",
+    "semana", // Esta semana: tareas de lo planificado esta semana
     "espera",
-    "agenda",
-    "tiempolibre", // Tiempo libre: panel de widgets de las listas
+    // "agenda" (Agenda) es ahora una pestaña de Planificación: #agenda va allí
+    // "tiempolibre" (Tiempo libre) se retiró: #tiempolibre cae en Tareas
     "inbox",
     "tareas",
     "digital",
@@ -8794,6 +9508,19 @@
         /* sin history: la URL vieja se queda, y lleva al mismo sitio */
       }
     }
+    // La Agenda era una vista de Tareas ("#agenda"): es la pestaña Agenda de
+    // Planificación
+    if (view === "agenda") {
+      view = "planificacion";
+      proyectoId = "";
+      planVista = "agenda";
+      idbSet(IDB_KEY_PLAN_VISTA, planVista).catch(() => {});
+      try {
+        history.replaceState(null, "", "#planificacion");
+      } catch (e) {
+        /* sin history: la URL vieja se queda, y lleva al mismo sitio */
+      }
+    }
     if (VIEWS.indexOf(view) === -1) view = "tareas"; // por defecto
     // Pestaña personalizada: la del hash o, sin id (volviendo por el rail),
     // la última que se vio
@@ -8860,17 +9587,18 @@
       const el = document.getElementById("view-" + v);
       if (el) el.hidden = v !== vistaEl;
     });
-    // Proyectos ocupa todo el ancho; el resto de vistas van en columna estrecha
+    // Estas ocupan todo el ancho; el resto de vistas van en columna estrecha
     const main = document.querySelector(".app-main");
     if (main)
       main.classList.toggle(
         "is-wide",
         vistaEl === "proyectos" ||
-          vistaEl === "planificacion" ||
+          vistaEl === "planificacion" || // (la Agenda, una columna por día)
           view === "gtd"
       );
+    if (view !== "planificacion" && agendaRutinasDe) closeAgendaRutinas();
+    if (view !== "planificacion" && agendaAsignarDe) closeAgendaAsignar();
     if (view === "hoy") renderHoy();
-    else if (view === "agenda") renderAgenda();
     else if (view === "tareas") render();
     else if (view === "espera") renderEspera();
     else if (view === "repeticiones") renderRepeticiones();
@@ -8882,6 +9610,7 @@
     else if (view === "confer") renderConFer();
     else if (view === "inbox") renderInbox();
     else if (view === "tiempolibre") renderTiempoLibre();
+    else if (view === "semana") renderSemana();
     else if (view === "busqueda") {
       renderBusqueda();
       // Se entra listo para escribir (lo buscado antes se queda)
@@ -8901,6 +9630,7 @@
         frame.setAttribute("src", frame.dataset.src);
     } else if (view === "planificacion") {
       planListadoSemana = 0; // el Listado se abre siempre por la de ahora
+      agendaIrAHoy = true; // la Agenda, con el día de hoy a la vista
       renderPlanObjetivos();
     } else if (view === "proyectos" || enSeccionObjetivos(view)) {
       // Sin id en el hash se entra por el índice; con él, al proyecto, o al
@@ -9113,7 +9843,7 @@
   // Vistas que cuelgan del botón "Tareas": con cualquiera de ellas abierta, el
   // resaltado de la barra va ahí, porque ninguna tiene botón propio.
   const TAREAS_MENU_VIEWS = [
-    "tiempolibre",
+    "semana",
     "espera",
     "inbox",
     "tareas",
@@ -9141,7 +9871,11 @@
         active =
           menuId === "tareas-menu" &&
           TAREAS_MENU_VIEWS.indexOf(currentView) !== -1;
-      else active = b.dataset.view === currentView;
+      // "Agenda" lleva a Planificación (por su pestaña Agenda)
+      else
+        active =
+          b.dataset.view === currentView ||
+          (b.dataset.view === "agenda" && currentView === "planificacion");
       b.classList.toggle("is-active", active);
     });
   }
@@ -9243,6 +9977,9 @@
     inbox: "El tipo se elige después, al abrir la tarea.",
   };
   let fabTypeValue = "tareas"; // elegido en el paso 1
+  // Día de la Agenda desde el que se abre (ISO), o null: la tarea viene con su
+  // fecha puesta, y no se ofrecen Inbox ni Rutina, que no llevan fecha
+  let fabDia = null;
 
   // Campos visibles según el tipo y el modo de fecha elegidos
   function renderFabFields() {
@@ -9260,7 +9997,14 @@
 
   // Paso 1: elegir tipo
   function fabShowTypeStep() {
-    fabTitle.textContent = "¿Qué quieres crear?";
+    fabTitle.textContent = fabDia
+      ? "¿Qué quieres crear para el " +
+        AGENDA_DAYS.find((d) => d.day === dowOf(fabDia)).name.toLowerCase() +
+        "?"
+      : "¿Qué quieres crear?";
+    fabStepType.querySelectorAll(".fab-choice").forEach((b) => {
+      b.hidden = !!fabDia && !!FAB_HINTS[b.dataset.create];
+    });
     fabStepType.hidden = false;
     fabForm.hidden = true;
   }
@@ -9270,7 +10014,8 @@
     fabTypeValue = type;
     fabTitle.textContent = FAB_TITLES[type] || "Crear";
     fabForm.reset();
-    fabDateMode.value = "none";
+    fabDateMode.value = fabDia ? "on" : "none";
+    if (fabDia) fabDateStart.value = fabDia;
     llenarSelectProyecto(fabProject, ""); // los proyectos cambian
     renderFabFields();
     fabStepType.hidden = true;
@@ -9280,12 +10025,20 @@
   }
 
   function openFab() {
+    fabDia = null;
+    fabShowTypeStep();
+    fabOverlay.hidden = false;
+  }
+  // "Nueva tarea" de un día de la Agenda: el mismo modal, con esa fecha
+  function openFabEnDia(iso) {
+    fabDia = iso;
     fabShowTypeStep();
     fabOverlay.hidden = false;
   }
   // El ＋ de la cabecera de una lista: el mismo modal, ya en el paso 2 con
   // el tipo de esa lista (el ‹ sigue llevando a elegir otro tipo)
   function openFabCon(type) {
+    fabDia = null;
     fabOverlay.hidden = false;
     fabShowFormStep(type);
   }
@@ -11920,11 +12673,28 @@
 
   // Pinta la lista de un día y habilita el arrastre. `from` es la pestaña que
   // la pinta ("hoy" / "agenda"), para refrescar solo la otra al soltar.
-  function renderDayList(ul, dow, entries, from) {
+  // `todos` (opcional): los ids de todo el día, si `entries` es solo una parte
+  // (en la Agenda, las tareas en su columna y las rutinas en su modal).
+  function renderDayList(ul, dow, entries, from, todos) {
     entries.forEach((e) => ul.appendChild(dayEntryEl(e, from)));
     enableReorder(ul, "day-item", null, null, "day-handle", (ids) =>
-      setDayOrder(dow, ids, from)
+      setDayOrder(dow, todos ? mezclarDayOrder(dow, ids, todos) : ids, from)
     );
+  }
+
+  // El orden del día con `ids` (una parte) recolocados entre sí, en los
+  // puestos que ya ocupaban: el resto no se mueve
+  function mezclarDayOrder(dow, ids, todos) {
+    const deHoy = dow === dowOf(todayISO()); // Hoy guarda ahí también los suyos
+    const base = (dayOrder[String(dow)] || []).filter(
+      (id) => deHoy || todos.indexOf(id) !== -1
+    );
+    todos.forEach((id) => {
+      if (base.indexOf(id) === -1) base.push(id);
+    });
+    const mios = new Set(ids);
+    let i = 0;
+    return base.map((id) => (mios.has(id) ? ids[i++] : id));
   }
 
   function setDayOrder(dow, ids, from) {
@@ -11942,14 +12712,6 @@
   function agendaShortDate(iso) {
     const p = iso.split("-").map(Number);
     return p[2] + " " + mesCorto(iso); // "4 ago", sin año: ya lo da la semana
-  }
-
-  function addAgenda(day, text) {
-    const trimmed = text.trim();
-    if (!trimmed) return;
-    agenda.push({ id: newId(), text: trimmed, day: day, done: false });
-    saveAgenda();
-    renderAgenda();
   }
 
   function deleteAgenda(id) {
@@ -12013,27 +12775,165 @@
     return li;
   }
 
+  /* ---------- Eventos del calendario de iOS ----------
+     Un atajo del iPhone lee los eventos y los deja en
+     `recordatorios/calendarioIOS`: {actualizado, eventos}. `eventos` es un
+     texto, una línea por evento:
+       inicio;fin;todo el día;calendario;título
+     con las fechas como 2026-12-17T10:30 y "todo el día" como lo diga iOS (Sí /
+     No). El título va el último: puede llevar ";". En la Agenda salen en su
+     día, de solo lectura. */
+  var calIOS = { actualizado: "", eventos: [] };
+
+  function calIOSLeer(raw) {
+    const iso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+    const eventos = [];
+    String((raw && raw.eventos) || "")
+      .split(/\r?\n/)
+      .forEach((linea) => {
+        const p = linea.split(";");
+        if (p.length < 5) return;
+        const inicio = p[0].trim();
+        if (!iso.test(inicio)) return;
+        const fin = iso.test(p[1].trim()) ? p[1].trim() : inicio;
+        const desde = inicio.slice(0, 10);
+        let hasta = fin.slice(0, 10);
+        // Acabar a las 0:00 es acabar el día anterior
+        if (hasta > desde && fin.slice(11, 16) === "00:00")
+          hasta = addDaysISO(hasta, -1);
+        eventos.push({
+          desde: desde,
+          hasta: hasta < desde ? desde : hasta,
+          hora: inicio.slice(11, 16),
+          horaFin: fin.slice(11, 16),
+          todoElDia: /^(s[ií]|yes|true|1)$/i.test(p[2].trim()),
+          calendario: p[3].trim(),
+          titulo: p.slice(4).join(";").trim() || "Sin título",
+        });
+      });
+    const act = String((raw && raw.actualizado) || "").trim();
+    return { actualizado: iso.test(act) ? act : "", eventos: eventos };
+  }
+
+  // Los de un día: primero los de todo el día y luego por hora. Uno de varios
+  // días sale en todos, con la hora solo en el primero (la de inicio) y en el
+  // último (la de fin).
+  function calIOSHora(e, iso) {
+    if (e.todoElDia) return "Todo el día";
+    if (e.desde === e.hasta)
+      return e.hora === e.horaFin ? e.hora : e.hora + " – " + e.horaFin;
+    if (iso === e.desde) return "Desde las " + e.hora;
+    if (iso === e.hasta && e.horaFin !== "00:00") return "Hasta las " + e.horaFin;
+    return "Todo el día";
+  }
+
+  function calIOSDe(iso) {
+    const orden = (e) =>
+      calIOSHora(e, iso) === "Todo el día" ? "" : iso === e.desde ? e.hora : "00:00";
+    return calIOS.eventos
+      .filter((e) => e.desde <= iso && iso <= e.hasta)
+      .sort((a, b) => orden(a).localeCompare(orden(b)));
+  }
+
+  function calIOSListaEl(eventos, iso) {
+    const ul = document.createElement("ul");
+    ul.className = "agenda-eventos";
+    ul.setAttribute("aria-label", "Eventos del calendario");
+    eventos.forEach((e) => {
+      const li = document.createElement("li");
+      li.className = "agenda-evento";
+      if (e.calendario) li.title = "Calendario: " + e.calendario;
+      const hora = document.createElement("span");
+      hora.className = "agenda-evento-hora";
+      hora.textContent = calIOSHora(e, iso);
+      li.append(hora, e.titulo);
+      ul.appendChild(li);
+    });
+    return ul;
+  }
+
+  // "Calendario de iOS actualizado hoy a las 8:00", para notar si el atajo
+  // deja de ejecutarse
+  function pintarCalIOSFecha() {
+    const el = document.getElementById("agenda-calendario");
+    const act = calIOS.actualizado;
+    el.hidden = !act;
+    if (!act) return;
+    el.textContent =
+      "Calendario de iOS actualizado " +
+      (act.slice(0, 10) === todayISO() || act.slice(0, 10) === addDaysISO(todayISO(), -1)
+        ? ""
+        : "el ") +
+      formatDateRel(act.slice(0, 10)) +
+      " a las " +
+      act.slice(11, 16);
+  }
+
+  // Al entrar en la Agenda, si las columnas no caben, se deja la de hoy a la
+  // vista. En cuanto se pinta con la vista delante, se apaga.
+  let agendaIrAHoy = false;
+
+  // Días plegados de la Agenda (solo en móvil, donde van uno debajo de otro).
+  // Valen para la semana en la que se plegaron: con la semana nueva (de
+  // domingo a lunes) todos vuelven a salir desplegados. Solo en este
+  // dispositivo (localStorage): `{lunes, dias: [1..7]}`.
+  const AGENDA_PLEGADOS_KEY = "recordatorios-agenda-plegados";
+  function agendaPlegados() {
+    try {
+      const g = JSON.parse(localStorage.getItem(AGENDA_PLEGADOS_KEY) || "null");
+      if (g && g.lunes === agendaWeekStart() && Array.isArray(g.dias))
+        return g.dias;
+    } catch (e) {
+      /* lo guardado no se lee: todos desplegados */
+    }
+    return [];
+  }
+  function toggleAgendaPlegado(dow) {
+    const dias = agendaPlegados();
+    const i = dias.indexOf(dow);
+    if (i === -1) dias.push(dow);
+    else dias.splice(i, 1);
+    try {
+      localStorage.setItem(
+        AGENDA_PLEGADOS_KEY,
+        JSON.stringify({ lunes: agendaWeekStart(), dias })
+      );
+    } catch (e) {
+      /* sin localStorage: el plegado dura hasta repintar */
+    }
+  }
+
   function renderAgenda() {
     if (!agendaSectionsEl) return;
-    // Al repintar (p. ej. tras añadir) se recrea el DOM: hay que devolver el
-    // foco al campo de añadir del día en el que se estaba escribiendo.
-    const active = document.activeElement;
-    const focusDay =
-      active && active.classList.contains("agenda-add-input")
-        ? active.dataset.day
-        : null;
+    const scrollX = agendaSectionsEl.scrollLeft; // repintar lo pondría a 0
     const today = dowOf(todayISO());
     const monday = agendaWeekStart();
+    pintarCalIOSFecha();
+    const plegados = agendaPlegados();
 
     agendaSectionsEl.innerHTML = "";
     AGENDA_DAYS.forEach((d, i) => {
       const iso = addDaysISO(monday, i); // fecha real de ese día esta semana
       const wrap = document.createElement("section");
-      wrap.className = "agenda-section" + (d.day === today ? " is-today" : "");
+      wrap.className =
+        "agenda-section" +
+        (d.day === today ? " is-today" : "") +
+        (plegados.indexOf(d.day) !== -1 ? " is-plegado" : "");
 
+      // En móvil el título pliega y despliega el día (en escritorio, con
+      // las columnas, no: el triángulo no se ve y el toque no hace nada)
       const title = document.createElement("h2");
       title.className = "agenda-title";
-      title.textContent = d.name;
+      const chev = document.createElement("span");
+      chev.className = "agenda-chevron";
+      chev.setAttribute("aria-hidden", "true");
+      chev.textContent = "▼";
+      title.append(chev, d.name);
+      title.addEventListener("click", () => {
+        if (!window.matchMedia("(max-width: 767px)").matches) return;
+        toggleAgendaPlegado(d.day);
+        wrap.classList.toggle("is-plegado");
+      });
       const date = document.createElement("span");
       date.className = "agenda-date";
       date.textContent = agendaShortDate(iso);
@@ -12046,64 +12946,321 @@
       }
       wrap.appendChild(title);
 
+      // Las rutinas de ese día no van en la lista: se ven en su modal
+      const dia = agendaDia(d.day, iso);
+      if (dia.numRutinas) {
+        const ver = document.createElement("button");
+        ver.type = "button";
+        ver.className = "agenda-rutinas-btn";
+        const num = document.createElement("span");
+        num.className = "agenda-rutinas-num";
+        num.textContent = dia.numHechas + "/" + dia.numRutinas;
+        num.title = "Hechas del total";
+        ver.append("Ver rutinas", num);
+        ver.addEventListener("click", () => openAgendaRutinas(d.day, iso));
+        wrap.appendChild(ver);
+      } else {
+        // Sin rutinas, un texto que ocupa lo mismo que el botón: las tareas
+        // empiezan a la misma altura en todos los días
+        const sin = document.createElement("div");
+        sin.className = "agenda-rutinas-btn is-vacio";
+        sin.textContent = "No hay rutinas";
+        wrap.appendChild(sin);
+      }
+
+      // Los eventos del calendario de iOS de ese día
+      const eventos = calIOSDe(iso);
+      if (eventos.length) wrap.appendChild(calIOSListaEl(eventos, iso));
+
       // Tareas de Agenda de ese día + tareas, compras y recados con fecha
-      // exacta en ese día de la semana en curso + las rutinas que tocan ese
-      // día + las de App lactancia y App tareas con ese día propio, en el
-      // orden manual común con Hoy.
+      // exacta en ese día de la semana en curso, en el orden manual común con
+      // Hoy.
       const ul = document.createElement("ul");
       ul.className = "task-list";
       wrap.appendChild(ul);
-      const rutinas = agendaRutinasFor(iso);
-      const extra = rutinas.copias.concat(agendaExternasFor(iso));
-      renderDayList(ul, d.day, dayEntries(d.day, iso, extra), "agenda");
-      // Las rutinas que aún no tienen tarea van al final: no se completan ni se
-      // reordenan (su id no es el de ninguna tarea), solo anuncian lo que toca.
-      rutinas.previas.forEach((p) =>
-        ul.appendChild(agendaRutinaPreviaEl(p, iso))
-      );
-      // Y lo que App tareas creará los días que aún no han llegado
-      agendaAtPreviasFor(iso).forEach((t) =>
-        ul.appendChild(agendaAtPreviaEl(t, iso))
-      );
+      renderDayList(ul, d.day, dia.tareas, "agenda", dia.ids);
 
-      const form = document.createElement("form");
-      form.className = "new-task agenda-add-form";
-      form.autocomplete = "off";
-      const addInput = document.createElement("input");
-      addInput.type = "text";
-      addInput.className = "task-input agenda-add-input";
-      addInput.dataset.day = d.day;
-      addInput.maxLength = 500;
-      addInput.placeholder = "Añadir a " + d.name + "…";
-      addInput.setAttribute("aria-label", "Nueva tarea de " + d.name);
-      const addBtn = document.createElement("button");
-      addBtn.type = "submit";
-      addBtn.className = "add-btn";
-      addBtn.textContent = "+";
-      addBtn.setAttribute("aria-label", "Añadir");
-      form.append(addInput, addBtn);
-      form.addEventListener("submit", (e) => {
-        e.preventDefault();
-        const value = addInput.value;
-        addInput.value = "";
-        addAgenda(d.day, value);
-        const fresh = agendaSectionsEl.querySelector(
-          '.agenda-add-input[data-day="' + d.day + '"]'
-        );
-        if (fresh) fresh.focus();
-      });
-      wrap.appendChild(form);
+      // Crear una con el formulario completo, o traer una de las listas, en
+      // este día (en uno ya pasado, no). Al pie de la columna
+      if (iso >= todayISO()) {
+        const pie = document.createElement("div");
+        pie.className = "agenda-pie";
+        const nueva = document.createElement("button");
+        nueva.type = "button";
+        nueva.className = "agenda-asignar-btn";
+        nueva.textContent = "Nueva tarea";
+        nueva.title = "Crear una tarea para el " + d.name.toLowerCase();
+        nueva.addEventListener("click", () => openFabEnDia(iso));
+        pie.appendChild(nueva);
+
+        const asignar = document.createElement("button");
+        asignar.type = "button";
+        asignar.className = "agenda-asignar-btn";
+        asignar.textContent = "Asignar tarea";
+        asignar.title = "Asignar a " + d.name + " una tarea de tus listas";
+        asignar.addEventListener("click", () => openAgendaAsignar(d.day, iso));
+        pie.appendChild(asignar);
+        wrap.appendChild(pie);
+      }
 
       agendaSectionsEl.appendChild(wrap);
     });
 
-    if (focusDay) {
-      const el = agendaSectionsEl.querySelector(
-        '.agenda-add-input[data-day="' + focusDay + '"]'
-      );
-      if (el) el.focus();
+    agendaSectionsEl.scrollLeft = scrollX;
+    const hoyEl = agendaSectionsEl.querySelector(".is-today");
+    if (agendaIrAHoy && hoyEl && agendaSectionsEl.clientWidth) {
+      agendaIrAHoy = false;
+      const cont = agendaSectionsEl.getBoundingClientRect();
+      const col = hoyEl.getBoundingClientRect();
+      agendaSectionsEl.scrollLeft +=
+        col.left - cont.left - (cont.width - col.width) / 2;
     }
+
+    renderAgendaRutinas(); // los modales, si están abiertos
+    renderAgendaAsignar();
   }
+
+  /* ---------- Asignar a un día una tarea de las listas ----------
+     "Asignar tarea", al final de cada día de la Agenda: un modal con las
+     pendientes de las seis listas, agrupadas y con buscador. Tocar una le pone
+     la fecha "En fecha" de ese día (lo mismo que en su panel), y el modal sigue
+     abierto para asignar más. */
+  var agendaAsignarDe = null; // {dow, iso} del día abierto, o null
+
+  function openAgendaAsignar(dow, iso) {
+    agendaAsignarDe = { dow: dow, iso: iso };
+    const buscar = document.getElementById("agenda-asignar-search");
+    buscar.value = "";
+    document.getElementById("agenda-asignar-hecho").hidden = true;
+    document.getElementById("agenda-asignar-overlay").hidden = false;
+    renderAgendaAsignar();
+    document.getElementById("agenda-asignar-list").scrollTop = 0;
+    buscar.focus();
+  }
+
+  function closeAgendaAsignar() {
+    agendaAsignarDe = null;
+    document.getElementById("agenda-asignar-overlay").hidden = true;
+  }
+
+  // ¿Se puede asignar a ese día? No las que ya están en él ni las que no toca
+  // hacer: en espera a mano, o retenidas por su proyecto (bloqueadas, en
+  // espera, descartadas o de uno parado), que no saldrían en la Agenda
+  function agendaAsignable(t, iso) {
+    return (
+      !t.done &&
+      !t.enEspera &&
+      !isTaskOnHold(t) &&
+      !isTaskProyectoParado(t) &&
+      !(t.dateMode === "on" && t.dateStart === iso)
+    );
+  }
+
+  // La fecha que ya tiene una tarea ("" si ninguna)
+  function agendaFechaDe(t) {
+    const ini = t.dateStart ? formatDateRel(t.dateStart) : "";
+    const fin = t.dateEnd ? formatDateRel(t.dateEnd) : "";
+    if (t.dateMode === "on" && ini) return "📅 " + ini;
+    if (t.dateMode === "from" && ini) return "A partir de " + ini;
+    if (t.dateMode === "before" && ini) return "Antes de " + ini;
+    if (t.dateMode === "between" && (ini || fin))
+      return "Entre " + (ini || "…") + " y " + (fin || "…");
+    return "";
+  }
+
+  function asignarADia(t) {
+    const { dow, iso } = agendaAsignarDe;
+    const entry = findTaskEntry(t.id);
+    if (!entry) return;
+    // Un plazo o un "a partir de" se perdería: se pregunta antes
+    const antes = agendaFechaDe(t);
+    if (
+      antes &&
+      t.dateMode !== "on" &&
+      !confirm(
+        "«" + t.text + "» ya tiene una fecha: " + antes +
+          ". Se cambiará por la de este día. ¿Continuar?"
+      )
+    )
+      return;
+    t.dateMode = "on";
+    t.dateStart = iso;
+    delete t.dateEnd;
+    entry.ctx.save();
+    const hecho = document.getElementById("agenda-asignar-hecho");
+    hecho.textContent =
+      "✓ «" + t.text + "» asignada al " +
+      AGENDA_DAYS.find((d) => d.day === dow).name.toLowerCase();
+    hecho.hidden = false;
+    renderAllLists(); // repinta la Agenda y, con ella, este modal
+  }
+
+  function renderAgendaAsignar() {
+    if (!agendaAsignarDe) return;
+    const { dow, iso } = agendaAsignarDe;
+    document.getElementById("agenda-asignar-title").textContent =
+      "Asignar una tarea · " +
+      AGENDA_DAYS.find((d) => d.day === dow).name +
+      ", " +
+      agendaShortDate(iso);
+    const palabras = textoBuscable(
+      document.getElementById("agenda-asignar-search").value
+    )
+      .split(/\s+/)
+      .filter(Boolean);
+    const ul = document.getElementById("agenda-asignar-list");
+    const scroll = ul.scrollTop;
+    ul.innerHTML = "";
+    COMP_LISTAS.forEach((lista) => {
+      const suyas = lista
+        .items()
+        .filter((t) => agendaAsignable(t, iso))
+        .filter((t) => busquedaCoincide(t.text, palabras));
+      if (!suyas.length) return;
+      const cab = document.createElement("li");
+      cab.className = "agenda-asignar-lista";
+      cab.textContent = lista.name;
+      ul.appendChild(cab);
+      suyas.forEach((t) => {
+        const li = document.createElement("li");
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "objetivo-pick-item";
+        const nombre = document.createElement("span");
+        nombre.className = "objetivo-pick-nombre";
+        nombre.textContent = t.text;
+        const project = taskProjectOf(t);
+        const fecha = agendaFechaDe(t);
+        if (project || fecha) {
+          const byline = document.createElement("span");
+          byline.className = "agenda-asignar-byline";
+          if (project) {
+            const p = document.createElement("span");
+            p.textContent = project.text;
+            pintarProyectoCat(p, project);
+            byline.appendChild(p);
+          }
+          if (fecha) byline.append((project ? " · " : "") + fecha);
+          nombre.appendChild(byline);
+        }
+        b.appendChild(nombre);
+        b.addEventListener("click", () => asignarADia(t));
+        li.appendChild(b);
+        ul.appendChild(li);
+      });
+    });
+    ul.scrollTop = scroll;
+    const vacio = document.getElementById("agenda-asignar-empty");
+    vacio.hidden = !!ul.children.length;
+    vacio.textContent = palabras.length
+      ? "Ninguna tarea coincide."
+      : "No hay tareas pendientes que asignar.";
+  }
+
+  document
+    .getElementById("agenda-asignar-search")
+    .addEventListener("input", renderAgendaAsignar);
+  document
+    .getElementById("agenda-asignar-close")
+    .addEventListener("click", closeAgendaAsignar);
+  document
+    .getElementById("agenda-asignar-overlay")
+    .addEventListener("click", (e) => {
+      if (e.target === e.currentTarget) closeAgendaAsignar();
+    });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && agendaAsignarDe) closeAgendaAsignar();
+  });
+
+  /* ---------- Rutinas de un día de la Agenda ("Ver rutinas") ----------
+     En la columna van solo las tareas; las rutinas de ese día (las nuestras y
+     las de App lactancia y App tareas, también las que aún no han nacido) se
+     ven en un modal, con las mismas filas. Comparten el orden del día. */
+  function agendaDia(dow, iso) {
+    const rutinas = agendaRutinasFor(iso);
+    const atPrevias = agendaAtPreviasFor(iso);
+    const todo = dayEntries(
+      dow,
+      iso,
+      rutinas.copias.concat(agendaExternasFor(iso))
+    );
+    const esRutina = (e) =>
+      !!e.task && !!(e.task.sourcePlannedId || e.task._lact || e.task._at);
+    const suyas = todo.filter(esRutina);
+    return {
+      ids: todo.map((e) => e.id),
+      tareas: todo.filter((e) => !esRutina(e)),
+      rutinas: suyas,
+      previas: rutinas.previas,
+      atPrevias: atPrevias,
+      numRutinas: suyas.length + rutinas.previas.length + atPrevias.length,
+      numHechas: suyas.filter(dayEntryDone).length,
+    };
+  }
+
+  var agendaRutinasDe = null; // {dow, iso} del día abierto, o null
+
+  function openAgendaRutinas(dow, iso) {
+    agendaRutinasDe = { dow: dow, iso: iso };
+    document.getElementById("agenda-rutinas-overlay").hidden = false;
+    renderAgendaRutinas();
+  }
+
+  function closeAgendaRutinas() {
+    agendaRutinasDe = null;
+    document.getElementById("agenda-rutinas-overlay").hidden = true;
+  }
+
+  function renderAgendaRutinas() {
+    if (!agendaRutinasDe) return;
+    const { dow, iso } = agendaRutinasDe;
+    const dia = agendaDia(dow, iso);
+    if (!dia.numRutinas) {
+      closeAgendaRutinas();
+      return;
+    }
+    document.getElementById("agenda-rutinas-title").textContent =
+      "Rutinas · " +
+      AGENDA_DAYS.find((d) => d.day === dow).name +
+      ", " +
+      agendaShortDate(iso);
+    // Lista nueva cada vez: el arrastre se engancha a ella
+    const vieja = document.getElementById("agenda-rutinas-list");
+    const ul = vieja.cloneNode(false);
+    vieja.replaceWith(ul);
+    renderDayList(ul, dow, dia.rutinas, "agenda", dia.ids);
+    // Las rutinas que aún no tienen tarea van al final: no se completan ni se
+    // reordenan (su id no es el de ninguna tarea), solo anuncian lo que toca.
+    dia.previas.forEach((p) => ul.appendChild(agendaRutinaPreviaEl(p, iso)));
+    // Y lo que App tareas creará los días que aún no han llegado
+    dia.atPrevias.forEach((t) => ul.appendChild(agendaAtPreviaEl(t, iso)));
+  }
+
+  document
+    .getElementById("agenda-rutinas-close")
+    .addEventListener("click", closeAgendaRutinas);
+  document
+    .getElementById("agenda-rutinas-overlay")
+    .addEventListener("click", (e) => {
+      if (e.target === e.currentTarget) closeAgendaRutinas();
+    });
+  // Escape lo cierra, salvo con algo abierto encima (el panel de una tarea u
+  // otro modal), que se cierra primero. En captura, para mirarlo antes de que
+  // lo cierre su propio listener.
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key !== "Escape" || !agendaRutinasDe || !overlay.hidden) return;
+      if (
+        document.querySelector(
+          ".fab-overlay:not([hidden]):not(#agenda-rutinas-overlay)"
+        )
+      )
+        return;
+      closeAgendaRutinas();
+    },
+    true
+  );
 
   /* ---------- Ajustes de una tarea de la Agenda ---------- */
   const agendaDetailOverlay = document.getElementById("agenda-detail-overlay");
@@ -12265,6 +13422,7 @@
     setProyectoEstado(nuevo, x.estado);
     if (x.plazo && x.plazo !== PROYECTO_PLAZO_DEF) nuevo.plazo = x.plazo;
     if (x.desorden) nuevo.desorden = true;
+    if (x.cola) setProyectoCola(nuevo, true); // la última de la cola
     proyectos.push(nuevo);
     saveProyectos();
     renderProyectos();
@@ -12355,6 +13513,7 @@
     // Las personalizadas filtran por proyecto y objetivo (su número ya lo
     // repinta `updateNavCounts`)
     renderPersonal();
+    renderSemana(); // sigue a los proyectos, los objetivos y sus periodos
     renderPlanObjetivos(); // y en el calendario de Planificación
     // El título de la pestaña sigue a si hay un objetivo abierto
     if (currentView === "proyectos" || enSeccionObjetivos())
@@ -12383,6 +13542,24 @@
   // `vuelta` (opcional): el objetivo desde cuyo diagrama se entra, al que
   // vuelve su "‹"
   function openProyectoTasks(id, vuelta) {
+    // Con pestañas (escritorio), en la suya o en una nueva
+    const vueltaPagina =
+      objetivoPagina === "lista" ||
+      objetivoPagina === "tareas" ||
+      objetivoPagina === "espera"
+        ? objetivoPagina
+        : "proyectos";
+    if (
+      abrirEnProPestana(id, null, (t) => {
+        if (vuelta) {
+          t.vuelta = vuelta;
+          t.vueltaPagina = vueltaPagina;
+        }
+      })
+    ) {
+      window.scrollTo(0, 0);
+      return;
+    }
     proyectoOpenId = id;
     objetivoOpenId = null;
     objetivoVuelta = vuelta || null;
@@ -12394,9 +13571,9 @@
         : "proyectos";
     proyectoPagina = proyectoPaginaInicial();
     comentariosAbiertos.clear(); // los comentarios empiezan plegados
-    // Cada proyecto se abre por su diagrama; si lo tiene apagado, por su lista
+    // Cada proyecto se abre por la primera de sus pestañas visibles
     const item = proyectos.find((p) => p.id === id);
-    proyectoTasksTab = proyectoConDiagrama(item) ? "grafo" : "lista";
+    proyectoTasksTab = proyectoVistasVisibles(item)[0];
     clearProyectoSel();
     // El proyecto abierto queda en la URL: al recargar se vuelve a él
     const target = hashProyectos() + "/" + id;
@@ -12414,6 +13591,13 @@
 
   function closeProyectoTasks() {
     const vuelta = objetivoVuelta;
+    // Abierto desde un objetivo: a ese objetivo (en su pestaña); si no, con
+    // pestañas, a la de las listas
+    if (vuelta && objetivos.some((o) => o.id === vuelta) && seccionConPestanas()) {
+      openObjetivoPagina(vuelta, objetivoVueltaPagina);
+      return;
+    }
+    if (volverAProPestanaListas()) return;
     objetivoVuelta = null;
     proyectoOpenId = null;
     clearProyectoSel();
@@ -12549,7 +13733,9 @@
     proyectoPlanEl.hidden = !enPlan;
     proyectoBusquedaAddBtn.hidden = !(enBusquedas || enApps);
     proyectoTaskAddBtn.hidden = enBusquedas || enApps || enPlan;
+    proyectoVistasWrap.hidden = enBusquedas || enApps || enPlan;
     if (enBusquedas || enApps || enPlan) {
+      abrirProyectoVistas(false);
       proyectoTasksTabs.hidden = true;
       proyectoTasksList.hidden = true;
       proyectoListadoEl.hidden = true;
@@ -12562,9 +13748,11 @@
       return;
     }
     const entries = proyectoTasks(item.id);
-    // Con el diagrama apagado, su pestaña no sale (quedan Listas y Listado)
-    const conDiagrama = proyectoConDiagrama(item);
-    if (!conDiagrama && proyectoTasksTab === "grafo") proyectoTasksTab = "lista";
+    // Solo las pestañas que se ven en este proyecto; si la de ahora se oculta,
+    // se pasa a la primera
+    const vistas = proyectoVistasVisibles(item);
+    if (vistas.indexOf(proyectoTasksTab) === -1) proyectoTasksTab = vistas[0];
+    pintarProyectoVistas(item);
     proyectoTasksTabs.hidden = false;
     const esGrafo = proyectoTasksTab === "grafo";
     const esListado = proyectoTasksTab === "listado";
@@ -12573,7 +13761,7 @@
       const on = b.dataset.tab === proyectoTasksTab;
       b.classList.toggle("is-active", on);
       b.setAttribute("aria-selected", on ? "true" : "false");
-      if (b.dataset.tab === "grafo") b.hidden = !conDiagrama;
+      b.hidden = vistas.indexOf(b.dataset.tab) === -1;
     });
 
     proyectoTasksList.hidden = esGrafo || esListado;
@@ -12589,6 +13777,57 @@
     else if (esListado) renderProyectoListado(entries);
     else renderProyectoLista(item, entries);
   }
+
+  /* ---------- Mostrar u ocultar las pestañas de vista ----------
+     El 👁️ de la cabecera abre un menú con una casilla por pestaña. Se guarda
+     en el proyecto (`vistasOcultas`). */
+  function abrirProyectoVistas(abrir) {
+    proyectoVistasMenu.hidden = !abrir;
+    proyectoVistasBtn.setAttribute("aria-expanded", abrir ? "true" : "false");
+  }
+
+  function pintarProyectoVistas(item) {
+    const visibles = proyectoVistasVisibles(item);
+    proyectoVistasMenu.innerHTML = "";
+    proyectoVistasOfrecidas(item).forEach((id) => {
+      const on = visibles.indexOf(id) !== -1;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "filtro-opcion";
+      b.dataset.vista = id;
+      b.setAttribute("role", "menuitemcheckbox");
+      b.setAttribute("aria-checked", on ? "true" : "false");
+      b.textContent = PROYECTO_VISTAS.find((v) => v.id === id).name;
+      if (on && visibles.length === 1) {
+        b.disabled = true;
+        b.title = "Tiene que quedar al menos una pestaña visible";
+      }
+      proyectoVistasMenu.appendChild(b);
+    });
+  }
+
+  proyectoVistasBtn.addEventListener("click", () =>
+    abrirProyectoVistas(proyectoVistasMenu.hidden)
+  );
+  // El menú sigue abierto al marcar, para poder cambiar varias
+  proyectoVistasMenu.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-vista]");
+    const item = getProyectoOpen();
+    if (!b || !item) return;
+    toggleProyectoVista(item, b.dataset.vista);
+    saveProyectos();
+    proyectoLinkFrom = null; // por si se oculta el diagrama que se estaba viendo
+    clearProyectoSel();
+    renderProyectoTasks();
+  });
+  document.addEventListener("pointerdown", (e) => {
+    if (!proyectoVistasMenu.hidden && !proyectoVistasWrap.contains(e.target))
+      abrirProyectoVistas(false);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !proyectoVistasMenu.hidden)
+      abrirProyectoVistas(false);
+  });
 
   /* ---------- Vista "Listado" ----------
      Todas las tareas del proyecto con las filas de las listas de Tareas
@@ -13506,6 +14745,18 @@
         '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
         '<path fill="#0364b8" d="M9.6 8.2a6 6 0 0 1 9.9 2.3A4.3 4.3 0 0 1 22 18.6l-8.8-6.2z"/>' +
         '<path fill="#0078d4" d="M6.5 19a4.5 4.5 0 0 1-.6-8.96 5.6 5.6 0 0 1 10.3 1.2A4.1 4.1 0 0 1 19.6 19z"/>' +
+        "</svg>",
+    },
+    {
+      id: "notas",
+      name: "Notas",
+      // La app Notas de Apple: la hoja blanca con su banda amarilla
+      icon:
+        '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+        '<rect x="1.5" y="1.5" width="21" height="21" rx="5" fill="#fff"/>' +
+        '<path fill="#fecb2e" d="M6.5 1.5h11a5 5 0 0 1 5 5V8h-21V6.5a5 5 0 0 1 5-5z"/>' +
+        '<path fill="none" stroke="#b5b5ba" stroke-width="1.3" stroke-linecap="round" d="M5.5 12.2h13M5.5 15.4h13M5.5 18.6h8"/>' +
+        '<rect x="1.5" y="1.5" width="21" height="21" rx="5" fill="none" stroke="#d1d1d6" stroke-width=".8"/>' +
         "</svg>",
     },
   ];
@@ -14519,16 +15770,27 @@
   );
 
   // Pinta una lista de enlaces en `listEl`: logo de su aplicación, título,
-  // abrir en una pestaña nueva y eliminar. La comparten las pestañas "Otras
+  // abrir en una pestaña nueva, editar y eliminar. La comparten las pestañas "Otras
   // aplicaciones" y "Búsquedas" (`campo`: "apps" | "busquedas").
   function pintarEnlaces(listEl, emptyEl, proyecto, campo, alBorrar) {
     if (!listEl) return;
+    // Con uno en la mano no se repinta (se perdería): se hace al soltarlo
+    if (listEl.querySelector(".dragging")) return;
     listEl.innerHTML = "";
     const lista = proyecto ? proyectoEnlaces(proyecto, campo) : [];
     lista.forEach((enlace) => {
       const app = appEnlace(enlace.app);
       const li = document.createElement("li");
       li.className = "apps-item";
+      li.dataset.id = enlace.id;
+
+      // Asa para reordenar arrastrando (ver `conectarOrdenEnlaces`)
+      const asa = document.createElement("span");
+      asa.className = "apps-asa day-handle";
+      asa.textContent = "⠿";
+      asa.title = "Arrastrar para reordenar";
+      asa.setAttribute("aria-hidden", "true");
+      li.appendChild(asa);
 
       // Avatar con el logo de su aplicación (🔗 si no se reconoce)
       const avatar = document.createElement("span");
@@ -14559,6 +15821,17 @@
       abrir.setAttribute("aria-label", etiqueta);
       li.appendChild(abrir);
 
+      const editar = document.createElement("button");
+      editar.type = "button";
+      editar.className = "apps-edit";
+      editar.textContent = "✎";
+      editar.title = "Editar el enlace";
+      editar.setAttribute("aria-label", "Editar el enlace " + enlace.title);
+      editar.addEventListener("click", () =>
+        openProyectoAppNew(campo, enlace.id)
+      );
+      li.appendChild(editar);
+
       const borrar = document.createElement("button");
       borrar.type = "button";
       borrar.className = "apps-del";
@@ -14581,6 +15854,30 @@
     if (emptyEl) emptyEl.hidden = lista.length !== 0;
   }
 
+  // Reordenar una lista de enlaces arrastrando el asa: al soltar, el proyecto
+  // guarda el orden de la pantalla (el orden es el del propio array)
+  function conectarOrdenEnlaces(listEl, campo, repintar) {
+    if (!listEl) return;
+    enableReorder(listEl, "apps-item", null, null, "apps-asa", (ids) => {
+      const proyecto = getProyectoOpen();
+      if (!proyecto) return;
+      // Uno que no esté en pantalla (recién llegado de la nube) va al final
+      const pos = (a) => {
+        const i = ids.indexOf(a.id);
+        return i === -1 ? ids.length : i;
+      };
+      saveEnlaces(
+        proyecto,
+        campo,
+        proyectoEnlaces(proyecto, campo)
+          .slice()
+          .sort((a, b) => pos(a) - pos(b))
+      );
+      repintar();
+    });
+  }
+  conectarOrdenEnlaces(proyectoAppsList, "apps", () => renderProyectoApps());
+
   function renderProyectoApps() {
     pintarEnlaces(
       proyectoAppsList,
@@ -14592,37 +15889,65 @@
     renderProyectosTabs(); // el contador de la pestaña "Otras aplicaciones"
   }
 
-  /* ---------- Modal de un enlace nuevo ----------
+  /* ---------- Modal de un enlace (crear y editar) ----------
      El mismo para "Otras aplicaciones" y para "Búsquedas": cambian el título,
      las aplicaciones que ofrece y la lista donde se guarda. */
   const DESTINOS_ENLACE = {
     apps: {
       titulo: "Nuevo enlace",
-      catalogo: APPS_ENLACE,
+      tituloEditar: "Editar enlace",
+      // ChatGPT se ofrece en las dos pestañas, con la misma entrada
+      catalogo: APPS_ENLACE.concat(
+        APPS_BUSQUEDA.filter((a) => a.id === "chatgpt")
+      ),
       alGuardar: () => renderProyectoApps(),
     },
     busquedas: {
       titulo: "Nueva búsqueda",
+      tituloEditar: "Editar búsqueda",
       catalogo: APPS_BUSQUEDA,
       alGuardar: () => renderProyectoBusquedas(),
     },
   };
   let enlaceNuevoCampo = "apps"; // a qué lista va el enlace que se crea
+  let enlaceEditId = null; // el que se edita (null = uno nuevo)
 
-  function openProyectoAppNew(campo) {
+  // `id` (opcional): el enlace que se edita
+  function openProyectoAppNew(campo, id) {
     if (!getProyectoOpen()) return;
     enlaceNuevoCampo = DESTINOS_ENLACE[campo] ? campo : "apps";
     const destino = DESTINOS_ENLACE[enlaceNuevoCampo];
     proyectoAppsForm.reset();
-    proyectoAppsNewTitle.textContent = destino.titulo;
+    const enlace = id
+      ? proyectoEnlaces(getProyectoOpen(), enlaceNuevoCampo).find(
+          (a) => a.id === id
+        )
+      : null;
+    enlaceEditId = enlace ? enlace.id : null;
+    proyectoAppsNewTitle.textContent = enlace
+      ? destino.tituloEditar
+      : destino.titulo;
+    proyectoAppsForm.querySelector(".fab-submit").textContent = enlace
+      ? "Guardar"
+      : "Crear";
     proyectoAppsApp.innerHTML = "";
-    destino.catalogo.forEach((a) => {
+    // Al editar, también la suya si ya no se ofrece (Notion), para no perderla
+    const suya = enlace && appEnlace(enlace.app);
+    const opciones =
+      suya && !destino.catalogo.some((a) => a.id === suya.id)
+        ? destino.catalogo.concat([suya])
+        : destino.catalogo;
+    opciones.forEach((a) => {
       const opt = document.createElement("option");
       opt.value = a.id;
       opt.textContent = a.name;
       proyectoAppsApp.appendChild(opt);
     });
-    proyectoAppsApp.value = destino.catalogo[0].id;
+    proyectoAppsApp.value = suya ? suya.id : destino.catalogo[0].id;
+    if (enlace) {
+      proyectoAppsTitulo.value = enlace.title || "";
+      proyectoAppsUrl.value = enlace.url || "";
+    }
     proyectoAppsNewOverlay.hidden = false;
     proyectoAppsTitulo.focus();
   }
@@ -14659,15 +15984,16 @@
       return;
     }
     const destino = DESTINOS_ENLACE[enlaceNuevoCampo];
-    const app =
-      destino.catalogo.find((a) => a.id === proyectoAppsApp.value) ||
-      destino.catalogo[0];
+    const app = appEnlace(proyectoAppsApp.value) || destino.catalogo[0];
+    const datos = { title: titulo, url: url, app: app.id };
+    const lista = proyectoEnlaces(proyecto, enlaceNuevoCampo);
     saveEnlaces(
       proyecto,
       enlaceNuevoCampo,
-      proyectoEnlaces(proyecto, enlaceNuevoCampo).concat([
-        { id: newId(), title: titulo, url: url, app: app.id },
-      ])
+      // Editado, se queda en su sitio de la lista
+      enlaceEditId
+        ? lista.map((a) => (a.id === enlaceEditId ? { ...a, ...datos } : a))
+        : lista.concat([{ id: newId(), ...datos }])
     );
     closeProyectoAppNew();
     destino.alGuardar();
@@ -14685,6 +16011,10 @@
   );
   const proyectoBusquedaAddBtn = document.getElementById(
     "proyecto-busqueda-add-btn"
+  );
+
+  conectarOrdenEnlaces(proyectoBusquedasList, "busquedas", () =>
+    renderProyectoBusquedas()
   );
 
   function renderProyectoBusquedas() {
@@ -14986,7 +16316,7 @@
 
   /* ---------- Nueva tarea dentro de un proyecto ----------
      Desde la cabecera nace "Sin empezar"; desde el "+" de una columna de la
-     vista Listas, ya en el estado de esa columna. */
+     vista Tablero, ya en el estado de esa columna. */
   let proyectoTaskEstado = "sin-empezar";
 
   function openProyectoTaskNew(estado) {
@@ -15119,9 +16449,17 @@
     // un objetivo, su "‹" vuelve a ella)
     const main = document.createElement("div");
     main.className = "proyecto-main";
-    main.addEventListener("click", () =>
-      openProyectoTasks(item.id, enListaObjetivo() ? objetivoOpenId : null)
-    );
+    const abrir = () =>
+      openProyectoTasks(item.id, enListaObjetivo() ? objetivoOpenId : null);
+    main.addEventListener("click", abrir);
+    // En la pestaña "En curso", a la izquierda, el avatar del Listado de
+    // Planificación (tocarlo también abre el proyecto)
+    if (proyectosEnPestanaEnCurso()) {
+      const avatar = avatarCardEl("proyecto", item.category);
+      avatar.style.cursor = "pointer";
+      avatar.addEventListener("click", abrir);
+      li.appendChild(avatar);
+    }
     const text = document.createElement("span");
     text.className = "proyecto-text";
     text.textContent = item.text;
@@ -15139,7 +16477,8 @@
       enEmpezados ||
       proyectosComoTodos() ||
       proyectosEnTipo() ||
-      proyectosSel.eje === "espera";
+      proyectosSel.eje === "espera" ||
+      proyectosEnPestanaEnCurso();
     // Agrupando por categoría, la categoría ya la dice su bloque: en su lugar
     // va el estado, en el mismo color neutro que el tipo
     const porCategoria = proyectosAgrupaPorCategoria();
@@ -15158,11 +16497,13 @@
       partes.push(catEl);
     }
     // Agrupando por categoría va el estado en su lugar, detrás de la
-    // subcategoría (si la tiene)... menos en "Empezados", donde todos son del
-    // mismo y no dice nada. En "Todos" por tipo, plazo u objetivo, también,
+    // subcategoría (si la tiene); también en "Empezados", que reúne los En
+    // curso y los Empezados. En "Todos" por tipo, plazo u objetivo, también,
     // detrás de la categoría: el bloque no lo dice (en "Por estado", sí)
+    // En la pestaña En curso, los de la cola (los otros ya lo dice su bloque)
     const estadoEnByline =
-      (porCategoria && !enEmpezados) ||
+      porCategoria ||
+      (proyectosEnPestanaEnCurso() && proyectoEstado(item) !== "encurso") ||
       (proyectosComoTodos() &&
         ["tipo", "plazo", "objetivo"].indexOf(proyectosVistaActual()) !== -1);
     if (estadoEnByline) {
@@ -15171,10 +16512,21 @@
       estadoEl.textContent = proyectoEstadoTexto(item);
       partes.push(estadoEl);
     }
+    // En una pestaña personalizada puede haber apartados entre los demás: lo
+    // dice aquí (por estado, ya lo dice su bloque)
+    const apartado = proyectosSel.eje === "personal" && proyectoEnEspera(item);
+    if (apartado && proyectosVistaActual() !== "estado") {
+      const esperaEl = document.createElement("span");
+      esperaEl.className = "proyecto-estado";
+      esperaEl.textContent = "🕑 En espera";
+      partes.push(esperaEl);
+    }
     // En una pestaña de tipo, el tipo sobra: todos lo son. Y en "Todos" por
-    // tipo, ya lo dice su bloque.
+    // tipo, ya lo dice su bloque. En "En curso", sus pestañas de arriba.
     const tipoNombre =
-      proyectosEnTipo() || proyectosVistaActual() === "tipo"
+      proyectosEnTipo() ||
+      proyectosVistaActual() === "tipo" ||
+      proyectosEnPestanaEnCurso()
       ? ""
       : proyectoTipoNombre(proyectoTipo(item));
     if (tipoNombre) {
@@ -15183,10 +16535,10 @@
       tipoEl.textContent = tipoNombre;
       partes.push(tipoEl);
     }
-    // En la pestaña "En espera", el motivo va en una línea propia, debajo del
+    // En la pestaña "En espera" (y los apartados de una personalizada), el motivo va en una línea propia, debajo del
     // byline (se añade más abajo)
     const motivoEspera =
-      proyectosSel.eje === "espera" && item.esperaMotivo
+      (proyectosSel.eje === "espera" || apartado) && item.esperaMotivo
         ? item.esperaMotivo
         : "";
     // El progreso del proyecto: en "Empezados" y "Todos", texto suelto en el
@@ -15206,15 +16558,15 @@
       if (!enEmpezados) {
         if (prog.total && prog.done === prog.total)
           suelto("Completado", "Todas sus tareas están completadas");
-        else if (!prog.ready && prog.waiting)
+        else if (!apartado && !prog.ready && prog.waiting)
           suelto(
             "En espera",
             "Nada que hacer ahora: sus tareas disponibles están en espera"
           );
       }
       // "✅ hechas/total". Sin tareas no hay progreso que contar: no se
-      // escribe "✅ 0/0"
-      if (prog.total)
+      // escribe "✅ 0/0". En la pestaña "En curso" no sale
+      if (prog.total && !proyectosEnPestanaEnCurso())
         suelto(
           "✅ " + prog.done + "/" + prog.total,
           "Tareas completadas del total"
@@ -15378,12 +16730,6 @@
       : null;
     if (primeraChip) li.insertBefore(ajustes, primeraChip);
     else li.appendChild(ajustes);
-    // Delante del ⚙️, abrirlo en una pestaña nueva de la sección
-    if (seccionConPestanas())
-      li.insertBefore(
-        proPestanaBtn(item.text, () => abrirEnProPestana(item.id)),
-        ajustes
-      );
     // Detrás del ⚙️ y delante de las chips, los 🤔 pensamientos, como en una
     // tarea: cada toque suma uno. A 0 solo se ve al pasar por encima, como el
     // ⚙️. Los completados no lo llevan.
@@ -15391,6 +16737,26 @@
       ajustes.after(
         crearPiensosBtn(item, () => sumarPensamientoProyecto(item.id))
       );
+    // Y detrás, el ⏭️ que lo añade a la cola o lo quita. Fuera de ella, solo
+    // se ve al pasar por encima. Ni los En curso ni los completados lo llevan.
+    if (proyectoPuedeCola(item)) {
+      const enCola = proyectoEnCola(item);
+      const cola = document.createElement("button");
+      cola.type = "button";
+      cola.className = "cola-btn" + (enCola ? " is-on" : "");
+      cola.textContent = "⏭️";
+      cola.title = enCola ? "En la cola · Quitar" : "Añadir a la cola";
+      cola.setAttribute(
+        "aria-label",
+        (enCola ? "Quitar de la cola " : "Añadir a la cola ") + item.text
+      );
+      cola.setAttribute("aria-pressed", enCola ? "true" : "false");
+      cola.addEventListener("click", (e) => {
+        e.stopPropagation(); // no abre el proyecto
+        toggleProyectoCola(item.id);
+      });
+      (li.querySelector(".piensos-btn") || ajustes).after(cola);
+    }
     // En "Todos", las de tipo y "En espera" las chips cierran la fila: 6px más de aire a
     // su derecha (ver `.is-chips-al-final`)
     if (progEnByline && !enEmpezados) li.classList.add("is-chips-al-final");
@@ -15440,7 +16806,7 @@
     // Los apartados ("En espera") solo cuentan en su pestaña
     const activos = proyectos.filter((p) => !proyectoEnEspera(p));
     const cuentaEstado = (id) =>
-      activos.filter((p) => proyectoEstado(p) === id).length;
+      activos.filter((p) => proyectoEnEstadoTab(p, id)).length;
     // Las de tipo, como "Todos", cuentan solo lo que está por hacer (Empezados
     // y Sin empezar): ni los completados ni los apartados, que tienen su
     // pestaña "En espera". Su vista sí los enseña.
@@ -15462,7 +16828,17 @@
     // Cada estado con pestaña propia y, en su sitio, sus duplicadas (con su
     // mismo recuento). Una duplicada sale aunque su original no tenga pestaña:
     // "En curso" no la tiene, y su contenido se ve en "Empezados".
-    const estados = [];
+    // La primera, "En curso": los que están En curso y los de la cola
+    const estados = [
+      {
+        eje: "encurso",
+        id: "encurso",
+        name: "En curso",
+        n: activos.filter(
+          (p) => proyectoEstado(p) === "encurso" || proyectoEnCola(p)
+        ).length,
+      },
+    ];
     PROYECTO_ESTADOS.forEach((e) => {
       if (e.tab !== false)
         estados.push({
@@ -15509,7 +16885,18 @@
   // entre uno y otro)
   function proyectosGrupos() {
     const g = proyectosFiltros();
-    return [g.estados, g.tipos];
+    const grupos = [g.estados, g.tipos];
+    // Las personalizadas, al final, con su número también a 0
+    if (proyectosPersonales.length)
+      grupos.push(
+        proyectosPersonales.map((pt) => ({
+          eje: "personal",
+          id: pt.id,
+          name: pt.name || "Sin nombre",
+          n: proPersonalCuenta(pt),
+        }))
+      );
+    return grupos;
   }
 
   // Categoría del proyecto ("" = Sin categoría, también si ya no existe)
@@ -15530,9 +16917,14 @@
     if (!sel) return false;
     // Los objetivos solo se ven en su sección
     if (sel.eje === "objetivos") return enSeccionObjetivos();
+    if (sel.eje === "personal")
+      return (
+        !proyectosPersonalesCargadas ||
+        proyectosPersonales.some((x) => x.id === sel.id)
+      );
     const grupos = proyectosFiltros();
     const lista =
-      sel.eje === "estado" || sel.eje === "todos" || sel.eje === "espera"
+      ["estado", "todos", "espera", "encurso"].indexOf(sel.eje) !== -1
         ? grupos.estados
         : grupos.tipos;
     return lista.some((f) => f.eje === sel.eje && f.id === sel.id);
@@ -15546,6 +16938,8 @@
       !abierto ||
       proyectosSel.eje === "todos" ||
       proyectosSel.eje === "espera" ||
+      proyectosSel.eje === "encurso" ||
+      proyectosSel.eje === "personal" ||
       proyectosSel.eje === "objetivos"
     )
       return proyectosSel;
@@ -15553,17 +16947,19 @@
       return { eje: "tipo", id: proyectoTipo(abierto) };
     // En una duplicada se queda resaltada ella misma, no la original, mientras
     // el proyecto siga siendo de ese estado
-    const estado = proyectoEstado(abierto);
-    if (estado === proyectosEstadoSel()) return proyectosSel;
-    return { eje: "estado", id: estado };
+    if (proyectoEnEstadoTab(abierto, proyectosEstadoSel())) return proyectosSel;
+    return { eje: "estado", id: proyectoEstado(abierto) };
   }
 
   /* ---------- Pestañas dentro de Proyectos y de Objetivos ----------
      Como las de un navegador, pero dentro de la sección; cada sección tiene
-     las suyas. Sin ninguna no hay barra; el ↗ de una fila crea las dos
-     primeras: la lista desde la que se tocó y lo abierto. Cada una guarda
-     dónde está; lo que se navegue con una delante es suyo. Van en
-     sessionStorage: sobreviven a recargar, no a cerrar la ventana. */
+     las suyas (solo escritorio). Sin nada abierto no hay barra y se navega
+     por las listas. Abrir un proyecto o un objetivo, desde donde sea, lo
+     abre en una pestaña nueva (o va a la suya, si ya la tiene); la primera
+     vez se crean dos: la de las listas, que es siempre la primera y no se
+     cierra, y la de lo abierto. Volver a una lista ("‹ Proyectos", la barra
+     lateral…) lleva a la primera. Van en sessionStorage: sobreviven a
+     recargar, no a cerrar la ventana. */
   const PRO_PESTANAS_KEY = "recordatorios-pestanas";
   const proPestanasEl = document.getElementById("proyectos-pestanas");
   // sección → {lista, activa}. Cada pestaña: {id, view, sel, plazo, proyectoId,
@@ -15599,9 +16995,13 @@
 
   // La sección de ahora, si es de las que llevan pestañas ("" en el resto)
   function seccionConPestanas() {
+    if (window.matchMedia("(max-width: 767px)").matches) return ""; // móvil
     const sec = sectionOfView(currentView);
     return proPestanas[sec] ? sec : "";
   }
+
+  // ¿Enseña un proyecto o un objetivo (y no una lista)?
+  const proPestanaEsCosa = (t) => !!(t && (t.proyectoId || t.objetivoId));
 
   function proPestanaDelante(sec) {
     const c = proPestanas[sec];
@@ -15627,7 +17027,7 @@
       plazo: proyectosPlazoVista,
       proyectoId: proyectoId || null,
       pagina: proyectoPaginaInicial(),
-      tasksTab: !p || proyectoConDiagrama(p) ? "grafo" : "lista",
+      tasksTab: p ? proyectoVistasVisibles(p)[0] : "grafo",
       objetivoId: objetivoId || null,
       objPagina: objetivoPaginaInicial(),
       // Desde la lista de un objetivo, el "‹" del proyecto vuelve a ella
@@ -15721,37 +17121,46 @@
     window.scrollTo(0, t.scroll || 0);
   }
 
-  // El ↗ de una fila. Si lo que abre ya tiene pestaña, se va a ella.
-  function abrirEnProPestana(proyectoId, objetivoId) {
+  // Abre un proyecto o un objetivo en su pestaña: la que ya tenga o una
+  // nueva (la primera vez, con la de las listas delante). `ajustar(t)`
+  // retoca la pestaña nueva antes de cargarla. Devuelve false si no toca
+  // (sin pestañas, en móvil, o si ya es lo que se ve): se abre como siempre.
+  function abrirEnProPestana(proyectoId, objetivoId, ajustar) {
     const sec = seccionConPestanas();
-    if (!sec) return;
+    if (!sec) return false;
     const c = proPestanas[sec];
-    // La lista de ahora, la primera
-    if (!c.lista.length) c.activa = crearProPestana(sec).id;
+    const clave = proPestanaClave(proyectoId, objetivoId);
+    const delante = proPestanaDelante(sec);
+    if (delante && proPestanaClave(delante.proyectoId, delante.objetivoId) === clave)
+      return false;
+    // Sin pestañas, lo que se ve ahora (una lista) pasa a ser la primera
+    if (!c.lista.length) {
+      const lista = crearProPestana(sec);
+      lista.proyectoId = null;
+      lista.objetivoId = null;
+      lista.vuelta = null;
+      c.activa = lista.id;
+    }
     apuntarProPestana();
-    const t =
-      buscarProPestana(sec, proPestanaClave(proyectoId, objetivoId)) ||
-      crearProPestana(sec, proyectoId, objetivoId);
+    let t = buscarProPestana(sec, clave);
+    if (!t) {
+      t = crearProPestana(sec, proyectoId, objetivoId);
+      if (ajustar) ajustar(t);
+    }
     irAProPestana(t.id);
+    return true;
   }
 
-  // El botón: con la clase del ⚙️, se ve igual, solo al pasar por encima, y
-  // tampoco empieza un arrastre
-  function proPestanaBtn(nombre, alAbrir) {
-    const abrir = document.createElement("button");
-    abrir.type = "button";
-    abrir.className = "proyecto-ajustes proyecto-abrir";
-    abrir.innerHTML =
-      '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    abrir.title = "Abrir en una pestaña nueva";
-    abrir.setAttribute("aria-label", "Abrir " + nombre + " en una pestaña nueva");
-    abrir.addEventListener("click", (e) => {
-      e.stopPropagation(); // no lo abre en esta
-      alAbrir();
-    });
-    // Enter y Espacio sobre el botón tampoco (la fila de un objetivo los oye)
-    abrir.addEventListener("keydown", (e) => e.stopPropagation());
-    return abrir;
+  // Volver a una lista desde una pestaña de un proyecto u objetivo: a la
+  // primera (la de las listas). Devuelve false si no hay pestañas.
+  function volverAProPestanaListas() {
+    const sec = seccionConPestanas();
+    if (!sec) return false;
+    const c = proPestanas[sec];
+    const lista = c.lista.find((t) => !proPestanaEsCosa(t));
+    if (!lista || !proPestanaEsCosa(proPestanaDelante(sec))) return false;
+    irAProPestana(lista.id);
+    return true;
   }
 
   // Quita una (sin pintar). Si era la de delante, pasa a la de su izquierda;
@@ -15799,22 +17208,50 @@
     );
   }
 
-  // Al entrar en la sección por la URL o desde otra (`activateView`)
+  // Al entrar en la sección por la URL o desde otra (`activateView`), que ya
+  // ha dejado el estado en lo que se pide
   function entrarEnProPestana(proyectoId, objetivoId, desdeFuera) {
     const sec = seccionConPestanas();
-    const t = proPestanaDelante(sec);
-    if (!t) return;
+    if (!sec) return;
+    const c = proPestanas[sec];
     const clave = proPestanaClave(proyectoId, objetivoId);
-    if (!clave || proPestanaClave(t.proyectoId, t.objetivoId) === clave) {
-      // De vuelta a la sección: la pestaña, como se dejó
+    const t = proPestanaDelante(sec);
+    if (!t) {
+      // Sin pestañas: una lista se ve como siempre; un proyecto u objetivo
+      // estrena las dos (la de las listas, con la vista de ahora)
+      if (!clave) return;
+      const lista = crearProPestana(sec);
+      lista.proyectoId = null;
+      lista.objetivoId = null;
+      lista.vuelta = null;
+      c.activa = lista.id;
+      cargarProPestana(crearProPestana(sec, proyectoId, objetivoId));
+      return;
+    }
+    if (!clave) {
+      if (desdeFuera) {
+        // De vuelta a la sección: la pestaña, como se dejó
+        cargarProPestana(t);
+        return;
+      }
+      // Una lista pedida con un proyecto u objetivo delante: en la primera,
+      // con la vista que se ha pedido
+      if (proPestanaEsCosa(t)) {
+        const lista = c.lista.find((x) => !proPestanaEsCosa(x));
+        if (lista) {
+          if (sectionOfView(currentView) === sec) lista.view = currentView;
+          cargarProPestana(lista);
+        }
+      }
+      return;
+    }
+    if (proPestanaClave(t.proyectoId, t.objetivoId) === clave) {
       if (desdeFuera) cargarProPestana(t);
       return;
     }
-    const otra = buscarProPestana(sec, clave);
-    if (otra) cargarProPestana(otra);
-    // Abierto desde fuera: en una nueva, para no pisar la que hubiera
-    else if (desdeFuera)
-      cargarProPestana(crearProPestana(sec, proyectoId, objetivoId));
+    cargarProPestana(
+      buscarProPestana(sec, clave) || crearProPestana(sec, proyectoId, objetivoId)
+    );
   }
 
   const OBJETIVOS_VISTA_NOMBRE = {
@@ -15870,6 +17307,7 @@
       id: t.id,
       texto: proPestanaTexto(t),
       on: t.id === c.activa,
+      fija: !proPestanaEsCosa(t), // la de las listas no se cierra
     }));
     // Sin cambios no se toca: se llega aquí con cada repintado
     const firma = JSON.stringify(datos);
@@ -15893,7 +17331,8 @@
       x.title = "Cerrar pestaña";
       x.setAttribute("aria-label", "Cerrar la pestaña " + d.texto);
       x.addEventListener("click", () => cerrarProPestana(d.id));
-      caja.append(ir, x);
+      caja.append(ir);
+      if (!d.fija) caja.appendChild(x);
       proPestanasEl.appendChild(caja);
       if (d.on && !proPestanasEl.hidden)
         caja.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -15925,10 +17364,18 @@
           tab.dataset.id = f.id;
           tab.setAttribute("role", "tab");
           tab.setAttribute("aria-selected", on ? "true" : "false");
-          tab.textContent = f.name + (f.n ? " (" + f.n + ")" : "");
+          tab.textContent =
+            f.name + (f.n || f.eje === "personal" ? " (" + f.n + ")" : "");
           proyectosTabsEl.appendChild(tab);
         });
       });
+      // "+ Nueva pestaña", una personalizada
+      const nueva = document.createElement("button");
+      nueva.type = "button";
+      nueva.className = "task-tab";
+      nueva.textContent = "+ Nueva pestaña";
+      nueva.addEventListener("click", () => openProPersonal(null));
+      proyectosTabsEl.appendChild(nueva);
     }
 
     // Dentro de un proyecto, la barra lateral es la suya: arriba, "‹ Proyectos"
@@ -16023,12 +17470,8 @@
       });
     } else if (proyectosNavItemsEl && abierto) {
       proyectosNavItemsEl.innerHTML = "";
-      const volver = document.createElement("button");
-      volver.type = "button";
-      volver.className = "detail-close app-nav-back";
-      volver.textContent = volverDeProyectoTexto();
-      volver.addEventListener("click", closeProyectoTasks);
-      proyectosNavItemsEl.append(volver);
+      // Sin botón de volver ("‹ Proyectos", "‹ Objetivos", "‹ Objetivo"): se
+      // navega por la barra de pestañas.
       // Sus pestañas: "Plan de proyecto", un divisor, "Tareas" (el diagrama y
       // las listas), "Búsquedas" y "Otras aplicaciones". Estas tres llevan su contador, como las
       // listas del rail: Tareas, solo las pendientes.
@@ -16038,7 +17481,11 @@
         {
           id: "tareas",
           name: "Tareas",
-          n: proyectoTasks(proyecto.id).filter((e) => !e.task.done).length,
+          // Pendientes: sin las completadas ni las descartadas (cuentan
+          // como cerradas).
+          n: proyectoTasks(proyecto.id).filter(
+            (e) => !e.task.done && e.task.projectState !== "descartada"
+          ).length,
         },
         {
           id: "busquedas",
@@ -16092,8 +17539,12 @@
           item.className = "app-nav-item" + (on ? " is-active" : "");
           item.dataset.eje = f.eje;
           item.dataset.id = f.id;
-          item.textContent = f.name;
-          if (f.n) {
+          const txt = document.createElement("span");
+          txt.className = "nav-personal-texto"; // una larga, con elipsis
+          txt.textContent = f.name;
+          item.appendChild(txt);
+          if (f.eje === "personal") item.title = f.name;
+          if (f.n || f.eje === "personal") {
             const badge = document.createElement("span");
             // El de "Tengo", en rojo (esté o no elegida la pestaña)
             badge.className =
@@ -16105,13 +17556,36 @@
           proyectosNavItemsEl.appendChild(item);
         });
       });
+      // "+ Nueva pestaña", como en Tareas. Sin ninguna personalizada, con su
+      // propio divisor
+      if (!proyectosPersonales.length) {
+        const sep = document.createElement("hr");
+        sep.className = "app-nav-sep";
+        proyectosNavItemsEl.appendChild(sep);
+      }
+      const nueva = document.createElement("button");
+      nueva.type = "button";
+      nueva.className = "app-nav-item app-nav-add";
+      nueva.textContent = "+ Nueva pestaña";
+      nueva.addEventListener("click", () => openProPersonal(null));
+      proyectosNavItemsEl.appendChild(nueva);
     }
   }
 
   // Elegir pestaña: desde el índice solo cambia de lista; con un proyecto
   // abierto, vuelve al índice y se planta en esa pestaña.
   function setProyectosTab(eje, id) {
-    if (["objetivos", "estado", "tipo", "todos", "espera"].indexOf(eje) === -1)
+    if (
+      [
+        "encurso",
+        "objetivos",
+        "estado",
+        "tipo",
+        "todos",
+        "espera",
+        "personal",
+      ].indexOf(eje) === -1
+    )
       return;
     const enObjetivo = !!getObjetivoOpen();
     const abierto = !!getProyectoOpen();
@@ -16177,7 +17651,13 @@
     return dup ? dup.de : proyectosSel.id;
   }
 
-  // ¿La pestaña elegida es la de "En curso" (o su duplicado)?
+  // ¿Sale el proyecto en la pestaña de ese estado? La de Empezado (`curso`,
+  // que se ve como "Empezados") enseña también los En curso
+  function proyectoEnEstadoTab(p, id) {
+    return id === "curso" ? proyectoEnMarcha(p) : proyectoEstado(p) === id;
+  }
+
+  // ¿La pestaña elegida es la de Empezado (o su duplicado)?
   function proyectosEnCurso() {
     return proyectosSel.eje === "estado" && proyectosEstadoSel() === "curso";
   }
@@ -16266,14 +17746,44 @@
     return e ? e.plural || e.name : "Proyectos";
   }
 
+  // El tipo que se ve en la pestaña "En curso" (siempre uno; "" = Sin tipo).
+  // Vive en memoria.
+  let enCursoTipo = "quiero";
+
+  // Sus pestañas de tipo: "Quiero" la primera y el resto en su orden. "Sin
+  // tipo" solo si algún proyecto de los de antes sigue sin él, para que no se
+  // quede sin sitio donde verse.
+  function enCursoTipos() {
+    const tipos = PROYECTO_TIPOS.filter((t) => t.id === "quiero").concat(
+      PROYECTO_TIPOS.filter((t) => t.id !== "quiero")
+    );
+    const sinTipo = proyectos.some(
+      (p) =>
+        !proyectoTipo(p) &&
+        !proyectoEnEspera(p) &&
+        (proyectoEstado(p) === "encurso" || proyectoEnCola(p))
+    );
+    return sinTipo ? tipos.concat([{ id: "", name: "Sin tipo" }]) : tipos;
+  }
+
+  // ¿La pestaña elegida es "En curso" (los En curso y la cola)?
+  function proyectosEnPestanaEnCurso() {
+    return proyectosSel.eje === "encurso";
+  }
+
   function proyectosEnTipo() {
     return proyectosSel.eje === "tipo" && !!proyectoTipoNombre(proyectosSel.id);
   }
 
   // "Todos" o la "Lista de proyectos" de un objetivo, que se pinta igual (con
   // su selector "Agrupar por:") pero solo con los proyectos de ese objetivo
+  // (y las personalizadas, con los que pasan su filtro)
   function proyectosComoTodos() {
-    return proyectosSel.eje === "todos" || enListaObjetivo();
+    return (
+      proyectosSel.eje === "todos" ||
+      proyectosSel.eje === "personal" ||
+      enListaObjetivo()
+    );
   }
 
   // Las que ofrecen esas dos vistas: las de tipo y "Todos"
@@ -16286,6 +17796,10 @@
   function proyectosVistaActual() {
     if (enListaObjetivo()) return objetivoListaAgrupar;
     if (proyectosSel.eje === "todos") return proyectosTodosAgrupar;
+    if (proyectosSel.eje === "personal") {
+      const pt = proPersonalActual();
+      return (pt && pt.agrupar) || "categoria";
+    }
     return proyectosEnTipo() ? proyectosTipoVista : "";
   }
 
@@ -16316,7 +17830,8 @@
   // La fila de pestañas de arriba del índice. En las de tipo, las dos vistas
   // ("Por categoría" / "Por estado"); en la que filtra por plazo
   // ("Empezados"), los tres plazos. Mismo sitio y mismo estilo. En "Todos",
-  // esas dos vistas van en el selector "Agrupar por:" de la cabecera.
+  // esas dos vistas van en el selector "Agrupar por:" de la cabecera. En "En
+  // curso", los tipos.
   function renderProyectosVista() {
     if (!proyectosVistaEl) return;
     const enTodos = proyectosComoTodos();
@@ -16332,17 +17847,27 @@
       if (enTodos) proyectosAgruparSelect.value = proyectosVistaActual();
     }
     const porPlazo = proyectosConPlazos();
-    const visible = porPlazo || (proyectosConVistas() && !enTodos);
+    const porTipo = proyectosEnPestanaEnCurso();
+    // "Sin tipo" deja de ofrecerse al repartir el último
+    if (porTipo && !enCursoTipos().some((t) => t.id === enCursoTipo))
+      enCursoTipo = "quiero";
+    const visible = porPlazo || porTipo || (proyectosConVistas() && !enTodos);
     proyectosVistaEl.hidden = !visible;
     proyectosVistaEl.innerHTML = "";
     if (!visible) return;
     const opciones = porPlazo
       ? PROYECTO_PLAZOS.map((x) => ({ id: x.id, name: x.name }))
+      : porTipo
+      ? enCursoTipos()
       : [
           { id: "categoria", name: "Por categoría" },
           { id: "estado", name: "Por estado" },
         ];
-    const actual = porPlazo ? plazoVista() : proyectosTipoVista;
+    const actual = porPlazo
+      ? plazoVista()
+      : porTipo
+      ? enCursoTipo
+      : proyectosTipoVista;
     opciones.forEach((o) => {
       const on = o.id === actual;
       const tab = document.createElement("button");
@@ -16354,6 +17879,7 @@
       tab.addEventListener("click", () => {
         if (o.id === actual) return;
         if (porPlazo) proyectosPlazoVista = o.id;
+        else if (porTipo) enCursoTipo = o.id;
         else proyectosTipoVista = o.id;
         renderProyectosIndex();
       });
@@ -16375,6 +17901,8 @@
     }
     if (enListaObjetivo()) return "Este objetivo aún no tiene proyectos.";
     if (proyectosSel.eje === "todos") return "No hay proyectos.";
+    if (proyectosSel.eje === "personal")
+      return "No hay proyectos con estos filtros.";
     if (proyectosSel.eje === "espera") return "No hay proyectos en espera.";
     const t = PROYECTO_TIPOS.find((x) => x.id === proyectosSel.id);
     return t ? "No hay proyectos de tipo " + t.name + "." : "";
@@ -16454,6 +17982,10 @@
       proyectosSel = { eje: "estado", id: "empezados" };
     guardarProyectosTab();
     renderProyectosTabs();
+    // El ⚙️ de la cabecera, solo en una personalizada: edita la pestaña
+    const personal = proPersonalActual();
+    const editarBtn = document.getElementById("pro-personal-edit-btn");
+    if (editarBtn) editarBtn.hidden = !personal;
     // La "Lista de proyectos" de un objetivo es "Todos" con los suyos
     const enLista = enListaObjetivo();
     // Dentro de un objetivo, la pestaña elegida sigue siendo "Objetivos"
@@ -16474,6 +18006,10 @@
         ? "Todos"
         : proyectosSel.eje === "espera"
         ? "En espera"
+        : proyectosEnPestanaEnCurso()
+        ? "En curso"
+        : personal
+        ? personal.name || "Sin nombre"
         : proyectosEnCurso()
         ? proyectosTabNombre()
         : "Proyectos";
@@ -16483,7 +18019,11 @@
     // "Todos" puede agrupar además por tipo, por plazo o por objetivo
     const agrupaCat = proyectosAgrupaPorCategoria();
     const vistaTodos = proyectosComoTodos() ? proyectosVistaActual() : "";
-    const ejeBloques = agrupaCat
+    // La pestaña "En curso" tiene siempre sus dos secciones
+    const enCursoTab = proyectosEnPestanaEnCurso();
+    const ejeBloques = enCursoTab
+      ? "cola"
+      : agrupaCat
       ? "categoria"
       : ["tipo", "plazo", "objetivo"].indexOf(vistaTodos) !== -1
       ? vistaTodos
@@ -16509,22 +18049,37 @@
       ? proyectos.filter(proyectoEnEspera)
       : objLista
       ? base.filter((p) => objetivoTieneProyecto(objLista, p.id))
+      : enCursoTab
+      ? base
+          .filter((p) => proyectoEstado(p) === "encurso")
+          .concat(proyectosCola().filter((p) => !proyectoEnEspera(p)))
       : proyectosSel.eje === "todos"
       ? base
+      : // Una personalizada: los de su filtro, que decide también si salen los
+      // apartados
+      proyectosSel.eje === "personal"
+      ? proPersonalProyectos(personal)
       : base.filter((p) =>
           porEstado
-            ? proyectoEstado(p) === proyectosEstadoSel()
+            ? proyectoEnEstadoTab(p, proyectosEstadoSel())
             : proyectoTipo(p) === proyectosSel.id
         );
     // Y, donde hay pestañas de plazo, solo las del plazo elegido
     if (proyectosConPlazos())
       visibles = visibles.filter((p) => proyectoPlazo(p) === plazoVista());
+    // En "En curso", los del tipo elegido en sus pestañas
+    if (enCursoTab)
+      visibles = visibles.filter((p) => proyectoTipo(p) === enCursoTipo);
 
     // Agrupando por categoría, los completados no van en su bloque (ni en el
     // de destacados): se apartan, al final, en su sección plegable. Como en
     // las listas de tareas, el aviso de vacío mira solo a los que quedan. En
     // "Todos", igual por tipo, por plazo y por objetivo.
-    if (agrupaCat || (vistaTodos && ejeBloques !== "estado")) {
+    // Una personalizada que solo pide completados no los aparta.
+    if (
+      (agrupaCat || (vistaTodos && ejeBloques !== "estado")) &&
+      !(personal && proPersonalSoloCompletados(personal))
+    ) {
       renderProyectosDone(
         visibles.filter((p) => proyectoEstado(p) === "completado")
       );
@@ -16533,10 +18088,11 @@
 
     // Pestaña vacía: solo su aviso, sin cabeceras de bloques vacíos
     if (proyectosEmpty) {
-      proyectosEmpty.hidden = visibles.length !== 0;
+      proyectosEmpty.hidden = visibles.length !== 0 || enCursoTab;
       proyectosEmpty.textContent = proyectosVacioTexto();
     }
-    if (!visibles.length) return;
+    // (En curso enseña siempre sus dos secciones, cada una con su aviso)
+    if (!visibles.length && !enCursoTab) return;
 
     // Agrupando por tipo, el bloque "Sin tipo" solo sale mientras quede algún
     // proyecto de antes de que el tipo fuera obligatorio: es un resto a repartir,
@@ -16552,7 +18108,21 @@
     const bloqueDest = hayDest
       ? [{ id: "destacados", name: "Destacados", destacados: true }]
       : [];
-    const bloques = agrupaCat
+    const bloques = enCursoTab
+      ? [
+          {
+            id: "encurso",
+            name: "Proyectos en curso",
+            vacio: "Ningún proyecto en curso de este tipo.",
+          },
+          {
+            id: "cola",
+            name: "En la cola",
+            vacio:
+              "Nada en la cola de este tipo. Añade proyectos con el +, con el ⏭️ de su fila o desde sus ajustes.",
+          },
+        ]
+      : agrupaCat
       ? bloqueDest.concat(
           proyectoCatsPadre().map((c) => ({ id: c.id, name: c.name })),
           [{ id: "", name: "Sin categoría" }]
@@ -16593,6 +18163,8 @@
           ? proyectoTipo
           : ejeBloques === "plazo"
           ? proyectoPlazo
+          : enCursoTab
+          ? (p) => (proyectoEnCola(p) ? "cola" : "encurso")
           : proyectoEstadoBloque;
       const enBloque = (p) =>
         ejeBloques !== "objetivo"
@@ -16623,9 +18195,21 @@
       // Y los destacados tampoco salen de la suya (seguirían saliendo ahí, pero
       // con la categoría cambiada): dentro, solo se reordenan
       if (bloque.destacados) wrap.dataset.cerrada = "1";
+      // En la pestaña En curso, cada sección se reordena por su lado: la cola
+      // (eje "cola") guarda sus puestos; la otra, solo el orden
+      if (enCursoTab) {
+        wrap.dataset.cerrada = "1";
+        if (bloque.id !== "cola") wrap.dataset.eje = "";
+      }
       // Agrupando por categoría, ninguna categoría vacía se ve (son muchas), salvo
       // mientras se arrastra un proyecto, para poder soltarlo en ella
-      if (ejeBloques === "categoria" && !bloque.destacados && !items.length)
+      // (y en una personalizada, ningún bloque vacío: suelen ser los que su
+      // filtro deja fuera)
+      if (
+        (ejeBloques === "categoria" || personal) &&
+        !bloque.destacados &&
+        !items.length
+      )
         wrap.classList.add("is-oculta-vacia");
       // Todos los bloques (categorías, estados, tipos, plazos y objetivos) se
       // pliegan tocando su cabecera. Comparten el registro de plegadas, con
@@ -16701,6 +18285,21 @@
           add.addEventListener("keydown", (e) => e.stopPropagation());
           head.appendChild(add);
         }
+        // En "En la cola", uno que ya nace en ella y con el tipo que se ve
+        if (enCursoTab && bloque.id === "cola") {
+          const add = document.createElement("button");
+          add.type = "button";
+          add.className = "proyecto-sec-add";
+          add.textContent = "+";
+          add.title = "Nuevo proyecto en la cola";
+          add.setAttribute("aria-label", add.title);
+          add.addEventListener("click", (e) => {
+            e.stopPropagation();
+            openProyectoNew(enCursoTipo || undefined, undefined, { cola: true });
+          });
+          add.addEventListener("keydown", (e) => e.stopPropagation());
+          head.appendChild(add);
+        }
         // En "Empezados" y en las de tipo (vista por categoría), lo mismo con
         // la categoría de cada bloque ("Sin categoría" incluida; los destacados
         // no, que no son una categoría), y en las de tipo, también con su tipo.
@@ -16740,7 +18339,7 @@
       } else if (!items.length) {
         const hint = document.createElement("p");
         hint.className = "proyecto-sec-empty";
-        hint.textContent = "Arrastra proyectos aquí.";
+        hint.textContent = bloque.vacio || "Arrastra proyectos aquí.";
         wrap.appendChild(hint);
       }
 
@@ -17346,11 +18945,6 @@
     });
     // Enter y Espacio sobre el botón no abren el objetivo
     ajustes.addEventListener("keydown", (e) => e.stopPropagation());
-    // Delante, abrirlo en una pestaña nueva (no en Búsqueda)
-    if (seccionConPestanas())
-      li.appendChild(
-        proPestanaBtn(o.text, () => abrirEnProPestana(null, o.id))
-      );
     li.appendChild(ajustes);
     // Abre su página
     li.addEventListener("click", () => openObjetivoPagina(o.id));
@@ -17380,7 +18974,9 @@
   // {tipo, id, planId, modo, isoAgarre, desde, hasta, x, y, movido}
   var planMoviendo = null;
   var planTragarClic = false; // el clic que sigue a un arrastre no abre nada
-  var planVista = "semana"; // pestaña de Planificación: semana | calendario | listado
+  // Pestaña de Planificación: agenda (la primera y la de entrada) | semana |
+  // calendario | listado
+  var planVista = "agenda";
   // Semana del Listado, en semanas desde la de ahora (0, la de entrada; 1, la
   // próxima; -1, la pasada…)
   var planListadoSemana = 0;
@@ -17397,6 +18993,36 @@
     return Array.isArray(o && o.planes)
       ? o.planes.filter((p) => p && p.id && p.desde && p.hasta)
       : [];
+  }
+
+  // Semanas en las que un tramo está apagado a mano (`apagadas`: el lunes
+  // ISO de cada una; sin ninguna, sin el campo) o en espera (`esperas`,
+  // igual). Se cambian desde el tooltip de su barra, en la semana de ahora
+  // y en las anteriores. Las dos cosas se excluyen: poner una quita la otra
+  function planSemanaMarcada(p, campo, lunes) {
+    return Array.isArray(p && p[campo]) && p[campo].includes(lunes);
+  }
+  function planSetSemanaMarcada(p, campo, lunes, on) {
+    const resto = (Array.isArray(p[campo]) ? p[campo] : []).filter(
+      (x) => x !== lunes
+    );
+    if (on) resto.push(lunes);
+    if (resto.length) p[campo] = resto.sort();
+    else delete p[campo];
+  }
+  function planApagadoEn(p, lunes) {
+    return planSemanaMarcada(p, "apagadas", lunes);
+  }
+  function planSetApagado(p, lunes, on) {
+    if (on) planSetSemanaMarcada(p, "esperas", lunes, false);
+    planSetSemanaMarcada(p, "apagadas", lunes, on);
+  }
+  function planEsperaEn(p, lunes) {
+    return planSemanaMarcada(p, "esperas", lunes);
+  }
+  function planSetEspera(p, lunes, on) {
+    if (on) planSetSemanaMarcada(p, "apagadas", lunes, false);
+    planSetSemanaMarcada(p, "esperas", lunes, on);
   }
 
   // Papel de un tramo: Protagonista (relleno de color, arriba) o
@@ -17505,12 +19131,24 @@
     if (listadoEl) listadoEl.hidden = planVista !== "listado";
     const semanaEl = document.getElementById("plan-semana-tipo");
     if (semanaEl) semanaEl.hidden = planVista !== "semana";
-    // El + añade al calendario o, en la Semana, un bloque
+    const agendaEl = document.getElementById("plan-agenda");
+    if (agendaEl) agendaEl.hidden = planVista !== "agenda";
+    // El + añade al calendario o, en la Semana, un bloque; en la Agenda,
+    // una tarea para hoy
     const addBtnEl = document.getElementById("plan-add-btn");
     if (addBtnEl) {
-      const txt = planVista === "semana" ? "Añadir un bloque" : "Añadir al calendario";
+      const txt =
+        planVista === "agenda"
+          ? "Nueva tarea para hoy"
+          : planVista === "semana"
+          ? "Añadir un bloque"
+          : "Añadir al calendario";
       addBtnEl.title = txt;
       addBtnEl.setAttribute("aria-label", txt);
+    }
+    if (planVista === "agenda") {
+      renderAgenda();
+      return;
     }
     if (planVista === "semana") {
       renderPlanSemana();
@@ -17615,7 +19253,18 @@
           " is-" + t.ev.rol;
         bar.style.gridColumn = t.col + 1 + " / span " + t.span;
         bar.style.gridRow = String(c + 2);
+        // Apagada a mano en esa semana (`is-apagado`), en gris; el CSS le
+        // devuelve los colores de su categoría al pasar el ratón (o con su
+        // tooltip abierto, `is-tip`). Las semanas pasadas ya no se apagan
+        // solas
+        // En espera esa semana (`is-espera`): el mismo gris, y el icono
+        // pasa a ser 🕒
+        const apagado = planApagadoEn(t.ev.p, lunes);
+        const espera = planEsperaEn(t.ev.p, lunes);
         const col = proyectoCatColores(t.ev.o.category);
+        bar.classList.toggle("is-apagado", apagado);
+        bar.classList.toggle("is-espera", espera);
+        bar.dataset.lunes = lunes;
         // Protagonista: relleno del color de su categoría. Mantenimiento: en
         // blanco, con el borde y el texto de ese color (ver
         // `.plan-evento.is-mantenimiento`)
@@ -17632,7 +19281,10 @@
         const ico = document.createElement("span");
         ico.className = "plan-evento-ico";
         ico.setAttribute("aria-hidden", "true");
-        ico.innerHTML = planIcono(t.ev.tipo); // en el color del texto de la barra
+        if (espera) {
+          ico.classList.add("is-emoji");
+          ico.textContent = "🕒";
+        } else ico.innerHTML = planIcono(t.ev.tipo); // en el color del texto de la barra
         const txt = document.createElement("span");
         txt.className = "plan-evento-txt";
         txt.textContent = nombre;
@@ -18505,6 +20157,8 @@
     b.addEventListener("click", () => {
       if (planVista === b.dataset.planVista) return;
       planVista = b.dataset.planVista;
+      if (planVista === "agenda") agendaIrAHoy = true; // (ver renderAgenda)
+      idbSet(IDB_KEY_PLAN_VISTA, planVista).catch(() => {});
       renderPlanObjetivos();
     })
   );
@@ -18733,7 +20387,7 @@
     return fila;
   }
 
-  function planTipContenido(tipo, o, p) {
+  function planTipContenido(tipo, o, p, lunes) {
     const caja = document.createDocumentFragment();
     const col = proyectoCatColores(o.category);
     // Cabecera: icono, "Objetivo · Protagonista" y el nombre
@@ -18822,14 +20476,76 @@
       }
     }
     caja.appendChild(filas);
+    // Fila de acciones: en la semana de ahora y en las anteriores, Apagar /
+    // Encender y Poner en espera / Quitar de espera el tramo en esa semana,
+    // y a la derecha del todo (siempre), ↗ para abrirlo
+    const acc = document.createElement("div");
+    acc.className = "plan-tip-acciones";
+    const lunesHoy = addDaysISO(todayISO(), 1 - dowOf(todayISO()));
+    if (lunes && lunes <= lunesHoy) {
+      const accion = (texto, alPulsar) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "plan-tip-btn";
+        btn.textContent = texto;
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          alPulsar();
+          planGuardar(tipo);
+          renderPlanObjetivos(); // rehace las barras y cierra el tooltip
+        });
+        acc.appendChild(btn);
+      };
+      const apagado = planApagadoEn(p, lunes);
+      const espera = planEsperaEn(p, lunes);
+      accion(apagado ? "💡 Encender" : "🌑 Apagar", () =>
+        planSetApagado(p, lunes, !apagado)
+      );
+      accion(espera ? "▶️ Quitar de espera" : "🕒 En espera", () =>
+        planSetEspera(p, lunes, !espera)
+      );
+    }
+    const abrir = document.createElement("button");
+    abrir.type = "button";
+    abrir.className = "plan-tip-btn plan-tip-abrir";
+    abrir.textContent = "↗";
+    const abrirTxt =
+      tipo === "proyecto" ? "Abrir el proyecto" : "Abrir el objetivo";
+    abrir.title = abrirTxt;
+    abrir.setAttribute("aria-label", abrirTxt);
+    abrir.addEventListener("click", (e) => {
+      e.stopPropagation();
+      ocultarPlanTip();
+      if (tipo === "proyecto") openProyectoTasks(o.id);
+      else openObjetivoPagina(o.id);
+    });
+    acc.appendChild(abrir);
+    caja.appendChild(acc);
     return caja;
   }
 
+  var planTipCierre = null; // cierre aplazado, para poder llegar al tooltip
+  // Cambio aplazado a otra barra con un tooltip a la vista: camino del
+  // tooltip se pasa por encima de la barra de debajo, y no debe quitarlo
+  var planTipCambio = null;
+
   function ocultarPlanTip() {
     clearTimeout(planTipTimer);
+    clearTimeout(planTipCierre);
+    clearTimeout(planTipCambio);
     planTipTimer = null;
+    planTipCierre = null;
+    planTipCambio = null;
+    if (planTipBar) planTipBar.classList.remove("is-tip");
     planTipBar = null;
     if (planTipEl) planTipEl.hidden = true;
+  }
+
+  // Al salir de la barra (o del tooltip), se cierra tras un momento, salvo
+  // que se entre en el otro: así se puede llegar al botón del tooltip
+  function cerrarPlanTipLuego() {
+    clearTimeout(planTipCierre);
+    planTipCierre = setTimeout(ocultarPlanTip, 200);
   }
 
   function mostrarPlanTip(bar) {
@@ -18840,11 +20556,23 @@
       planTipEl = document.createElement("div");
       planTipEl.className = "plan-tip";
       planTipEl.setAttribute("role", "tooltip");
+      planTipEl.addEventListener("pointerenter", () => {
+        clearTimeout(planTipCierre);
+        clearTimeout(planTipCambio);
+      });
+      planTipEl.addEventListener("pointerleave", (e) => {
+        if (planTipBar && e.relatedTarget && planTipBar.contains(e.relatedTarget))
+          return;
+        cerrarPlanTipLuego();
+      });
       document.body.appendChild(planTipEl);
     }
     planTipEl.innerHTML = "";
-    planTipEl.appendChild(planTipContenido(bar.dataset.tipo, o, p));
+    planTipEl.appendChild(
+      planTipContenido(bar.dataset.tipo, o, p, bar.dataset.lunes)
+    );
     planTipEl.hidden = false;
+    bar.classList.add("is-tip"); // con su color, aunque esté apagada
     // Debajo de la barra (si no cabe, encima), sin salirse de la ventana
     const r = bar.getBoundingClientRect();
     const t = planTipEl.getBoundingClientRect();
@@ -18865,8 +20593,26 @@
       cont.addEventListener("pointerover", (e) => {
         if (e.pointerType !== "mouse") return;
         const bar = e.target.closest(".plan-evento");
+        if (bar && bar === planTipBar) {
+          clearTimeout(planTipCierre);
+          clearTimeout(planTipCambio);
+        }
         if (!bar || bar === planTipBar) return;
         if (planMoviendo && planMoviendo.movido) return;
+        // Con un tooltip a la vista, no se cambia al momento: se espera un
+        // poco por si se va camino de él (si se entra en él, no cambia)
+        if (planTipEl && !planTipEl.hidden) {
+          clearTimeout(planTipCierre);
+          clearTimeout(planTipCambio);
+          planTipCambio = setTimeout(() => {
+            if (!bar.isConnected || (planMoviendo && planMoviendo.movido))
+              return;
+            ocultarPlanTip();
+            planTipBar = bar;
+            mostrarPlanTip(bar);
+          }, 400);
+          return;
+        }
         ocultarPlanTip();
         planTipBar = bar;
         planTipTimer = setTimeout(() => {
@@ -18879,6 +20625,27 @@
         if (!bar) return;
         // Dentro de la misma barra (su icono, su texto…) no cuenta
         if (e.relatedTarget && bar.contains(e.relatedTarget)) return;
+        // Con el tooltip a la vista, se deja un momento para llegar a él
+        if (planTipEl && !planTipEl.hidden && planTipBar === bar) {
+          if (e.relatedTarget && planTipEl.contains(e.relatedTarget)) {
+            clearTimeout(planTipCierre);
+            return;
+          }
+          cerrarPlanTipLuego();
+          return;
+        }
+        // Se sale de una barra de paso con el tooltip de otra a la vista: no
+        // cambia a ella, y el tooltip aguanta un momento por si se va a él
+        if (planTipEl && !planTipEl.hidden) {
+          clearTimeout(planTipCambio);
+          if (e.relatedTarget && planTipEl.contains(e.relatedTarget)) return;
+          const otra =
+            e.relatedTarget && e.relatedTarget.closest
+              ? e.relatedTarget.closest(".plan-evento")
+              : null;
+          if (otra !== planTipBar) cerrarPlanTipLuego();
+          return;
+        }
         ocultarPlanTip();
       });
       cont.addEventListener("pointerdown", ocultarPlanTip);
@@ -18957,6 +20724,11 @@
       });
     if (addBtn)
       addBtn.addEventListener("click", () => {
+        // En la Agenda, una tarea para hoy, como su "Nueva tarea"
+        if (planVista === "agenda") {
+          openFabEnDia(todayISO());
+          return;
+        }
         // En la Semana, un bloque: hoy (su día de la semana), la primera
         // hora del día
         if (planVista === "semana") {
@@ -19162,7 +20934,11 @@
       // Nuevo, o pasa a otro objetivo o proyecto (con el mismo id)
       if (p) planQuitar(antes, p.id);
       o.planes = planesDe(o).concat([
-        { id: p ? p.id : newId(), desde, hasta, rol },
+        Object.assign(
+          { id: p ? p.id : newId(), desde, hasta, rol },
+          p && p.apagadas ? { apagadas: p.apagadas } : {},
+          p && p.esperas ? { esperas: p.esperas } : {}
+        ),
       ]);
     }
     const tipo = planTipo;
@@ -19666,6 +21442,19 @@
     }
     // Cada objetivo se abre por su primera pestaña, salvo que se pida otra
     // (volver de uno de sus proyectos vuelve a su diagrama)
+    // Con pestañas (escritorio), en la suya o en una nueva
+    if (
+      abrirEnProPestana(null, id, (t) => {
+        if (pagina) t.objPagina = pagina;
+      })
+    ) {
+      if (pagina && objetivoPagina !== pagina) {
+        objetivoPagina = pagina;
+        renderProyectos();
+      }
+      window.scrollTo(0, 0);
+      return;
+    }
     if (pagina) objetivoPagina = pagina;
     else if (objetivoOpenId !== id) objetivoPagina = objetivoPaginaInicial();
     objetivoOpenId = id;
@@ -19683,6 +21472,7 @@
   }
 
   function closeObjetivoPagina() {
+    if (volverAProPestanaListas()) return; // con pestañas, a la de las listas
     objetivoOpenId = null;
     comentariosAbiertos.clear();
     clearObjetivoSel();
@@ -19699,11 +21489,11 @@
   }
 
   // Un post-it lleva el estado del proyecto con las pintas del de una tarea:
-  // Empezado y destacado como "En proceso", En espera, Completado. Empezado
-  // sin destacar, en blanco con ⏸️. Sin empezar, en blanco.
+  // En curso como "En proceso", En espera, Completado. Empezado, en blanco con
+  // ⏸️. Sin empezar, en blanco.
   const OBJ_POSTIT_ESTADO = {
-    curso: { clase: "estado-proceso", icono: "🔄" },
-    cursoSinDestacar: { clase: "", icono: "⏸️" },
+    encurso: { clase: "estado-proceso", icono: "🔄" },
+    curso: { clase: "", icono: "⏸️" },
     espera: { clase: "estado-espera", icono: "🕑" },
     completado: { clase: "is-done", icono: "✅" },
   };
@@ -19836,11 +21626,9 @@
     selEstado: null,
   };
   // Las opciones del selector Estado, en el orden de las vistas "Por estado"
-  // ("En espera" no es un estado, sino el interruptor del proyecto). Solo
-  // aquí, un Empezado y destacado cuenta como "En curso" (como en el
-  // post-it del diagrama del objetivo), y "Empezado" son los sin destacar.
+  // ("En espera" no es un estado, sino el interruptor del proyecto)
   const OBJ_FILTRO_ESTADOS = [
-    { id: "encurso", name: "En curso" },
+    { id: "encurso", name: proyectoEstadoNombre("encurso") },
     { id: "curso", name: proyectoEstadoNombre("curso") },
     { id: "sinempezar", name: proyectoEstadoNombre("sinempezar") },
     { id: "espera", name: "En espera" },
@@ -19871,8 +21659,7 @@
 
   // La opción del selector Estado en la que cae un proyecto
   function objFiltroEstadoDe(p) {
-    const b = proyectoEstadoBloque(p);
-    return b === "curso" && p.starred ? "encurso" : b;
+    return proyectoEstadoBloque(p);
   }
 
   function quitarObjFiltroEstado() {
@@ -20377,11 +22164,7 @@
   objetivoMarco.addEventListener("gestureend", (e) => e.preventDefault());
 
   function objetivoPostitEl(o, p, e) {
-    const bloque = proyectoEstadoBloque(p);
-    const estado =
-      OBJ_POSTIT_ESTADO[
-        bloque === "curso" && !proyectoDestacado(p) ? "cursoSinDestacar" : bloque
-      ];
+    const estado = OBJ_POSTIT_ESTADO[proyectoEstadoBloque(p)];
     const nota = document.createElement("div");
     nota.className = "postit" + (estado && estado.clase ? " " + estado.clase : "");
     nota.dataset.id = p.id;
@@ -20494,7 +22277,7 @@
 
   // Con más de un proyecto marcado, una barra abajo de la pantalla con
   // cuántos hay de cada estado, con las pintas del post-it: Completado,
-  // En curso (Empezado y destacado, 🔄), Empezado (sin destacar, ⏸️) y Sin
+  // En curso (🔄), Empezado (⏸️) y Sin
   // empezar. Los textos y comentarios marcados no cuentan, y los apartados
   // "En espera" tampoco entran en ninguno de los cuatro.
   // (Todo dentro de la función: se la puede llamar al pintar antes de que
@@ -20504,8 +22287,8 @@
     if (!objetivoSelStats) return;
     const OBJ_SEL_STATS = [
       { id: "completado", icono: "✅", uno: "completado", varios: "completados" },
-      { id: "curso", icono: "🔄", uno: "en curso", varios: "en curso" },
-      { id: "cursoSinDestacar", icono: "⏸️", uno: "empezado", varios: "empezados" },
+      { id: "encurso", icono: "🔄", uno: "en curso", varios: "en curso" },
+      { id: "curso", icono: "⏸️", uno: "empezado", varios: "empezados" },
       { id: "sinempezar", icono: "", uno: "sin empezar", varios: "sin empezar" },
     ];
     const sel = objetivoMarco.hidden
@@ -20515,9 +22298,7 @@
     if (objetivoSelStats.hidden) return;
     const n = {};
     sel.forEach((p) => {
-      const bloque = proyectoEstadoBloque(p);
-      const k =
-        bloque === "curso" && !proyectoDestacado(p) ? "cursoSinDestacar" : bloque;
+      const k = proyectoEstadoBloque(p);
       n[k] = (n[k] || 0) + 1;
     });
     objetivoSelStats.innerHTML = "";
@@ -21184,6 +22965,7 @@
     // los dos, el valor por defecto no se guarda).
     function commitOrder() {
       const orden = [];
+      const enLaCola = []; // los de la sección "En la cola", en su orden
       container.querySelectorAll(".proyecto-sec").forEach((sec) => {
         // Sin eje (la pestaña plana) solo se reordena: no hay bloque al que
         // pertenecer, así que no se le cambia nada al proyecto
@@ -21194,6 +22976,10 @@
           if (!item) return;
           if (!eje) {
             orden.push(item);
+            return;
+          }
+          if (eje === "cola") {
+            enLaCola.push(item);
             return;
           }
           if (eje === "estado" && valor === "espera") {
@@ -21218,9 +23004,15 @@
           orden.push(item);
         });
       });
-      // En la lista de un objetivo solo se ven los suyos: se recolocan en los
-      // huecos que ya ocupaban, y el resto de proyectos no se mueve de sitio
-      if (enListaObjetivo()) {
+      // En la lista de un objetivo (y en una personalizada) solo se ven los
+      // suyos: se recolocan en los huecos que ya ocupaban, y el resto de
+      // proyectos no se mueve de sitio
+      if (enLaCola.length) ordenarCola(enLaCola);
+      if (
+        enListaObjetivo() ||
+        proyectosSel.eje === "personal" ||
+        proyectosEnPestanaEnCurso()
+      ) {
         const mios = new Set(orden);
         let i = 0;
         proyectos = proyectos.map((p) => (mios.has(p) ? orden[i++] : p));
@@ -21269,7 +23061,7 @@
       if (container.dataset.sinArrastre) return; // "Todos" por objetivo
       if (e.button && e.button !== 0) return; // solo botón principal
       // El ⚙️, el de abrir en una pestaña y el 🤔 no empiezan un arrastre
-      if (e.target.closest(".proyecto-ajustes, .piensos-btn")) return;
+      if (e.target.closest(".proyecto-ajustes, .piensos-btn, .cola-btn")) return;
       const li = e.target.closest(".proyecto-item");
       if (!li) return;
       dragEl = li;
@@ -21588,6 +23380,15 @@
   });
   const proyectoNewPlazo = document.getElementById("proyecto-new-plazo");
   const proyectoNewDesorden = document.getElementById("proyecto-new-desorden");
+  const proyectoNewCola = document.getElementById("proyecto-new-cola");
+  const proyectoNewColaWrap = document.getElementById("proyecto-new-cola-wrap");
+  // "Añadir a la cola" no se ofrece con los estados que no pueden estar en ella
+  function pintarProyectoNewCola() {
+    proyectoNewColaWrap.hidden = !proyectoPuedeCola({
+      status: proyectoNewStatus.value,
+    });
+  }
+  proyectoNewStatus.addEventListener("change", pintarProyectoNewCola);
   // Como en los ajustes: con su círculo de color delante de cada opción
   colorSelect(proyectoNewCat);
   colorSelect(proyectoNewSubcat);
@@ -21617,17 +23418,25 @@
 
   // `tipo` (opcional): con qué tipo viene prerrellenado el formulario
   // `cat` (opcional): con qué categoría (de primer nivel) viene prerrellenado
-  // `desde` (opcional): { objetivoId, nombre }, si se crea desde un objetivo
+  // `desde` (opcional): { objetivoId, nombre }, si se crea desde un objetivo;
+  // { cola: true }, desde la sección "En la cola" (viene ya marcado)
   function openProyectoNew(tipo, cat, desde) {
     proyectoNewForm.reset();
     proyectoNewObjetivoId = (desde && desde.objetivoId) || null;
     if (desde && desde.nombre) proyectoNewName.value = desde.nombre;
+    // Desde una pestaña personalizada, con lo que su filtro fija
+    const pre = proPersonalPrefill();
+    if (!tipo) tipo = pre.tipo;
+    if (cat === undefined) cat = pre.cat;
+    if (pre.desorden) proyectoNewDesorden.checked = true;
     fillTipoSelect(proyectoNewTipo);
     // Sin tipo de entrada, "Quiero" (el de siempre, aunque ya no sea el primero)
     proyectoNewTipo.value = tipo || "quiero";
     // Siempre "Sin empezar". Si la pestaña de ahora no lo va a enseñar
     // (Empezados), al crearlo se pasa a la de su tipo (ver el submit).
     proyectoNewStatus.value = "sinempezar";
+    proyectoNewCola.checked = !!(desde && desde.cola);
+    pintarProyectoNewCola();
     // Las categorías de los proyectos, que se editan: al día cada vez
     fillProyectoCatSelect(proyectoNewCat);
     proyectoNewCat.value = proyectoCatDe(cat) ? cat : "";
@@ -21636,11 +23445,13 @@
       proyectoNewSubcat,
       proyectoNewSubcatWrap,
       proyectoNewCat.value,
-      ""
+      pre.subcat || ""
     );
     // En "Empezados", el plazo que se está viendo, para que el proyecto salga
     // ahí mismo; en el resto, el de por defecto
-    proyectoNewPlazoSel = proyectosConPlazos() ? plazoVista() : PROYECTO_PLAZO_DEF;
+    proyectoNewPlazoSel = proyectosConPlazos()
+      ? plazoVista()
+      : pre.plazo || PROYECTO_PLAZO_DEF;
     pintarPlazoTabs(proyectoNewPlazo, proyectoNewPlazoSel);
     proyectoNewOverlay.hidden = false;
     proyectoNewName.focus();
@@ -21674,6 +23485,8 @@
     proyectosAgruparSelect.addEventListener("change", () => {
       // La lista de un objetivo tiene su propia elección
       if (enListaObjetivo()) objetivoListaAgrupar = proyectosAgruparSelect.value;
+      else if (proyectosSel.eje === "personal")
+        setProPersonalAgrupar(proyectosAgruparSelect.value);
       else proyectosTodosAgrupar = proyectosAgruparSelect.value;
       renderProyectosIndex();
     });
@@ -21714,19 +23527,26 @@
     // moverse.
     const tipoNuevo = proyectoNewTipo.value;
     const estadoNuevo = proyectoNewStatus.value;
+    const colaNuevo =
+      proyectoNewCola.checked && proyectoPuedeCola({ status: estadoNuevo });
     // Desde un objetivo, se sigue en su página y el proyecto entra en él (ver
     // abajo)
     const objetivoId = proyectoNewObjetivoId;
     const loVe =
       !!objetivoId ||
       proyectosSel.eje === "todos" ||
+      proyectosSel.eje === "personal" || // depende de su filtro: ver abajo
       (proyectosSel.eje === "tipo" && proyectosSel.id === tipoNuevo) ||
-      (proyectosConPlazos() && estadoNuevo === "curso");
-    if (!loVe)
-      proyectosSel =
-        estadoNuevo === "curso"
-          ? { eje: "estado", id: "empezados" }
-          : { eje: "tipo", id: tipoNuevo };
+      (proyectosEnPestanaEnCurso() &&
+        (estadoNuevo === "encurso" || colaNuevo)) ||
+      (proyectosConPlazos() && estadoEnMarcha(estadoNuevo));
+    const dondeSale =
+      estadoEnMarcha(estadoNuevo)
+        ? { eje: "estado", id: "empezados" }
+        : { eje: "tipo", id: tipoNuevo };
+    if (!loVe) proyectosSel = dondeSale;
+    // Y en "En curso", que solo enseña un tipo, al suyo
+    if (!objetivoId && proyectosEnPestanaEnCurso()) enCursoTipo = tipoNuevo;
     // Y en "Empezados", que filtra por plazo, se pasa al suyo
     if (!objetivoId && proyectosConPlazos())
       proyectosPlazoVista = proyectoNewPlazoSel;
@@ -21739,8 +23559,20 @@
         estado: estadoNuevo,
         plazo: proyectoNewPlazoSel,
         desorden: proyectoNewDesorden.checked,
+        cola: colaNuevo,
       }
     );
+    // En una personalizada, si su filtro lo deja fuera, también se cambia
+    const pt = proPersonalActual();
+    if (
+      pt &&
+      nuevoId &&
+      !proPersonalProyectos(pt).some((p) => p.id === nuevoId)
+    ) {
+      proyectosSel = dondeSale;
+      if (proyectosConPlazos()) proyectosPlazoVista = proyectoNewPlazoSel;
+      renderProyectosIndex();
+    }
     if (objetivoId && nuevoId) {
       // Con el diagrama a la vista, se coloca con el cursor. Mientras tanto
       // queda en "Pendientes": si se descarta, el proyecto sigue en el
@@ -21795,6 +23627,10 @@
   );
   const proyectoDetailStarred = document.getElementById(
     "proyecto-detail-starred"
+  );
+  const proyectoDetailCola = document.getElementById("proyecto-detail-cola");
+  const proyectoDetailColaWrap = document.getElementById(
+    "proyecto-detail-cola-wrap"
   );
   const proyectoDetailEspera = document.getElementById("proyecto-detail-espera");
   const proyectoDetailEsperaMotivo = document.getElementById(
@@ -21909,6 +23745,12 @@
   // 🤔 Pensamientos en los ajustes: − N + para corregir, como en una tarea
   const proyectoPiensosMenos = document.getElementById("proyecto-piensos-menos");
   const proyectoPiensosMas = document.getElementById("proyecto-piensos-mas");
+  // "Añadir a la cola": no se ofrece en uno En curso ni en uno Completado
+  function renderProyectoCola(item) {
+    proyectoDetailColaWrap.hidden = !proyectoPuedeCola(item);
+    proyectoDetailCola.checked = proyectoEnCola(item);
+  }
+
   function renderProyectoPiensos(item) {
     const n = item.pensamientos || 0;
     document.getElementById("proyecto-piensos-num").textContent = "🤔 " + n;
@@ -21933,6 +23775,7 @@
     proyectoDetailDesorden.checked = !!item.desorden;
     proyectoDetailStarred.checked = proyectoDestacado(item);
     renderProyectoPiensos(item);
+    renderProyectoCola(item);
     renderProyectoEspera(item);
     // El tipo es obligatorio, así que no hay opción vacía. Se añade solo si este
     // proyecto todavía no tiene (los de antes): así el selector no aparenta un
@@ -22192,6 +24035,15 @@
     renderAllLists(); // el 🔥 de sus tareas
   });
 
+  // Añadir a la cola: lo mismo que el ⏭️ de su fila en el índice
+  proyectoDetailCola.addEventListener("change", () => {
+    const item = getProyectoDetailItem();
+    if (!item) return;
+    setProyectoCola(item, proyectoDetailCola.checked);
+    saveProyectos();
+    renderProyectos();
+  });
+
   // Destacado: el mismo `starred` que la ☆/★ de su fila en el índice
   proyectoDetailStarred.addEventListener("change", () => {
     const item = getProyectoDetailItem();
@@ -22223,10 +24075,15 @@
     if (!item) return;
     const valor = proyectoDetailStatus.value;
     setProyectoEstado(item, valor);
+    renderProyectoCola(item);
     // Si el índice está filtrando por estado, se sigue al proyecto para no
     // perderlo de vista: a la pestaña de su estado nuevo si la tiene y, si no
     // (sin empezar / en espera / completado), a la de su tipo, donde sí sale.
-    if (proyectosSel.eje === "estado") {
+    // Entre En curso y Empezado no se mueve: "Empezados" enseña los dos.
+    if (
+      proyectosSel.eje === "estado" &&
+      !proyectoEnEstadoTab(item, proyectosEstadoSel())
+    ) {
       const nuevo = { eje: "estado", id: proyectoEstado(item) };
       proyectosSel = proyectosTabExiste(nuevo)
         ? nuevo
@@ -22337,6 +24194,17 @@
     pintarNavPersonales();
     renderPersonal();
 
+    let localProPersonales = [];
+    if (db) localProPersonales = await idbGet(IDB_KEY_PRO_PERSONALES);
+    proyectosPersonales = Array.isArray(localProPersonales)
+      ? localProPersonales
+      : [];
+    proyectosPersonalesCargadas = true;
+
+    if (db) {
+      const localCal = await idbGet(IDB_KEY_CAL_IOS);
+      if (localCal) calIOS = calIOSLeer(localCal);
+    }
     let localOrden = [];
     if (db) localOrden = await idbGet(IDB_KEY_ORDEN_LISTAS);
     ordenListas = Array.isArray(localOrden) ? localOrden : [];
@@ -22419,6 +24287,22 @@
       ) {
         objetivosAgrupar = agruparObj;
         if (enSeccionObjetivos()) renderProyectos();
+      }
+    }
+
+    // Y la pestaña de Planificación en la que se estaba. Si se ha recargado
+    // sobre ella, ya está pintada con la de por defecto: se repinta
+    if (db) {
+      const vista = await idbGet(IDB_KEY_PLAN_VISTA);
+      if (
+        (vista === "agenda" ||
+          vista === "semana" ||
+          vista === "calendario" ||
+          vista === "listado") &&
+        vista !== planVista
+      ) {
+        planVista = vista;
+        renderPlanObjetivos();
       }
     }
 
@@ -22528,6 +24412,46 @@
             saveDigital();
             renderAllLists();
           }
+          return marca.set(true);
+        })
+        .catch((e) =>
+          showError("Al migrar: " + (e && e.message ? e.message : e))
+        );
+    }
+
+    /* Migración de una sola vez, al llegar el estado "En curso": los proyectos
+       Empezados y destacados (los que el diagrama de un objetivo ya enseñaba
+       como En curso) pasan a él, y conservan la estrella. Las pestañas
+       personalizadas que filtraban por Empezado pasan a pedir los dos, para
+       seguir enseñando lo mismo. Espera a la nube de los dos, y la marca
+       `migraciones/estadoEnCurso` hace que corra en un solo dispositivo. */
+    let proyectosSynced = false;
+    let proPersonalesSynced = false;
+    let estadoEnCursoHecho = false;
+    function maybeMigrarEstadoEnCurso() {
+      if (!proyectosSynced || !proPersonalesSynced || estadoEnCursoHecho) return;
+      estadoEnCursoHecho = true;
+      const marca = fdb.ref(FB_ROOT + "/migraciones/estadoEnCurso");
+      marca
+        .once("value")
+        .then((snap) => {
+          if (snap.val()) return;
+          const pasan = proyectos.filter(
+            (p) => p.starred && proyectoEstado(p) === "curso"
+          );
+          pasan.forEach((p) => setProyectoEstado(p, "encurso"));
+          if (pasan.length) saveProyectos();
+          const pestanas = proyectosPersonales.filter((pt) => {
+            const e = proPersonalFiltroDe(pt).estados;
+            return e.indexOf("curso") !== -1 && e.indexOf("encurso") === -1;
+          });
+          pestanas.forEach((pt) => {
+            pt.filtro.estados = ["encurso"].concat(
+              proPersonalFiltroDe(pt).estados
+            );
+          });
+          if (pestanas.length) saveProyectosPersonales();
+          if (pasan.length || pestanas.length) renderProyectos();
           return marca.set(true);
         })
         .catch((e) =>
@@ -22808,6 +24732,8 @@
         if (firstPro && remote.length === 0 && proyectos.length > 0) {
           firstPro = false;
           refPro.set(proyectos).catch(() => {});
+          proyectosSynced = true;
+          maybeMigrarEstadoEnCurso();
           return;
         }
         firstPro = false;
@@ -22819,6 +24745,21 @@
         clearError();
         renderProyectos();
         renderAllLists(); // sus nombres salen en el byline de las tareas
+        proyectosSynced = true;
+        maybeMigrarEstadoEnCurso();
+      },
+      (err) =>
+        showError("Al leer la nube: " + (err && err.message ? err.message : err))
+    );
+
+    // Listener: eventos del calendario de iOS (los escribe el atajo)
+    fdb.ref(FB_ROOT + "/" + FB_KEY_CAL_IOS).on(
+      "value",
+      (snap) => {
+        const raw = snap.val();
+        calIOS = calIOSLeer(raw);
+        if (db) idbSet(IDB_KEY_CAL_IOS, raw || {}).catch(() => {});
+        renderAgenda();
       },
       (err) =>
         showError("Al leer la nube: " + (err && err.message ? err.message : err))
@@ -22938,6 +24879,39 @@
         if (db) idbSet(IDB_KEY_TL_WIDGETS, tiempoLibreWidgets).catch(() => {});
         if (remote !== llegan) saveTiempoLibre(); // ya sin lo quitado
         renderTiempoLibre();
+      },
+      (err) =>
+        showError("Al leer la nube: " + (err && err.message ? err.message : err))
+    );
+
+    // Listener: pestañas personalizadas de Proyectos (ídem)
+    let firstProPersonales = true;
+    const refProPersonales = fdb.ref(FB_ROOT + "/" + FB_KEY_PRO_PERSONALES);
+    refProPersonales.on(
+      "value",
+      (snap) => {
+        const raw = snap.val();
+        const llegan = Array.isArray(raw) ? raw : raw ? Object.values(raw) : [];
+        const remote = applyDeleted(llegan);
+        if (
+          firstProPersonales &&
+          remote.length === 0 &&
+          proyectosPersonales.length > 0
+        ) {
+          firstProPersonales = false;
+          refProPersonales.set(proyectosPersonales).catch(() => {});
+          proPersonalesSynced = true;
+          maybeMigrarEstadoEnCurso();
+          return;
+        }
+        firstProPersonales = false;
+        proyectosPersonales = remote.filter((x) => x && x.id);
+        if (db)
+          idbSet(IDB_KEY_PRO_PERSONALES, proyectosPersonales).catch(() => {});
+        if (remote !== llegan) saveProyectosPersonales(); // ya sin lo borrado
+        renderProyectosIndex();
+        proPersonalesSynced = true;
+        maybeMigrarEstadoEnCurso();
       },
       (err) =>
         showError("Al leer la nube: " + (err && err.message ? err.message : err))

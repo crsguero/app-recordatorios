@@ -128,10 +128,19 @@ body {
   color: var(--primary);
 }
 
-/* Fuera de la sección "Tareas", su navegación de móvil (barra inferior y botón
-   ＋) no pinta nada. */
-.app.is-otra-seccion .mobile-tabbar,
-.app.is-otra-seccion .fab {
+/* En móvil no hay barra de arriba: Planificación va en la barra inferior
+   (como "Agenda") y el resto de secciones, en el menú Más */
+@media (max-width: 767px) {
+  #app-rail {
+    display: none;
+  }
+}
+
+/* La barra inferior de móvil y el botón ＋ se ven en todas las secciones
+   (en móvil no hay barra de arriba: es lo que lleva de vuelta a Tareas).
+   GTD, a pantalla completa, no los lleva. */
+.app.is-seccion-gtd .fab,
+.app.is-seccion-gtd .mobile-tabbar {
   display: none !important;
 }
 
@@ -554,6 +563,11 @@ body {
 .fab-title {
   font-size: 1.15rem;
   margin-bottom: 16px;
+}
+
+/* Desde un día de la Agenda no se ofrecen todos los tipos */
+.fab-choice[hidden] {
+  display: none !important;
 }
 
 /* Paso 1: qué crear */
@@ -1798,6 +1812,11 @@ body {
   margin-bottom: 10px;
 }
 
+/* El triángulo de plegar el día solo sale en móvil */
+.agenda-chevron {
+  display: none;
+}
+
 .agenda-section.is-today .agenda-title {
   color: var(--primary);
 }
@@ -1875,8 +1894,293 @@ body {
   text-decoration: line-through;
 }
 
+/* El campo de añadir de "Durante el día" (Hoy) */
 .agenda-add-form {
   margin-bottom: 0;
+}
+
+/* "Ver rutinas", al principio de cada día, con las hechas del total a la
+   derecha. Abre su modal. */
+.agenda-rutinas-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-align: left;
+  color: var(--primary);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.agenda-rutinas-btn:hover {
+  border-color: var(--primary);
+}
+
+/* "No hay rutinas": el mismo hueco, sin pinta de botón. La misma altura de
+   línea en los dos, que un <button> no hereda la de la página. */
+.agenda-rutinas-btn {
+  line-height: 1.4;
+}
+
+.agenda-rutinas-btn.is-vacio,
+.agenda-rutinas-btn.is-vacio:hover {
+  font-weight: 500;
+  color: var(--text-soft);
+  background: transparent;
+  border-color: transparent;
+  cursor: default;
+}
+
+.agenda-rutinas-num {
+  font-weight: 500;
+  color: var(--text-soft);
+}
+
+/* Eventos del calendario de iOS, delante de las tareas del día. Solo lectura:
+   sin borde de card ni casilla, con una raya a la izquierda. */
+.agenda-eventos {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.agenda-evento {
+  padding: 5px 8px;
+  font-size: 0.82rem;
+  line-height: 1.35;
+  word-break: break-word;
+  background: var(--card);
+  border-left: 3px solid var(--primary);
+  border-radius: 4px 8px 8px 4px;
+}
+
+.agenda-evento-hora {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+/* "Nueva tarea" y "Asignar tarea": en la tabla, al pie de la columna, a la
+   misma altura en todos los días */
+.agenda-pie {
+  margin-top: auto;
+}
+
+.agenda-asignar-btn {
+  width: 100%;
+  margin-top: 6px;
+  padding: 7px 10px;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--text-soft);
+  background: transparent;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.agenda-asignar-btn:hover {
+  color: var(--primary);
+  border-color: var(--primary);
+}
+
+/* Su modal: el nombre de cada lista, el proyecto y la fecha debajo de la
+   tarea, y el aviso de la última asignada */
+.agenda-asignar-lista {
+  padding: 12px 8px 4px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-soft);
+}
+
+.agenda-asignar-byline {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.78rem;
+  color: var(--text-soft);
+}
+
+.agenda-asignar-hecho {
+  margin: 10px 0 0;
+  font-size: 0.85rem;
+  color: var(--primary);
+}
+
+.agenda-asignar-hecho[hidden] {
+  display: none;
+}
+
+/* Por debajo del panel de una tarea (100), que se abre desde sus filas */
+.fab-overlay.agenda-rutinas-overlay {
+  z-index: 95;
+}
+
+/* En móvil, un día debajo de otro, en la columna de las listas (la vista es
+   `is-wide` por las columnas de escritorio) */
+@media (max-width: 767px) {
+  /* Cada día se pliega tocando su título (`toggleAgendaPlegado`) */
+  .agenda-title {
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .agenda-chevron {
+    display: inline-block;
+    width: 12px;
+    text-align: center;
+    font-size: 0.8rem;
+    line-height: 1;
+    color: var(--text-soft);
+    transition: transform 0.15s ease;
+  }
+
+  .agenda-section.is-plegado .agenda-chevron {
+    transform: rotate(-90deg);
+  }
+
+  .agenda-section.is-plegado > :not(.agenda-title) {
+    display: none;
+  }
+
+  .agenda-section.is-plegado .agenda-title {
+    margin-bottom: 0;
+  }
+
+  #plan-agenda {
+    max-width: 528px;
+    margin: 0 auto;
+  }
+}
+
+/* En escritorio, una tabla: una columna por día, de lunes a domingo. Si no
+   caben las siete, se desplaza en horizontal. */
+@media (min-width: 768px) {
+  /* La tabla llega, como poco, hasta abajo de la pantalla: lo que queda bajo
+     la cabecera y las pestañas de Planificación. Con más tareas, crece. */
+  #plan-agenda:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100vh - 180px);
+  }
+
+  #agenda-sections {
+    flex: 1 0 auto;
+    display: grid;
+    grid-template-columns: repeat(7, minmax(176px, 1fr));
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+
+  #agenda-sections .agenda-section {
+    min-width: 0;
+    margin: 0;
+    padding: 0 8px 12px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  #agenda-sections .agenda-section + .agenda-section {
+    border-left: 1px solid var(--border);
+  }
+
+  #agenda-sections .agenda-section.is-today {
+    background: var(--star-bg);
+  }
+
+  /* Cabecera de la columna: el día (y "Hoy") y, debajo, la fecha. Siempre dos
+     líneas, para que su raya quede a la misma altura en todas. */
+  #agenda-sections .agenda-title {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0 8px;
+    margin: 0 -8px 8px;
+    padding: 10px 12px;
+    font-size: 0.95rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  #agenda-sections .agenda-date {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  #agenda-sections .agenda-today-badge {
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: start;
+    align-self: center;
+    background: var(--card);
+  }
+
+  /* Las cards, más compactas, para que el texto tenga sitio. Van por
+     la clase, que también usa el Sistema de diseño. */
+  .agenda-tabla .day-item,
+  .agenda-tabla .task-item {
+    position: relative;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px;
+  }
+
+  .agenda-tabla :is(.task-text, .agenda-item-text) {
+    font-size: 0.88rem;
+  }
+
+  .agenda-tabla .task-date {
+    font-size: 0.74rem;
+  }
+
+  .agenda-tabla :is(.task-check, .task-check-hueco) {
+    flex: 0 0 20px;
+    width: 20px;
+    height: 20px;
+  }
+
+  .agenda-tabla .task-check:checked::after {
+    left: 5px;
+    top: 1px;
+  }
+
+  .agenda-tabla .hoy-item-more {
+    display: none;
+  }
+
+  /* El asa no ocupa sitio: va encima, en la esquina, del color de la card */
+  .agenda-tabla .day-handle {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    z-index: 1;
+    margin: 0;
+    padding: 5px 4px;
+    background: inherit;
+    border-radius: 6px;
+  }
+}
+
+/* Con ratón, el asa solo sale al pasar por la card */
+@media (min-width: 768px) and (hover: hover) {
+  .agenda-tabla .day-handle {
+    opacity: 0;
+  }
+
+  .agenda-tabla :is(.day-item:hover, .dragging) .day-handle {
+    opacity: 1;
+  }
 }
 
 /* Botón Editar / Listo de la vista Hoy */
@@ -2392,6 +2696,12 @@ body {
   border: 0;
   border-radius: 7px;
   cursor: pointer;
+}
+
+/* La última pestaña visible de un proyecto: no se puede ocultar */
+.filtro-opcion:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 /* La marca de la elegida; las otras guardan su hueco para que no bailen */
@@ -4810,14 +5120,40 @@ body.is-colocando .proyecto-canvas * {
   }
 }
 
-/* "Abrir en una pestaña nueva", delante del ⚙️ y pegado a él. Las pestañas
-   son solo de escritorio: en móvil no sale. */
-.proyecto-abrir {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  margin-right: -6px;
-  color: var(--text);
+/* ⏭️ de cada fila: añade el proyecto a la cola o lo quita. Sin estar en ella,
+   solo se ve al pasar por encima; sin ratón no sale (se añade en sus ajustes) */
+.cola-btn {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  font-size: 1rem;
+  line-height: 1;
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.cola-btn:not(.is-on) {
+  display: none;
+}
+
+@media (hover: hover) {
+  .cola-btn:not(.is-on) {
+    display: block;
+    opacity: 0;
+  }
+
+  .proyecto-item:hover .cola-btn:not(.is-on),
+  .cola-btn:not(.is-on):focus-visible {
+    opacity: 0.5;
+  }
+
+  .proyecto-item .cola-btn:hover {
+    opacity: 1;
+    background: var(--bg);
+  }
 }
 
 /* --- Pestañas dentro de Proyectos y de Objetivos ---
@@ -4938,8 +5274,7 @@ body.is-colocando .proyecto-canvas * {
 }
 
 @media (max-width: 767px) {
-  .pro-pestanas,
-  .proyecto-abrir {
+  .pro-pestanas {
     display: none;
   }
 }
@@ -4947,11 +5282,6 @@ body.is-colocando .proyecto-canvas * {
 /* En la fila de un objetivo, el ⚙️ va a la derecha del todo */
 .objetivo-item .proyecto-ajustes {
   margin-left: auto;
-}
-
-/* Con el de abrir en una pestaña delante, el hueco se lo lleva ese */
-.objetivo-item .proyecto-abrir + .proyecto-ajustes {
-  margin-left: 0;
 }
 
 .proyecto-count-slot {
@@ -5502,6 +5832,23 @@ body.is-colocando .proyecto-canvas * {
   border-radius: 12px;
 }
 
+.apps-item.dragging {
+  opacity: 0.9;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
+}
+
+/* Asa ⠿ para reordenar (con ratón, solo al pasar por la fila) */
+@media (hover: hover) and (pointer: fine) {
+  .apps-asa {
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  .apps-item:hover .apps-asa,
+  .apps-item.dragging .apps-asa {
+    opacity: 1;
+  }
+}
+
 /* Avatar con el logo de su aplicación */
 .apps-avatar {
   flex: 0 0 auto;
@@ -5532,6 +5879,7 @@ body.is-colocando .proyecto-canvas * {
 }
 
 .apps-open,
+.apps-edit,
 .apps-del {
   flex: 0 0 auto;
   display: inline-flex;
@@ -5551,7 +5899,8 @@ body.is-colocando .proyecto-canvas * {
   cursor: pointer;
 }
 
-.apps-open:hover {
+.apps-open:hover,
+.apps-edit:hover {
   color: var(--primary);
   border-color: var(--primary);
 }
@@ -5578,8 +5927,12 @@ body.is-colocando .proyecto-canvas * {
    aplicaciones", en la página. La página del proyecto ocupa todo el ancho, así
    que se le pone un tope para que las filas no se estiren de lado a lado. */
 /* Vista "Listado" de un proyecto: la columna de las listas de Tareas */
+/* El ancho de las filas en las listas: los 560px de .app-main menos sus 16px
+   de padding a cada lado. Con `width`, porque la página del proyecto es un
+   flex en columna y los márgenes `auto` lo encogerían a lo que mide su texto */
 .proyecto-listado {
-  max-width: 560px;
+  width: 100%;
+  max-width: 528px;
   margin: 8px auto 0;
 }
 
@@ -5616,6 +5969,16 @@ body.is-colocando .proyecto-canvas * {
 }
 
 .objetivo-tareas .proyecto-sec.is-plegada .task-list {
+  display: none;
+}
+
+/* Pestaña "Esta semana" (Tareas): un bloque plegable por proyecto, como las
+   Tareas de un objetivo */
+.semana-tareas {
+  margin-top: 8px;
+}
+
+.semana-tareas .proyecto-sec.is-plegada .task-list {
   display: none;
 }
 
@@ -7077,9 +7440,60 @@ body.is-plan-estirando * {
   border-bottom-right-radius: 0;
 }
 
-.plan-evento.is-completado {
-  text-decoration: line-through;
-  opacity: 0.6;
+/* Apagadas a mano (`is-apagado`) o en espera (`is-espera`, con 🕒 en vez
+   del icono): en gris y más transparentes; Protagonista y Mantenimiento se
+   siguen distinguiendo por el tono. Al pasar el ratón (o con su tooltip
+   abierto, `is-tip`) recuperan los colores de su categoría */
+.plan-evento:is(.is-apagado, .is-espera):not(:hover):not(.is-tip) {
+  color: var(--cat-general-text);
+  background: var(--cat-general-bg);
+  opacity: 0.55;
+}
+
+.plan-evento.is-protagonista:is(.is-apagado, .is-espera):not(:hover):not(.is-tip) {
+  color: #fff;
+  background: var(--cat-general-mid);
+}
+
+/* 🕒 de un tramo en espera: un emoji, a la medida del icono en SVG */
+.plan-evento-ico.is-emoji {
+  font-size: 0.95em;
+  line-height: 1;
+  vertical-align: -0.05em;
+}
+
+/* Botones Apagar / Encender y En espera del tooltip (en la semana de ahora
+   y las anteriores) */
+.plan-tip-acciones {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.plan-tip-btn {
+  padding: 5px 10px;
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+/* ↗ Abrir: a la derecha del todo de la fila */
+.plan-tip-abrir {
+  margin-left: auto;
+  padding: 5px 9px;
+  line-height: 1;
+}
+
+.plan-tip-btn:hover {
+  filter: brightness(0.96);
 }
 
 /* Nota debajo del calendario: las entradas son bloques de tiempo */
@@ -7104,7 +7518,12 @@ body.is-plan-estirando * {
   display: none;
 }
 
-/* Pestañas Semana / Calendario / Listado */
+/* Agenda en Planificación: el aviso del calendario de iOS, encima de la tabla */
+#plan-agenda > #agenda-calendario {
+  margin: 0 0 12px;
+}
+
+/* Pestañas Agenda / Semana / Calendario / Listado */
 #plan-vista-tabs {
   margin-bottom: 16px;
 }
@@ -7482,8 +7901,8 @@ body.is-plan-estirando * {
   opacity: 0.6;
 }
 
+/* Completado: el nombre en gris, sin tachar */
 .plan-item.is-completado .proyecto-text {
-  text-decoration: line-through;
   color: var(--text-soft);
 }
 
@@ -7606,7 +8025,6 @@ body.is-plan-estirando * {
   border: 1px solid var(--border);
   border-radius: 12px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
-  pointer-events: none;
 }
 
 .plan-tip[hidden] {
@@ -7774,7 +8192,7 @@ body.is-plan-estirando * {
   }
 }
 
-/* --- Pestañas personalizadas (Tareas) --- */
+/* --- Pestañas personalizadas (Tareas y Proyectos) --- */
 /* "+ Nueva pestaña", al final de la barra lateral: más discreto */
 .app-nav-add {
   font-size: 0.9rem;
@@ -7812,16 +8230,16 @@ body.is-plan-estirando * {
 }
 
 /* Modal: mismo espaciado que el de ajustes de un widget */
-#personal-overlay .fab-label {
+:is(#personal-overlay, #pro-personal-overlay) .fab-label {
   display: block;
   margin-top: 18px;
 }
 
-#personal-form > .fab-label:first-child {
+:is(#personal-form, #pro-personal-form) > .fab-label:first-child {
   margin-top: 0;
 }
 
-#personal-overlay .task-tabs {
+:is(#personal-overlay, #pro-personal-overlay) .task-tabs {
   flex-wrap: wrap;
   margin-bottom: 0;
 }
@@ -7843,6 +8261,6 @@ body.is-plan-estirando * {
   margin: 8px 0 0;
 }
 
-#personal-overlay .detail-delete {
+:is(#personal-overlay, #pro-personal-overlay) .detail-delete {
   margin-top: 20px;
 }

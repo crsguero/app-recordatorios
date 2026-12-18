@@ -553,6 +553,11 @@
       overflow: visible;
     }
 
+    /* Las cards de la Agenda, del ancho de su columna */
+    .ds-agenda {
+      max-width: 184px;
+    }
+
     .ds-canvas .postit {
       position: relative;
       flex: 0 0 auto;
@@ -1553,20 +1558,12 @@
         return b;
       }
 
-      // "Abrir en una pestaña nueva", delante del ⚙️ (solo en las listas de las
-      // secciones Proyectos y Objetivos)
-      function abrirBtn() {
-        const b = el("button", "proyecto-ajustes proyecto-abrir");
-        b.type = "button";
-        b.title = "Abrir en una pestaña nueva";
-        b.innerHTML =
-          '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-        return b;
-      }
-
       /* ---------- Proyecto (proyectoItemEl) ----------
-         sinAbrir: sin el botón de abrir en una pestaña (Búsqueda).
          piensos: los 🤔 (0: solo al pasar por encima; sin él, no lleva).
+         avatar: el de Planificación > Listado (pestaña "En curso"): una
+         categoría (su color) o true (gris).
+         cola: el ⏭️ (true: en la cola; false: solo al pasar por encima; sin
+         él, no lleva: En curso y Completado).
          o: text, byline, motivo (línea propia, pestaña "En espera"),
          empezados (chips en sus huecos, detrás del ⚙️),
          todos (el ⚙️ delante de las chips, que van a la derecha del todo),
@@ -1575,6 +1572,15 @@
          espera, count ("2/5"), star (null = sin estrella), destacado (cat) */
       function proyecto(o) {
         const li = el("li", "proyecto-item");
+        if (o.avatar) {
+          const av = el("span", "plan-item-avatar");
+          av.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h6M9 9h2"/></svg>';
+          if (CAT[o.avatar]) {
+            av.style.background = CAT[o.avatar].bg;
+            av.style.color = CAT[o.avatar].text;
+          }
+          li.appendChild(av);
+        }
         const main = el("div", "proyecto-main");
         main.appendChild(el("span", "proyecto-text", o.text));
         if (o.byline && o.byline.length) main.appendChild(byline(o.byline));
@@ -1583,7 +1589,6 @@
         li.appendChild(main);
         const chip = (txt) => el("span", "proyecto-en-listas", txt);
         if (o.empezados) {
-          if (!o.sinAbrir) li.appendChild(abrirBtn());
           li.appendChild(ajustesBtn());
           if (o.desorden) li.appendChild(el("span", "proyecto-desorden", "🔥 Desorden"));
           const slot = el("span", "proyecto-en-listas-slot");
@@ -1598,7 +1603,6 @@
           // "Todos" y las de tipo: el ⚙️ delante y las chips a la derecha del
           // todo, con 6px más de aire hasta el borde
           li.classList.add("is-chips-al-final");
-          if (!o.sinAbrir) li.appendChild(abrirBtn());
           li.appendChild(ajustesBtn());
           if (o.desorden) li.appendChild(el("span", "proyecto-desorden", "🔥 Desorden"));
           if (o.listas) li.appendChild(chip("✅ " + o.listas));
@@ -1624,12 +1628,18 @@
             slot.appendChild(el("span", "proyecto-count", o.count));
             li.appendChild(slot);
           }
-          if (!o.sinAbrir) li.appendChild(abrirBtn());
           li.appendChild(ajustesBtn());
         }
         // Los 🤔, detrás del ⚙️ y delante de las chips
         if (o.piensos != null)
           li.querySelector(".proyecto-ajustes:not(.proyecto-abrir)").after(piensosBtn(o.piensos));
+        // Y detrás, el ⏭️ de la cola
+        if (o.cola != null) {
+          const c = el("button", "cola-btn" + (o.cola ? " is-on" : ""), "⏭️");
+          c.type = "button";
+          c.title = o.cola ? "En la cola · Quitar" : "Añadir a la cola";
+          (li.querySelector(".piensos-btn") || li.querySelector(".proyecto-ajustes")).after(c);
+        }
         if (o.star != null) {
           if (o.star) {
             li.classList.add("is-destacado");
@@ -1692,7 +1702,6 @@
           main.appendChild(b);
         }
         li.appendChild(main);
-        if (!o.sinAbrir) li.appendChild(abrirBtn());
         li.appendChild(ajustesBtn());
         return li;
       }
@@ -2077,9 +2086,10 @@
         ),
         grupo(
           "Agenda",
-          null,
+          "Cada día es una columna (en escritorio): la card de siempre, más compacta. El asa, en la esquina, solo al pasar por encima. En móvil, la card de las listas.",
           [
             {
+              wrap: "agenda-tabla ds-agenda",
               // Sin "Pospuesta": en la Agenda no se atenúa (`dayEntryEl`)
               controles: [
                 { id: "subtareas", label: "Subtareas", on: true },
@@ -2229,7 +2239,7 @@
         ),
         grupo(
           "Prevista en la Agenda",
-          null,
+          "En el modal «Ver rutinas» de cada día, con las filas de siempre.",
           [
             {
               label: "Un día que aún no ha llegado: sin casilla, borde punteado y apagada",
@@ -2321,8 +2331,8 @@
           "Diagrama de un objetivo: proyectos",
           "Un proyecto por post-it: categoría arriba, nombre y, en el pie, ✅ N (pendientes en una lista), hechas/total y el icono del estado. El ⚙️ abre sus ajustes.",
           [
-            { label: "Empezado y destacado", card: postitProyecto({ text: "Plan de ejercicio", cat: "salud", cls: "estado-proceso", chips: ["✅ 2", "1/6"], icono: "🔄" }) },
-            { label: "Empezado sin destacar", card: postitProyecto({ text: "Web personal", cat: "profesional", chips: ["3/8"], icono: "⏸️" }) },
+            { label: "En curso", card: postitProyecto({ text: "Plan de ejercicio", cat: "salud", cls: "estado-proceso", chips: ["✅ 2", "1/6"], icono: "🔄" }) },
+            { label: "Empezado", card: postitProyecto({ text: "Web personal", cat: "profesional", chips: ["3/8"], icono: "⏸️" }) },
             { label: "Sin empezar", card: postitProyecto({ text: "Curso de fotografía", cat: "personal", chips: ["0/7"] }) },
             { label: "En espera", card: postitProyecto({ text: "Pintar el salón", cat: "hogar", cls: "estado-espera", chips: ["0/5"], icono: "🕑" }) },
             { label: "Completado", card: postitProyecto({ text: "Renovar el pasaporte", cls: "is-done", icono: "✅" }) },
@@ -2342,7 +2352,9 @@
       // `enTipo`: la misma fila en una pestaña de tipo (Quiero, Necesito…),
       // donde el tipo nunca va en el byline (lo dice la pestaña) y solo hay
       // dos vistas, por categoría y por estado.
-      function todosVariante(agrupar, enTipo) {
+      // `personal`: en una pestaña personalizada, que puede enseñar también los
+      // apartados ("🕑 En espera" en el byline, salvo por estado, y su motivo).
+      function todosVariante(agrupar, enTipo, personal) {
         const porCat = agrupar === "categoria";
         const LABEL = {
           categoria: "Agrupado por categoría (por defecto) · ordenados a mano",
@@ -2379,7 +2391,21 @@
           },
           { id: "objetivos", label: "Objetivos", on: true },
           { id: "piensos", label: "Pensamientos", on: true },
+          { id: "cola", label: "En la cola", on: false },
         );
+        if (personal)
+          controles.push(
+            { id: "espera", label: "En espera", on: false },
+            {
+              id: "motivo",
+              label: "Motivo",
+              on: true,
+              depende: {
+                id: "espera",
+                motivo: "Solo los proyectos en espera llevan motivo: activa «En espera» para usarlo.",
+              },
+            },
+          );
         return {
           label: LABEL[agrupar],
           list: "proyecto-list",
@@ -2395,15 +2421,17 @@
               // dice; por estado, sí)
               if (agrupar !== "estado") partes.push({ cls: "proyecto-estado", text: "Empezado" });
             }
+            if (e.espera && agrupar !== "estado") partes.push({ cls: "proyecto-estado", text: "🕑 En espera" });
             if (agrupar !== "tipo" && !enTipo) partes.push({ cls: "proyecto-tipo", text: "Quiero" });
             if (e.tareas) partes.push({ cls: "proyecto-prog", text: "✅ 1/5" });
             return proyecto({
               text: "Huerto en la terraza",
+              motivo: e.espera && e.motivo ? "Hasta la primavera" : "",
               todos: true,
               desorden: e.desorden,
               listas: e.listas ? 2 : 0,
               objetivos: e.objetivos ? 1 : 0,
-              piensos: e.piensos ? 4 : 0,
+              piensos: e.piensos ? 4 : 0, cola: !!e.cola,
               byline: partes,
             });
           },
@@ -2414,6 +2442,38 @@
       const proys = document.querySelector('[data-cards-panel="proyectos"]');
       proys.append(
         grupo(
+          "En curso",
+          "Sus dos secciones: «Proyectos en curso» y «En la cola». Las dos, ordenadas a mano. El byline no lleva ni el tipo ni el progreso.",
+          [false, true].map((enCola) => ({
+            label: enCola ? "En la cola" : "Proyectos en curso",
+            list: "proyecto-list",
+            controles: [
+              { id: "cat", label: "Categoría", on: true },
+              { id: "desorden", label: "Desorden", on: true },
+              { id: "listas", label: "En listas", on: true },
+              { id: "objetivos", label: "Objetivos", on: true },
+              { id: "piensos", label: "Pensamientos", on: true },
+            ],
+            pintar: (e) => {
+              const partes = [];
+              if (e.cat) partes.push({ cls: "proyecto-cat", text: "Terraza", cat: "hogar" });
+              // El estado, solo en la cola: la otra sección ya lo dice
+              if (enCola) partes.push({ cls: "proyecto-estado", text: "Sin empezar" });
+              return proyecto({
+                text: "Huerto en la terraza",
+                todos: true,
+                desorden: e.desorden,
+                listas: e.listas ? 2 : 0,
+                objetivos: e.objetivos ? 1 : 0,
+                piensos: e.piensos ? 4 : 0,
+                cola: enCola ? true : null,
+                avatar: e.cat ? "hogar" : true,
+                byline: partes,
+              });
+            },
+          }))
+        ),
+        grupo(
           "Empezados",
           null,
           [
@@ -2421,7 +2481,7 @@
               label: "Agrupado por categoría, con los destacados primero · ordenados a mano",
               list: "proyecto-list",
               // Empezados agrupa por categoría: el byline solo lleva la
-              // subcategoría (si tiene), el tipo y el progreso
+              // subcategoría (si tiene), el estado, el tipo y el progreso
               controles: [
                 { id: "subcat", label: "Subcategoría", on: true },
                 { id: "tareas", label: "Tareas", on: true },
@@ -2437,11 +2497,23 @@
                 },
                 { id: "objetivos", label: "Objetivos", on: true },
                 { id: "piensos", label: "Pensamientos", on: true },
+                { id: "sinCurso", label: "Empezado (apagado, En curso)", on: true },
+                {
+                  id: "cola",
+                  label: "En la cola",
+                  on: false,
+                  depende: {
+                    id: "sinCurso",
+                    motivo: "Un proyecto En curso no puede estar en la cola: activa «Empezado» para usarlo.",
+                  },
+                },
                 { id: "destacado", label: "Destacado", on: false },
               ],
               pintar: (e) => {
                 const partes = [];
                 if (e.subcat) partes.push({ cls: "proyecto-cat", text: "Terraza", cat: "hogar" });
+                // El estado: la pestaña reúne los En curso y los Empezados
+                partes.push({ cls: "proyecto-estado", text: e.sinCurso ? "Empezado" : "En curso" });
                 // Sin tareas no hay progreso en el byline ni accionables que
                 // estén en una lista
                 partes.push({ cls: "proyecto-tipo", text: "Quiero" });
@@ -2455,7 +2527,7 @@
                   desorden: e.desorden,
                   listas: e.listas ? 2 : 0,
                   objetivos: e.objetivos ? 1 : 0,
-                  piensos: e.piensos ? 4 : 0,
+                  piensos: e.piensos ? 4 : 0, cola: e.sinCurso ? !!e.cola : null,
                   byline: partes,
                 });
               },
@@ -2480,6 +2552,11 @@
             todosVariante("categoria", true),
             todosVariante("estado", true),
           ]
+        ),
+        grupo(
+          "Pestañas personalizadas",
+          null,
+          ["categoria", "estado", "tipo", "plazo", "objetivo"].map((a) => todosVariante(a, false, true))
         ),
         grupo(
           "En espera",
@@ -2508,6 +2585,7 @@
                 },
                 { id: "objetivos", label: "Objetivos", on: true },
                 { id: "piensos", label: "Pensamientos", on: true },
+                { id: "cola", label: "En la cola", on: false },
               ],
               pintar: (e) => {
                 const partes = [];
@@ -2521,7 +2599,7 @@
                   desorden: e.desorden,
                   listas: e.listas ? 2 : 0,
                   objetivos: e.objetivos ? 1 : 0,
-                  piensos: e.piensos ? 4 : 0,
+                  piensos: e.piensos ? 4 : 0, cola: !!e.cola,
                   byline: partes,
                 });
               },
