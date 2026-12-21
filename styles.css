@@ -1841,6 +1841,143 @@ body {
   margin-bottom: 10px;
 }
 
+/* Secciones de un día (`pintarAgendaDiaTareas`): arriba las tareas sin
+   sección (sin cabecera) y luego cada sección con la suya */
+.agenda-section .agenda-sec-list:empty {
+  margin-bottom: 0;
+}
+
+/* Mientras se arrastra, el hueco de arriba (sin sección) se ve para poder
+   sacar ahí una tarea */
+.agenda-dia-tareas.is-arrastrando:has(.agenda-sec) .agenda-sec-list.is-sin:empty {
+  min-height: 36px;
+  margin-bottom: 10px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+}
+
+.agenda-sec-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+  margin: 2px 0 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.agenda-sec-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agenda-sec-num {
+  flex: 0 0 auto;
+  margin-right: auto;
+  font-size: 0.75rem;
+  color: var(--text-soft);
+}
+
+.agenda-sec-input {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 6px;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--primary);
+  border-radius: 6px;
+}
+
+.agenda-sec-btn {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  font-family: inherit;
+  font-size: 0.8rem;
+  line-height: 1;
+  color: var(--text-soft);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+/* Asa ⠿ para reordenar las secciones del día; con ratón, solo al pasar */
+.agenda-sec-asa {
+  flex: 0 0 auto;
+  padding: 4px 2px;
+  margin: -4px 0;
+  font-size: 0.9rem;
+  line-height: 1;
+  color: var(--text-soft);
+  cursor: grab;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+}
+
+.agenda-dia-tareas.is-ordenando-secs,
+.agenda-dia-tareas.is-ordenando-secs .agenda-sec-asa {
+  cursor: grabbing;
+}
+
+/* La que se arrastra se levanta, con su contenido */
+.agenda-sec.is-arrastrando {
+  position: relative;
+  z-index: 1;
+  margin: -6px;
+  padding: 6px;
+  background: var(--bg);
+  border-radius: 12px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
+}
+
+/* Vacía: un aviso que hace de sitio donde soltar */
+.agenda-sec-vacia {
+  margin: 0 0 10px;
+  padding: 10px;
+  font-size: 0.78rem;
+  text-align: center;
+  color: var(--text-soft);
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+}
+
+.agenda-sec-list:not(:empty) + .agenda-sec-vacia {
+  display: none;
+}
+
+/* Con ratón, ✎ y 🗑 solo al pasar por la cabecera */
+@media (hover: hover) {
+  .agenda-sec-btn,
+  .agenda-sec-asa {
+    opacity: 0;
+  }
+  .agenda-sec-head:hover .agenda-sec-asa,
+  .agenda-sec.is-arrastrando .agenda-sec-asa,
+  .agenda-sec-head:hover .agenda-sec-btn,
+  .agenda-sec-btn:focus-visible {
+    opacity: 1;
+  }
+  .agenda-sec-btn:hover {
+    background: var(--board-col);
+    color: var(--text);
+  }
+  .agenda-sec-btn.is-borrar:hover {
+    color: var(--danger);
+  }
+}
+
 .agenda-item {
   display: flex;
   align-items: center;
@@ -4234,6 +4371,19 @@ body.is-colocando .proyecto-canvas * {
   line-height: 1;
 }
 
+/* Post-it de una tarea Sin empezar que sale en la Agenda: un calendario en
+   trazo en la esquina de abajo a la derecha */
+.postit-agenda {
+  flex: 0 0 auto;
+  display: inline-flex;
+  color: var(--text-soft);
+}
+
+.postit-agenda svg {
+  width: 14px;
+  height: 14px;
+}
+
 /* Botón "+" de la cabecera de una vista (Proyectos): abre su modal de creación */
 .header-add-btn {
   flex: 0 0 auto;
@@ -5949,6 +6099,141 @@ body.is-colocando .proyecto-canvas * {
   display: none;
 }
 
+/* Pestaña "Fotos" de un proyecto: las miniaturas que sube App Fotos, en una
+   cuadrícula de cuadrados (recortadas; enteras al abrirlas) */
+.proyecto-fotos {
+  margin-top: 8px;
+}
+
+.proyecto-fotos[hidden],
+.proyecto-fotos-grid[hidden] {
+  display: none;
+}
+
+.proyecto-fotos-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 6px;
+}
+
+.proyecto-foto {
+  position: relative;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--border);
+  cursor: zoom-in;
+}
+
+.proyecto-foto img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.proyecto-foto:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.proyecto-foto-video {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 0.7rem;
+  pointer-events: none;
+}
+
+/* Una foto en grande */
+.foto-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  background: rgba(0, 0, 0, 0.85);
+}
+
+.foto-overlay[hidden] {
+  display: none;
+}
+
+.foto-caja {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px;
+}
+
+.foto-figura {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.foto-figura img {
+  display: block;
+  max-width: min(100%, 80vw);
+  max-height: calc(100vh - 100px);
+  width: auto;
+  height: auto;
+  border-radius: 6px;
+  background: #222;
+}
+
+.foto-pie {
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 0.85rem;
+}
+
+.foto-nav,
+.foto-cerrar {
+  flex: none;
+  border: 0;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.foto-nav {
+  width: 44px;
+  height: 44px;
+  font-size: 1.6rem;
+  line-height: 1;
+}
+
+.foto-nav:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+
+.foto-nav:not(:disabled):hover,
+.foto-cerrar:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.foto-cerrar {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 36px;
+  height: 36px;
+  font-size: 1.3rem;
+  line-height: 1;
+}
+
 /* Pestaña "Plan de proyecto": el editor ocupa todo el ancho de la página y,
    de alto, lo que queda de pantalla bajo la cabecera (y crece si hace falta) */
 .proyecto-plan {
@@ -7521,6 +7806,18 @@ body.is-plan-estirando * {
 /* Agenda en Planificación: el aviso del calendario de iOS, encima de la tabla */
 #plan-agenda > #agenda-calendario {
   margin: 0 0 12px;
+}
+
+/* Agenda: ‹ Esta semana / Próxima semana ›, encima de la tabla (la pinta
+   del paginado del Listado). La flecha de la semana que ya se ve, apagada */
+#plan-agenda > .agenda-semana {
+  margin-bottom: 16px;
+}
+
+.agenda-semana .plan-cal-flecha:disabled {
+  opacity: 0.35;
+  cursor: default;
+  background: var(--card);
 }
 
 /* Pestañas Agenda / Semana / Calendario / Listado */

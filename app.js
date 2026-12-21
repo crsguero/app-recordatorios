@@ -1033,6 +1033,18 @@
   // lee: la app no escribe nunca en este nodo.
   const FB_KEY_CAL_IOS = "calendarioIOS";
   const IDB_KEY_CAL_IOS = "calendarioIOS";
+  // recordatorios/fotosIndice/<proyecto>/<foto> = {f, w, h, v?} y
+  // recordatorios/fotosProyectos/<proyecto>/<foto> = {t: miniatura en base64}:
+  // las fotos que se asignan a cada proyecto en App Fotos, que es quien las
+  // escribe. Aquí solo se leen (ver "Pestaña Fotos de un proyecto").
+  const FB_KEY_FOTOS_INDICE = "fotosIndice";
+  const FB_KEY_FOTOS = "fotosProyectos";
+  const IDB_KEY_FOTOS_INDICE = "fotosIndice";
+  // Cada miniatura va en IndexedDB con su propia clave: "fotoMin:<foto>"
+  const IDB_PREFIJO_FOTO = "fotoMin:";
+  // proyecto → foto → {f, w, h, v?}. Aquí arriba porque la barra del
+  // proyecto lo lee (contador) antes de llegar a su bloque de código.
+  let fotosIndice = {};
   const IDB_KEY_ORDEN_LISTAS = "ordenListas";
   // recordatorios/planHorario = {inicio, fin} del horario de Planificación >
   // Semana cuando solo había uno. Ya no se escribe: se lee para sembrar el
@@ -1061,6 +1073,9 @@
   // recordatorios/dayOrder = orden manual de cada día de la semana (1-7),
   // común a la sección "Durante el día" de Hoy y a la pestaña Agenda.
   const FB_KEY_DAY_ORDER = "dayOrder";
+  // recordatorios/agendaSecciones = secciones de cada día de la Agenda, por
+  // fecha: `{<iso>: {secs: [{id, name}], de: {<id de tarea>: <id de sección>}}}`
+  const FB_KEY_AGENDA_SECCIONES = "agendaSecciones";
 
   /* ---------- Integración con App lactancia (misma base de datos) ----------
      Mostramos en la lista "Tareas" las tareas de App lactancia (Mamá › Tareas),
@@ -1145,6 +1160,7 @@
   const IDB_KEY_HOY_FIJADAS = "hoyFijadas";
   const IDB_KEY_AGENDA = "agenda";
   const IDB_KEY_DAY_ORDER = "dayOrder";
+  const IDB_KEY_AGENDA_SECCIONES = "agendaSecciones";
   // Registro local de lo borrado en este dispositivo (ver "Borrados definitivos")
   const IDB_KEY_DELETED = "deletedIds";
   let db = null;
@@ -1209,6 +1225,8 @@
   // sección "Durante el día" (Hoy) y el día correspondiente de Agenda comparten
   // el mismo orden. Los ids que no estén aquí van al final (orden por defecto).
   let dayOrder = {};
+  // Secciones de cada día de la Agenda (ver FB_KEY_AGENDA_SECCIONES)
+  let agendaSecciones = {};
   const AGENDA_DAYS = [
     { day: 1, name: "Lunes" },
     { day: 2, name: "Martes" },
@@ -1821,6 +1839,53 @@
           showError("Al sincronizar: " + (e && e.message ? e.message : e))
         );
     }
+  }
+
+  // Las de hace más de 60 días y los días sin secciones no se guardan
+  function saveAgendaSecciones() {
+    const limite = addDaysISO(todayISO(), -60);
+    Object.keys(agendaSecciones).forEach((k) => {
+      const d = agendaSecciones[k];
+      if (k < limite || !d || !d.secs || !d.secs.length) delete agendaSecciones[k];
+    });
+    const payload = Object.keys(agendaSecciones).length ? agendaSecciones : null;
+    if (db) idbSet(IDB_KEY_AGENDA_SECCIONES, payload).catch(() => {});
+    if (fbReady) {
+      fdb
+        .ref(FB_ROOT + "/" + FB_KEY_AGENDA_SECCIONES)
+        .set(payload)
+        .catch((e) =>
+          showError("Al sincronizar: " + (e && e.message ? e.message : e))
+        );
+    }
+  }
+
+  // Firebase puede devolver los arrays como objetos y se come los `de` vacíos.
+  // Una asignación a una sección que ya no existe se cae.
+  function parseAgendaSecciones(raw) {
+    const out = {};
+    if (!raw || typeof raw !== "object") return out;
+    Object.keys(raw).forEach((iso) => {
+      const d = raw[iso];
+      if (!d || typeof d !== "object") return;
+      const lista = Array.isArray(d.secs)
+        ? d.secs
+        : d.secs && typeof d.secs === "object"
+        ? Object.values(d.secs)
+        : [];
+      const secs = lista
+        .filter((x) => x && typeof x.id === "string" && typeof x.name === "string")
+        .map((x) => ({ id: x.id, name: x.name }));
+      if (!secs.length) return;
+      const ids = new Set(secs.map((x) => x.id));
+      const de = {};
+      if (d.de && typeof d.de === "object")
+        Object.keys(d.de).forEach((k) => {
+          if (ids.has(d.de[k])) de[k] = d.de[k];
+        });
+      out[iso] = { secs: secs, de: de };
+    });
+    return out;
   }
 
   // Normaliza el nodo de orden: Firebase puede devolver los arrays como objetos
@@ -3809,7 +3874,50 @@
     dateFields.hidden = mode === "none";
     dateEnd.hidden = mode !== "between";
     dateSep.hidden = mode !== "between";
+    renderDetailAgendaSec(task);
   }
+
+  /* "Sección en la Agenda": con fecha "En fecha" un día que tiene secciones
+     (ver "Secciones de un día de la Agenda"), en cuál de ellas está la
+     tarea. "Sin sección" la deja arriba, fuera de todas. Las copias de
+     rutinas no van en la columna del día (están en su modal), así que no. */
+  function agendaSecDiaDe(task) {
+    if (!task || task.dateMode !== "on" || !task.dateStart) return null;
+    if (task.sourcePlannedId || task._lact || task._at) return null;
+    return agendaSecsDe(task.dateStart).length ? task.dateStart : null;
+  }
+
+  function renderDetailAgendaSec(task) {
+    const wrap = document.getElementById("detail-agendasec-wrap");
+    const sel = document.getElementById("detail-agendasec");
+    if (!wrap || !sel) return;
+    const iso = agendaSecDiaDe(task);
+    wrap.hidden = !iso;
+    if (!iso) return;
+    sel.innerHTML = "";
+    const sin = document.createElement("option");
+    sin.value = "";
+    sin.textContent = "Sin sección";
+    sel.appendChild(sin);
+    agendaSecsDe(iso).forEach((x) => {
+      const op = document.createElement("option");
+      op.value = x.id;
+      op.textContent = x.name;
+      sel.appendChild(op);
+    });
+    sel.value = agendaSecDeTarea(iso, task.id);
+  }
+
+  document.getElementById("detail-agendasec").addEventListener("change", (e) => {
+    const task = getOpenTask();
+    const iso = agendaSecDiaDe(task);
+    if (!iso) return;
+    const d = agendaSecciones[iso];
+    if (e.target.value) d.de[task.id] = e.target.value;
+    else delete d.de[task.id];
+    saveAgendaSecciones();
+    renderAgenda();
+  });
 
   dateMode.addEventListener("change", () => {
     const task = getOpenTask();
@@ -3831,6 +3939,7 @@
     if (!task) return;
     task.dateStart = dateStart.value || undefined;
     saveOpenTask();
+    renderDetailAgendaSec(task); // otro día, otras secciones
     renderOpenTask();
   });
 
@@ -9631,6 +9740,7 @@
     } else if (view === "planificacion") {
       planListadoSemana = 0; // el Listado se abre siempre por la de ahora
       agendaIrAHoy = true; // la Agenda, con el día de hoy a la vista
+      agendaSemana = 0; // y por esta semana
       renderPlanObjetivos();
     } else if (view === "proyectos" || enSeccionObjetivos(view)) {
       // Sin id en el hash se entra por el índice; con él, al proyecto, o al
@@ -12031,10 +12141,29 @@
   /* ---------- Agenda (una sección por día de la semana en curso) ---------- */
   const agendaSectionsEl = document.getElementById("agenda-sections");
 
-  // Lunes de la semana actual: la Agenda siempre muestra la semana en curso.
+  // Lunes de la semana actual.
   function agendaWeekStart() {
     const today = todayISO();
     return addDaysISO(today, -(dowOf(today) - 1));
+  }
+
+  // Qué semana enseña la Agenda: 0 = esta, 1 = la próxima (‹ / › arriba).
+  // En memoria; vuelve a 0 al entrar en Planificación o en la pestaña.
+  let agendaSemana = 0;
+  function agendaLunes() {
+    return addDaysISO(agendaWeekStart(), 7 * agendaSemana);
+  }
+  function enSemanaActual(iso) {
+    const lunes = agendaWeekStart();
+    return iso >= lunes && iso <= addDaysISO(lunes, 6);
+  }
+
+  // Orden a mano de un día: los de la semana en curso, en `dayOrder[dow]`
+  // (común con Hoy); los de la próxima, en `dayOrder[iso]`, para no pisar el
+  // del mismo día de esta. Cuando esa semana llega, su orden por fecha manda
+  // hasta que se vuelva a ordenar el día.
+  function dayOrderDe(dow, iso) {
+    return dayOrder[iso] || dayOrder[String(dow)] || [];
   }
 
   // Tareas de Tareas/Recados con fecha exacta ("En fecha") en ese día
@@ -12317,8 +12446,10 @@
   // resto antes de ordenar, así que comparten orden manual y arrastre. Una
   // fijada que además tenga la fecha del día ya viene arriba: no se repite.
   function dayEntries(dow, iso, extra) {
+    // Los apuntes viejos de la Agenda van por día de la semana, sin fecha:
+    // solo en la semana en curso
     const entries = agenda
-      .filter((a) => a.day === dow)
+      .filter((a) => a.day === dow && enSemanaActual(iso))
       .map((a) => ({ id: a.id, agenda: a }));
     agendaDatedFor(iso).forEach((e) =>
       entries.push({ id: e.task.id, task: e.task, origin: e.origin })
@@ -12326,7 +12457,7 @@
     (extra || []).forEach((e) => {
       if (!entries.some((x) => x.id === e.id)) entries.push(e);
     });
-    const order = dayOrder[String(dow)] || [];
+    const order = dayOrderDe(dow, iso);
     const pos = {};
     order.forEach((id, i) => (pos[id] = i));
     return entries
@@ -12675,18 +12806,20 @@
   // la pinta ("hoy" / "agenda"), para refrescar solo la otra al soltar.
   // `todos` (opcional): los ids de todo el día, si `entries` es solo una parte
   // (en la Agenda, las tareas en su columna y las rutinas en su modal).
-  function renderDayList(ul, dow, entries, from, todos) {
+  function renderDayList(ul, dow, entries, from, todos, iso) {
+    iso = iso || todayISO();
     entries.forEach((e) => ul.appendChild(dayEntryEl(e, from)));
     enableReorder(ul, "day-item", null, null, "day-handle", (ids) =>
-      setDayOrder(dow, todos ? mezclarDayOrder(dow, ids, todos) : ids, from)
+      setDayOrder(dow, todos ? mezclarDayOrder(dow, ids, todos, iso) : ids, from, iso)
     );
   }
 
   // El orden del día con `ids` (una parte) recolocados entre sí, en los
   // puestos que ya ocupaban: el resto no se mueve
-  function mezclarDayOrder(dow, ids, todos) {
-    const deHoy = dow === dowOf(todayISO()); // Hoy guarda ahí también los suyos
-    const base = (dayOrder[String(dow)] || []).filter(
+  function mezclarDayOrder(dow, ids, todos, iso) {
+    // Hoy guarda ahí también los suyos
+    const deHoy = iso === todayISO();
+    const base = dayOrderDe(dow, iso).filter(
       (id) => deHoy || todos.indexOf(id) !== -1
     );
     todos.forEach((id) => {
@@ -12697,9 +12830,17 @@
     return base.map((id) => (mios.has(id) ? ids[i++] : id));
   }
 
-  function setDayOrder(dow, ids, from) {
-    if (ids.length) dayOrder[String(dow)] = ids;
-    else delete dayOrder[String(dow)];
+  function setDayOrder(dow, ids, from, iso) {
+    iso = iso || todayISO();
+    const clave = enSemanaActual(iso) ? String(dow) : iso;
+    if (clave !== iso) delete dayOrder[iso]; // ya manda el del día de la semana
+    if (ids.length) dayOrder[clave] = ids;
+    else delete dayOrder[clave];
+    // Los órdenes por fecha de semanas ya pasadas sobran
+    const lunes = agendaWeekStart();
+    Object.keys(dayOrder).forEach((k) => {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(k) && k < lunes) delete dayOrder[k];
+    });
     saveDayOrder();
     // La pestaña desde la que se arrastra ya tiene el DOM en su sitio; se
     // repinta solo la otra (repintar la de origen se cargaría el "click" que
@@ -12881,7 +13022,7 @@
   function agendaPlegados() {
     try {
       const g = JSON.parse(localStorage.getItem(AGENDA_PLEGADOS_KEY) || "null");
-      if (g && g.lunes === agendaWeekStart() && Array.isArray(g.dias))
+      if (g && g.lunes === agendaLunes() && Array.isArray(g.dias))
         return g.dias;
     } catch (e) {
       /* lo guardado no se lee: todos desplegados */
@@ -12896,28 +13037,428 @@
     try {
       localStorage.setItem(
         AGENDA_PLEGADOS_KEY,
-        JSON.stringify({ lunes: agendaWeekStart(), dias })
+        JSON.stringify({ lunes: agendaLunes(), dias })
       );
     } catch (e) {
       /* sin localStorage: el plegado dura hasta repintar */
     }
   }
 
+  /* ---------- Secciones de un día de la Agenda ----------
+     Cada día (por su fecha) puede llevar secciones propias para agrupar sus
+     tareas (no las rutinas, que van en su modal). Las que no están en
+     ninguna van arriba, sin cabecera. Se crean con "Nueva sección" del pie,
+     se renombran con su ✎ y se quitan con su 🗑 (sus tareas pasan arriba).
+     Las tareas se llevan de una a otra con su asa ⠿ (`enableAgendaDiaDrag`). */
+  var agendaRenombrando = false;
+  // Mientras se arrastra una tarea no se repinta (se perdería lo arrastrado);
+  // al soltar se repinta, con lo que haya llegado
+  var agendaArrastrando = false;
+  var agendaRepintarLuego = false;
+
+  function agendaSecsDe(iso) {
+    const d = agendaSecciones[iso];
+    return (d && d.secs) || [];
+  }
+
+  // Sección de una tarea en ese día ("" = ninguna, o una que ya no existe)
+  function agendaSecDeTarea(iso, id) {
+    const d = agendaSecciones[iso];
+    const sec = d && d.de && d.de[id];
+    return sec && d.secs.some((x) => x.id === sec) ? sec : "";
+  }
+
+  function addAgendaSeccion(iso) {
+    const d = agendaSecciones[iso] || (agendaSecciones[iso] = { secs: [], de: {} });
+    const id = newId();
+    d.secs.push({ id: id, name: "Nueva sección" });
+    saveAgendaSecciones();
+    renderAgenda();
+    empezarRenombrarAgendaSec(iso, id);
+  }
+
+  function empezarRenombrarAgendaSec(iso, id) {
+    const s = agendaSecsDe(iso).find((x) => x.id === id);
+    const sec = agendaSectionsEl.querySelector(
+      '.agenda-sec[data-iso="' + iso + '"][data-sec="' + id + '"]'
+    );
+    const titulo = sec && sec.querySelector(".agenda-sec-title");
+    if (!s || !titulo) return;
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "agenda-sec-input";
+    input.maxLength = 80;
+    input.value = s.name;
+    input.setAttribute("aria-label", "Nombre de la sección");
+    let hecho = false;
+    const terminar = (guardar) => {
+      if (hecho) return;
+      hecho = true;
+      agendaRenombrando = false;
+      const nombre = input.value.trim();
+      if (guardar && nombre && nombre !== s.name) {
+        s.name = nombre;
+        saveAgendaSecciones();
+      }
+      renderAgenda();
+    };
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        terminar(true);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        terminar(false);
+      }
+    });
+    input.addEventListener("blur", () => terminar(true));
+    input.addEventListener("click", (e) => e.stopPropagation());
+    input.addEventListener("pointerdown", (e) => e.stopPropagation());
+    titulo.replaceWith(input);
+    agendaRenombrando = true;
+    input.focus();
+    input.select();
+  }
+
+  function borrarAgendaSeccion(iso, id) {
+    const d = agendaSecciones[iso];
+    const s = d && d.secs.find((x) => x.id === id);
+    if (!s) return;
+    const sec = agendaSectionsEl.querySelector(
+      '.agenda-sec[data-iso="' + iso + '"][data-sec="' + id + '"]'
+    );
+    const n = sec ? sec.querySelectorAll(".day-item").length : 0;
+    if (
+      n &&
+      !confirm(
+        '¿Eliminar la sección "' +
+          s.name +
+          '"? ' +
+          (n === 1 ? "Su tarea pasa" : "Sus " + n + " tareas pasan") +
+          " a estar fuera de las secciones."
+      )
+    )
+      return;
+    d.secs = d.secs.filter((x) => x.id !== id);
+    Object.keys(d.de).forEach((k) => {
+      if (d.de[k] === id) delete d.de[k];
+    });
+    if (!d.secs.length) delete agendaSecciones[iso];
+    saveAgendaSecciones();
+    renderAgenda();
+  }
+
+  // Las tareas de un día en su columna: primero las que no están en ninguna
+  // sección y luego cada sección, con su cabecera, en el orden del día
+  function pintarAgendaDiaTareas(wrap, dow, iso, dia) {
+    const cont = document.createElement("div");
+    cont.className = "agenda-dia-tareas";
+    const lista = (secId) => {
+      const ul = document.createElement("ul");
+      ul.className = "task-list agenda-sec-list";
+      ul.dataset.sec = secId;
+      return ul;
+    };
+    const sin = lista("");
+    sin.classList.add("is-sin");
+    cont.appendChild(sin);
+    const uls = { "": sin };
+    const nums = {};
+    agendaSecsDe(iso).forEach((s) => {
+      const sec = document.createElement("section");
+      sec.className = "agenda-sec";
+      sec.dataset.sec = s.id;
+      sec.dataset.iso = iso;
+      const head = document.createElement("div");
+      head.className = "agenda-sec-head";
+      const titulo = document.createElement("span");
+      titulo.className = "agenda-sec-title";
+      titulo.textContent = s.name;
+      titulo.title = s.name;
+      const num = document.createElement("span");
+      num.className = "agenda-sec-num";
+      nums[s.id] = num;
+      const editar = document.createElement("button");
+      editar.type = "button";
+      editar.className = "agenda-sec-btn";
+      editar.textContent = "✎";
+      editar.title = "Renombrar la sección";
+      editar.setAttribute("aria-label", "Renombrar la sección");
+      editar.addEventListener("click", () => empezarRenombrarAgendaSec(iso, s.id));
+      const borrar = document.createElement("button");
+      borrar.type = "button";
+      borrar.className = "agenda-sec-btn is-borrar";
+      borrar.textContent = "🗑";
+      borrar.title = "Eliminar la sección";
+      borrar.setAttribute("aria-label", "Eliminar la sección");
+      borrar.addEventListener("click", () => borrarAgendaSeccion(iso, s.id));
+      // Asa para reordenar las secciones del día (ver enableAgendaDiaDrag)
+      const asa = document.createElement("span");
+      asa.className = "agenda-sec-asa";
+      asa.textContent = "⠿";
+      asa.title = "Arrastra para reordenar la sección";
+      asa.setAttribute("aria-label", "Reordenar la sección");
+      head.append(asa, titulo, num, editar, borrar);
+      const ul = lista(s.id);
+      const vacia = document.createElement("p");
+      vacia.className = "agenda-sec-vacia";
+      vacia.textContent = "Arrastra aquí una tarea";
+      sec.append(head, ul, vacia);
+      cont.appendChild(sec);
+      uls[s.id] = ul;
+    });
+    const cuenta = {};
+    dia.tareas.forEach((e) => {
+      const sec = agendaSecDeTarea(iso, e.id);
+      uls[sec].appendChild(dayEntryEl(e, "agenda"));
+      cuenta[sec] = (cuenta[sec] || 0) + 1;
+    });
+    Object.keys(nums).forEach((id) => (nums[id].textContent = cuenta[id] || 0));
+    wrap.appendChild(cont);
+    enableAgendaDiaDrag(cont, dow, iso, dia.ids);
+  }
+
+  // Arrastrar las tareas de un día por su asa ⠿: reordena y las lleva de una
+  // sección a otra (dentro del mismo día). Como el de las secciones de Hoy: el
+  // destino es la primera lista cuyo bloque acaba por debajo del puntero, y
+  // dentro, delante de la primera tarea cuyo centro queda por debajo. Al
+  // soltar se guardan la sección de cada una y el orden del día (`dayOrder`).
+  // Por el asa ⠿ de su cabecera, una sección se lleva delante de la primera
+  // cuyo centro quede por debajo del puntero (las sin sección siguen siempre
+  // arriba); al soltar se guarda el orden de `secs`.
+  function enableAgendaDiaDrag(cont, dow, iso, todos) {
+    let dragEl = null;
+    let dragSec = null; // la sección que se arrastra, si es una sección
+    let moved = false;
+
+    const listas = () => [...cont.querySelectorAll("ul.agenda-sec-list")];
+
+    function listaDestino(y) {
+      const ls = listas();
+      for (const ul of ls) {
+        const bloque = ul.closest(".agenda-sec") || ul;
+        if (bloque.getBoundingClientRect().bottom > y) return ul;
+      }
+      return ls[ls.length - 1] || null;
+    }
+
+    function despuesDe(ul, y) {
+      let closest = { offset: Number.NEGATIVE_INFINITY, element: null };
+      ul.querySelectorAll(".day-item:not(.dragging)").forEach((child) => {
+        const box = child.getBoundingClientRect();
+        const offset = y - box.top - box.height / 2;
+        if (offset < 0 && offset > closest.offset)
+          closest = { offset: offset, element: child };
+      });
+      return closest.element;
+    }
+
+    function commit() {
+      const ids = [];
+      const de = {};
+      listas().forEach((ul) =>
+        ul.querySelectorAll(".day-item").forEach((li) => {
+          ids.push(li.dataset.id);
+          if (ul.dataset.sec) de[li.dataset.id] = ul.dataset.sec;
+        })
+      );
+      const d = agendaSecciones[iso];
+      if (d) {
+        d.de = de;
+        saveAgendaSecciones();
+      }
+      // Guarda el orden y repinta Hoy; la Agenda, aquí (contadores y avisos)
+      setDayOrder(dow, mezclarDayOrder(dow, ids, todos, iso), "agenda", iso);
+      renderAgenda();
+    }
+
+    function consumeClick(e) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
+
+    function commitSecs() {
+      const d = agendaSecciones[iso];
+      if (!d) return;
+      const orden = [...cont.querySelectorAll(".agenda-sec")].map((el) => el.dataset.sec);
+      d.secs.sort((a, b) => orden.indexOf(a.id) - orden.indexOf(b.id));
+      saveAgendaSecciones();
+      renderAgenda();
+    }
+
+    function terminar() {
+      if (!dragEl && !dragSec) return;
+      if (dragSec) {
+        dragSec.classList.remove("is-arrastrando");
+        cont.classList.remove("is-ordenando-secs");
+        dragSec = null;
+        reorderDragging = false;
+        agendaArrastrando = false;
+        if (moved) commitSecs();
+        else if (agendaRepintarLuego) renderAgenda();
+        return;
+      }
+      dragEl.classList.remove("dragging");
+      cont.classList.remove("is-arrastrando");
+      dragEl = null;
+      reorderDragging = false;
+      agendaArrastrando = false;
+      // El click que sigue al soltar (abriría la tarea) cae ya en la columna
+      // repintada: se anula en el contenedor de la Agenda, que no cambia
+      agendaSectionsEl.addEventListener("click", consumeClick, {
+        capture: true,
+        once: true,
+      });
+      setTimeout(
+        () => agendaSectionsEl.removeEventListener("click", consumeClick, true),
+        350
+      );
+      if (moved) commit();
+      else if (agendaRepintarLuego) renderAgenda();
+    }
+
+    cont.addEventListener("pointerdown", (e) => {
+      if (e.button && e.button !== 0) return;
+      const asaSec = e.target.closest(".agenda-sec-asa");
+      if (asaSec) {
+        const sec = asaSec.closest(".agenda-sec");
+        if (!sec) return;
+        e.preventDefault();
+        dragSec = sec;
+        moved = false;
+        reorderDragging = true;
+        agendaArrastrando = true;
+        sec.classList.add("is-arrastrando");
+        cont.classList.add("is-ordenando-secs");
+        try {
+          asaSec.setPointerCapture(e.pointerId);
+        } catch (err) {
+          /* no es crítico */
+        }
+        return;
+      }
+      if (!e.target.closest(".day-handle")) return;
+      const li = e.target.closest(".day-item");
+      if (!li || !li.closest("ul.agenda-sec-list")) return;
+      e.preventDefault();
+      dragEl = li;
+      moved = false;
+      reorderDragging = true;
+      agendaArrastrando = true;
+      li.classList.add("dragging");
+      cont.classList.add("is-arrastrando");
+      try {
+        li.setPointerCapture(e.pointerId);
+      } catch (err) {
+        /* no es crítico */
+      }
+    });
+
+    cont.addEventListener("pointermove", (e) => {
+      if (dragSec) {
+        e.preventDefault();
+        const otras = [...cont.querySelectorAll(".agenda-sec")].filter(
+          (el) => el !== dragSec
+        );
+        const antes = otras.find((el) => {
+          const b = el.getBoundingClientRect();
+          return b.top + b.height / 2 > e.clientY;
+        });
+        if (antes) {
+          if (dragSec.nextElementSibling !== antes) {
+            cont.insertBefore(dragSec, antes);
+            moved = true;
+          }
+        } else if (cont.lastElementChild !== dragSec) {
+          cont.appendChild(dragSec);
+          moved = true;
+        }
+        return;
+      }
+      if (!dragEl) return;
+      e.preventDefault();
+      const ul = listaDestino(e.clientY);
+      if (!ul) return;
+      const after = despuesDe(ul, e.clientY);
+      if (after == null) {
+        if (ul.lastElementChild !== dragEl) {
+          ul.appendChild(dragEl);
+          moved = true;
+        }
+      } else if (after !== dragEl && dragEl.nextElementSibling !== after) {
+        ul.insertBefore(dragEl, after);
+        moved = true;
+      }
+    });
+
+    cont.addEventListener("pointerup", terminar);
+    cont.addEventListener("pointercancel", terminar);
+  }
+
+  // ‹ / "Esta semana" o "Próxima semana" (y debajo número y fechas) / ›,
+  // centrado, como el Listado. Solo esas dos: ‹ se apaga en esta y › en la
+  // próxima.
+  function pintarAgendaSemana(lunes) {
+    const barra = document.getElementById("agenda-semana");
+    if (!barra) return;
+    barra.innerHTML = "";
+    const flecha = (txt, label, valor) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "plan-cal-flecha";
+      b.textContent = txt;
+      b.setAttribute("aria-label", label);
+      b.disabled = agendaSemana === valor;
+      b.addEventListener("click", () => {
+        if (agendaSemana === valor) return;
+        agendaSemana = valor;
+        agendaIrAHoy = true; // a hoy en esta; al lunes en la próxima
+        renderAgenda();
+      });
+      return b;
+    };
+    const centro = document.createElement("div");
+    centro.className = "plan-listado-rango";
+    const nombre = document.createElement("strong");
+    nombre.textContent = agendaSemana === 0 ? "Esta semana" : "Próxima semana";
+    const fechas = document.createElement("span");
+    fechas.textContent =
+      "S" + compNumSemana(lunes) + " · " + planRangoTexto(lunes, addDaysISO(lunes, 6));
+    centro.append(nombre, fechas);
+    const pag = document.createElement("div");
+    pag.className = "plan-cal-pag";
+    pag.append(
+      flecha("‹", "Esta semana", 0),
+      centro,
+      flecha("›", "Próxima semana", 1)
+    );
+    barra.appendChild(pag);
+  }
+
   function renderAgenda() {
     if (!agendaSectionsEl) return;
+    // Con el nombre de una sección a medio escribir no se repinta (se perdería);
+    // al terminar se repinta con lo que haya llegado
+    if (agendaRenombrando || agendaArrastrando) {
+      agendaRepintarLuego = true;
+      return;
+    }
+    agendaRepintarLuego = false;
     const scrollX = agendaSectionsEl.scrollLeft; // repintar lo pondría a 0
-    const today = dowOf(todayISO());
-    const monday = agendaWeekStart();
+    const hoyISO = todayISO();
+    const monday = agendaLunes();
     pintarCalIOSFecha();
+    pintarAgendaSemana(monday);
     const plegados = agendaPlegados();
 
     agendaSectionsEl.innerHTML = "";
     AGENDA_DAYS.forEach((d, i) => {
-      const iso = addDaysISO(monday, i); // fecha real de ese día esta semana
+      const iso = addDaysISO(monday, i); // fecha real de ese día en la semana que se ve
+      const esHoy = iso === hoyISO;
       const wrap = document.createElement("section");
       wrap.className =
         "agenda-section" +
-        (d.day === today ? " is-today" : "") +
+        (esHoy ? " is-today" : "") +
         (plegados.indexOf(d.day) !== -1 ? " is-plegado" : "");
 
       // En móvil el título pliega y despliega el día (en escritorio, con
@@ -12938,7 +13479,7 @@
       date.className = "agenda-date";
       date.textContent = agendaShortDate(iso);
       title.appendChild(date);
-      if (d.day === today) {
+      if (esHoy) {
         const badge = document.createElement("span");
         badge.className = "agenda-today-badge";
         badge.textContent = "Hoy";
@@ -12975,10 +13516,8 @@
       // Tareas de Agenda de ese día + tareas, compras y recados con fecha
       // exacta en ese día de la semana en curso, en el orden manual común con
       // Hoy.
-      const ul = document.createElement("ul");
-      ul.className = "task-list";
-      wrap.appendChild(ul);
-      renderDayList(ul, d.day, dia.tareas, "agenda", dia.ids);
+      // Repartidas por las secciones del día (las que no tienen, arriba)
+      pintarAgendaDiaTareas(wrap, d.day, iso, dia);
 
       // Crear una con el formulario completo, o traer una de las listas, en
       // este día (en uno ya pasado, no). Al pie de la columna
@@ -13000,6 +13539,14 @@
         asignar.title = "Asignar a " + d.name + " una tarea de tus listas";
         asignar.addEventListener("click", () => openAgendaAsignar(d.day, iso));
         pie.appendChild(asignar);
+
+        const nuevaSec = document.createElement("button");
+        nuevaSec.type = "button";
+        nuevaSec.className = "agenda-asignar-btn";
+        nuevaSec.textContent = "Nueva sección";
+        nuevaSec.title = "Crear una sección en el " + d.name.toLowerCase() + " para agrupar sus tareas";
+        nuevaSec.addEventListener("click", () => addAgendaSeccion(iso));
+        pie.appendChild(nuevaSec);
         wrap.appendChild(pie);
       }
 
@@ -13008,6 +13555,11 @@
 
     agendaSectionsEl.scrollLeft = scrollX;
     const hoyEl = agendaSectionsEl.querySelector(".is-today");
+    // En la próxima semana no hay columna de hoy: se empieza por el lunes
+    if (agendaIrAHoy && !hoyEl && agendaSectionsEl.clientWidth) {
+      agendaIrAHoy = false;
+      agendaSectionsEl.scrollLeft = 0;
+    }
     if (agendaIrAHoy && hoyEl && agendaSectionsEl.clientWidth) {
       agendaIrAHoy = false;
       const cont = agendaSectionsEl.getBoundingClientRect();
@@ -13018,6 +13570,12 @@
 
     renderAgendaRutinas(); // los modales, si están abiertos
     renderAgendaAsignar();
+    // Las secciones del día han podido cambiar: el campo del panel, si está
+    // abierto con una tarea nuestra
+    if (openTaskId !== null && openPlannedId === null) {
+      const abierta = getOpenTask();
+      if (abierta) renderDetailAgendaSec(abierta);
+    }
   }
 
   /* ---------- Asignar a un día una tarea de las listas ----------
@@ -13228,7 +13786,7 @@
     const vieja = document.getElementById("agenda-rutinas-list");
     const ul = vieja.cloneNode(false);
     vieja.replaceWith(ul);
-    renderDayList(ul, dow, dia.rutinas, "agenda", dia.ids);
+    renderDayList(ul, dow, dia.rutinas, "agenda", dia.ids, iso);
     // Las rutinas que aún no tienen tarea van al final: no se completan ni se
     // reordenan (su id no es el de ninguna tarea), solo anuncian lo que toca.
     dia.previas.forEach((p) => ul.appendChild(agendaRutinaPreviaEl(p, iso)));
@@ -13728,13 +14286,15 @@
     const enBusquedas = proyectoPagina === "busquedas";
     const enApps = proyectoPagina === "apps";
     const enPlan = proyectoPagina === "plan";
+    const enFotos = proyectoPagina === "fotos";
     proyectoBusquedasEl.hidden = !enBusquedas;
     proyectoAppsEl.hidden = !enApps;
     proyectoPlanEl.hidden = !enPlan;
+    proyectoFotosEl.hidden = !enFotos;
     proyectoBusquedaAddBtn.hidden = !(enBusquedas || enApps);
-    proyectoTaskAddBtn.hidden = enBusquedas || enApps || enPlan;
-    proyectoVistasWrap.hidden = enBusquedas || enApps || enPlan;
-    if (enBusquedas || enApps || enPlan) {
+    proyectoTaskAddBtn.hidden = enBusquedas || enApps || enPlan || enFotos;
+    proyectoVistasWrap.hidden = enBusquedas || enApps || enPlan || enFotos;
+    if (enBusquedas || enApps || enPlan || enFotos) {
       abrirProyectoVistas(false);
       proyectoTasksTabs.hidden = true;
       proyectoTasksList.hidden = true;
@@ -13744,6 +14304,7 @@
       if (proyectoTextoAddBtn) proyectoTextoAddBtn.hidden = true;
       if (enBusquedas) renderProyectoBusquedas();
       else if (enApps) renderProyectoApps();
+      else if (enFotos) renderProyectoFotos(item);
       else renderProyectoPlan(item);
       return;
     }
@@ -14342,6 +14903,17 @@
   }
 
   // El post-it de una tarea, sin posición ni gestos: su texto y su pie
+  // El día en el que la tarea sale en la Agenda (esta semana o la próxima,
+  // las dos que enseña), o null: "En fecha" ese día y con su proyecto en
+  // marcha, como pide `agendaDatedFor`
+  function tareaDiaEnAgenda(task) {
+    if (!task || task.done || task.dateMode !== "on" || !task.dateStart) return null;
+    if (task.sourcePlannedId || isTaskProyectoParado(task)) return null;
+    const lunes = agendaWeekStart();
+    const iso = task.dateStart;
+    return iso >= lunes && iso <= addDaysISO(lunes, 13) ? iso : null;
+  }
+
   function tareaPostitEl(task, origin, estadoId) {
     const nota = document.createElement("div");
     nota.className = "postit estado-" + estadoId + (task.done ? " is-done" : "");
@@ -14363,6 +14935,18 @@
     // El estado se lee de la propia tarjeta: Completada y En proceso la
     // tiñen y ponen su icono en la esquina; Sin empezar (blanca) y
     // Bloqueada (apagada) no llevan nada.
+    // Sin empezar y en la Agenda (esta semana o la próxima): un calendario
+    // en trazo en la esquina (Sin empezar no lleva icono de estado)
+    const diaAgenda = estadoId === "sin-empezar" ? tareaDiaEnAgenda(task) : null;
+    if (diaAgenda) {
+      const cal = document.createElement("span");
+      cal.className = "postit-agenda";
+      cal.innerHTML = planIcono("calendario");
+      const txt = "En la Agenda: " + compFechaLarga(diaAgenda);
+      cal.title = txt;
+      cal.setAttribute("aria-label", txt);
+      pie.appendChild(cal);
+    }
     const icono = POSTIT_STATE_ICONS[estadoId];
     if (icono) {
       const estado = document.createElement("span");
@@ -15999,6 +16583,228 @@
     destino.alGuardar();
   });
 
+  /* ---------- Pestaña "Fotos" de un proyecto ----------
+     Las fotos que se le asignan en App Fotos (la app del Mac), que sube una
+     miniatura de cada una (400 px por el lado largo). Solo lectura: se
+     asignan y se quitan allí. El índice (`fotosIndice`, poca cosa) se escucha
+     entero, para los contadores; cada miniatura se descarga una sola vez, al
+     abrir la pestaña, y se guarda en IndexedDB ("fotoMin:<foto>"). */
+  const fotoMiniaturas = new Map(); // foto → data URL (en memoria)
+  const fotoPidiendo = new Set(); // fotos que se están descargando
+  let fotoAbierta = null; // {proyecto, foto} de la que se ve en grande
+  const proyectoFotosEl = document.getElementById("proyecto-fotos");
+  const proyectoFotosGrid = document.getElementById("proyecto-fotos-grid");
+  const proyectoFotosEmpty = document.getElementById("proyecto-fotos-empty");
+  const fotoOverlay = document.getElementById("foto-overlay");
+  const fotoImg = document.getElementById("foto-img");
+  const fotoPie = document.getElementById("foto-pie");
+  const fotoAnt = document.getElementById("foto-ant");
+  const fotoSig = document.getElementById("foto-sig");
+
+  // Las fotos de un proyecto, por fecha (las más antiguas primero, como en
+  // Fotos): [{id, f, w, h, v}]
+  function fotosDeProyecto(proyectoId) {
+    const porFoto = (fotosIndice && fotosIndice[proyectoId]) || {};
+    return Object.keys(porFoto)
+      .map((id) => Object.assign({ id }, porFoto[id] || {}))
+      .sort((a, b) =>
+        String(a.f || "").localeCompare(String(b.f || "")) ||
+        a.id.localeCompare(b.id)
+      );
+  }
+
+  function fotoFechaTexto(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (isNaN(d)) return "";
+    return d.toLocaleDateString("es-ES", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+  }
+
+  // La miniatura de una foto: de memoria, de IndexedDB o de la nube (y se
+  // apunta en las dos). Devuelve el data URL, o null si no está.
+  async function fotoMiniatura(proyectoId, fotoId) {
+    if (fotoMiniaturas.has(fotoId)) return fotoMiniaturas.get(fotoId);
+    if (db) {
+      const local = await idbGet(IDB_PREFIJO_FOTO + fotoId);
+      if (typeof local === "string") {
+        fotoMiniaturas.set(fotoId, local);
+        return local;
+      }
+    }
+    try {
+      const snap = await fdb
+        .ref(FB_ROOT + "/" + FB_KEY_FOTOS + "/" + proyectoId + "/" + fotoId + "/t")
+        .once("value");
+      const b64 = snap.val();
+      if (typeof b64 !== "string" || !b64) return null;
+      const url = "data:image/jpeg;base64," + b64;
+      fotoMiniaturas.set(fotoId, url);
+      if (db) idbSet(IDB_PREFIJO_FOTO + fotoId, url).catch(() => {});
+      return url;
+    } catch (e) {
+      return null; // sin conexión: se queda el hueco
+    }
+  }
+
+  function renderProyectoFotos(item) {
+    if (!proyectoFotosGrid || !item) return;
+    const fotos = fotosDeProyecto(item.id);
+    proyectoFotosEmpty.hidden = fotos.length > 0;
+    proyectoFotosGrid.hidden = !fotos.length;
+    // Se reutilizan las celdas que ya están, para no parpadear al repintar
+    const antes = new Map();
+    proyectoFotosGrid
+      .querySelectorAll(".proyecto-foto")
+      .forEach((el) => antes.set(el.dataset.id, el));
+    proyectoFotosGrid.innerHTML = "";
+    fotos.forEach((foto, i) => {
+      let el = antes.get(foto.id);
+      if (!el) {
+        el = document.createElement("button");
+        el.type = "button";
+        el.className = "proyecto-foto";
+        el.dataset.id = foto.id;
+        const img = document.createElement("img");
+        img.alt = "";
+        img.loading = "lazy";
+        el.appendChild(img);
+        if (foto.v) {
+          const v = document.createElement("span");
+          v.className = "proyecto-foto-video";
+          v.textContent = "▶";
+          v.setAttribute("aria-hidden", "true");
+          el.appendChild(v);
+        }
+      }
+      const fecha = fotoFechaTexto(foto.f);
+      el.title = fecha;
+      el.setAttribute("aria-label", "Foto" + (fecha ? " del " + fecha : ""));
+      el.onclick = () => abrirFoto(item.id, foto.id);
+      const img = el.querySelector("img");
+      if (!img.getAttribute("src")) {
+        const url = fotoMiniaturas.get(foto.id);
+        if (url) img.src = url;
+        else if (!fotoPidiendo.has(foto.id)) {
+          fotoPidiendo.add(foto.id);
+          fotoMiniatura(item.id, foto.id).then((u) => {
+            fotoPidiendo.delete(foto.id);
+            if (u && img.isConnected) img.src = u;
+          });
+        }
+      }
+      proyectoFotosGrid.appendChild(el);
+    });
+  }
+
+  // Quita de IndexedDB las miniaturas de fotos que ya no están en ningún
+  // proyecto (las que se quitaron o se borraron en App Fotos)
+  function podarMiniaturas() {
+    if (!db) return;
+    const vivas = new Set();
+    Object.keys(fotosIndice || {}).forEach((p) =>
+      Object.keys(fotosIndice[p] || {}).forEach((f) => vivas.add(f))
+    );
+    fotoMiniaturas.forEach((_, f) => {
+      if (!vivas.has(f)) fotoMiniaturas.delete(f);
+    });
+    try {
+      const tx = db.transaction(STORE, "readwrite");
+      const store = tx.objectStore(STORE);
+      const req = store.getAllKeys();
+      req.onsuccess = () => {
+        (req.result || []).forEach((k) => {
+          if (
+            typeof k === "string" &&
+            k.startsWith(IDB_PREFIJO_FOTO) &&
+            !vivas.has(k.slice(IDB_PREFIJO_FOTO.length))
+          )
+            store.delete(k);
+        });
+      };
+    } catch (e) {
+      /* no pasa nada: se poda la próxima vez */
+    }
+  }
+
+  // Lo que llega del índice (de la nube o de IndexedDB)
+  function aplicarFotosIndice(raw) {
+    fotosIndice = raw && typeof raw === "object" ? raw : {};
+    if (fotoAbierta && !fotosDeProyecto(fotoAbierta.proyecto).some(
+      (f) => f.id === fotoAbierta.foto
+    ))
+      cerrarFoto();
+    else if (fotoAbierta) pintarFoto();
+    if (getProyectoOpen()) {
+      renderProyectosTabs(); // el contador de la pestaña "Fotos"
+      if (proyectoPagina === "fotos") renderProyectoFotos(getProyectoOpen());
+    }
+  }
+
+  /* Una foto en grande (la miniatura, a su tamaño), con ‹ / › y Escape */
+  function abrirFoto(proyectoId, fotoId) {
+    fotoAbierta = { proyecto: proyectoId, foto: fotoId };
+    fotoOverlay.hidden = false;
+    pintarFoto();
+  }
+
+  function pintarFoto() {
+    if (!fotoAbierta) return;
+    const fotos = fotosDeProyecto(fotoAbierta.proyecto);
+    const i = fotos.findIndex((f) => f.id === fotoAbierta.foto);
+    if (i === -1) return cerrarFoto();
+    const foto = fotos[i];
+    fotoImg.removeAttribute("src");
+    if (foto.w && foto.h) {
+      fotoImg.width = foto.w;
+      fotoImg.height = foto.h;
+    }
+    const pedida = foto.id;
+    fotoMiniatura(fotoAbierta.proyecto, foto.id).then((u) => {
+      if (u && fotoAbierta && fotoAbierta.foto === pedida) fotoImg.src = u;
+    });
+    const fecha = fotoFechaTexto(foto.f);
+    fotoPie.textContent =
+      (fecha ? fecha + " · " : "") + (i + 1) + " de " + fotos.length +
+      (foto.v ? " · Vídeo (se ve en Fotos)" : "");
+    fotoAnt.disabled = i === 0;
+    fotoSig.disabled = i === fotos.length - 1;
+  }
+
+  function moverFoto(paso) {
+    if (!fotoAbierta) return;
+    const fotos = fotosDeProyecto(fotoAbierta.proyecto);
+    const i = fotos.findIndex((f) => f.id === fotoAbierta.foto);
+    const otra = fotos[i + paso];
+    if (!otra) return;
+    fotoAbierta.foto = otra.id;
+    pintarFoto();
+  }
+
+  function cerrarFoto() {
+    fotoAbierta = null;
+    if (fotoOverlay) fotoOverlay.hidden = true;
+  }
+
+  if (fotoOverlay) {
+    fotoOverlay.addEventListener("click", (e) => {
+      if (e.target === fotoOverlay || e.target.classList.contains("foto-caja"))
+        cerrarFoto();
+    });
+    document.getElementById("foto-cerrar").addEventListener("click", cerrarFoto);
+    fotoAnt.addEventListener("click", () => moverFoto(-1));
+    fotoSig.addEventListener("click", () => moverFoto(1));
+    document.addEventListener("keydown", (e) => {
+      if (fotoOverlay.hidden) return;
+      if (e.key === "Escape") cerrarFoto();
+      else if (e.key === "ArrowLeft") moverFoto(-1);
+      else if (e.key === "ArrowRight") moverFoto(1);
+    });
+  }
+
   /* ---------- Pestaña "Búsquedas" de un proyecto ----------
      Su otra pestaña de la barra lateral, junto a "Tareas": conversaciones
      guardadas con ChatGPT o Claude (`busquedas` del proyecto). */
@@ -16455,7 +17261,7 @@
     // En la pestaña "En curso", a la izquierda, el avatar del Listado de
     // Planificación (tocarlo también abre el proyecto)
     if (proyectosEnPestanaEnCurso()) {
-      const avatar = avatarCardEl("proyecto", item.category);
+      const avatar = avatarCardEl("proyecto", item.category, item);
       avatar.style.cursor = "pointer";
       avatar.addEventListener("click", abrir);
       li.appendChild(avatar);
@@ -16522,11 +17328,12 @@
       partes.push(esperaEl);
     }
     // En una pestaña de tipo, el tipo sobra: todos lo son. Y en "Todos" por
-    // tipo, ya lo dice su bloque. En "En curso", sus pestañas de arriba.
+    // tipo, ya lo dice su bloque. En "En curso", sus pestañas de arriba
+    // (salvo en la de Todos, que no lo dice)
     const tipoNombre =
       proyectosEnTipo() ||
       proyectosVistaActual() === "tipo" ||
-      proyectosEnPestanaEnCurso()
+      (proyectosEnPestanaEnCurso() && enCursoTipo !== EN_CURSO_TODOS)
       ? ""
       : proyectoTipoNombre(proyectoTipo(item));
     if (tipoNombre) {
@@ -17473,7 +18280,7 @@
       // Sin botón de volver ("‹ Proyectos", "‹ Objetivos", "‹ Objetivo"): se
       // navega por la barra de pestañas.
       // Sus pestañas: "Plan de proyecto", un divisor, "Tareas" (el diagrama y
-      // las listas), "Búsquedas" y "Otras aplicaciones". Estas tres llevan su contador, como las
+      // las listas), "Búsquedas", "Otras aplicaciones" y "Fotos". Estas cuatro llevan su contador, como las
       // listas del rail: Tareas, solo las pendientes.
       const proyecto = getProyectoOpen();
       [
@@ -17497,6 +18304,8 @@
           name: "Otras aplicaciones",
           n: proyectoEnlaces(proyecto, "apps").length,
         },
+        // Las que se le asignan en App Fotos
+        { id: "fotos", name: "Fotos", n: fotosDeProyecto(proyecto.id).length },
       ].forEach((pag) => {
         const on = proyectoPagina === pag.id;
         const b = document.createElement("button");
@@ -17746,17 +18555,19 @@
     return e ? e.plural || e.name : "Proyectos";
   }
 
-  // El tipo que se ve en la pestaña "En curso" (siempre uno; "" = Sin tipo).
-  // Vive en memoria.
+  // El tipo que se ve en la pestaña "En curso" ("" = Sin tipo; "todos" =
+  // Todos, sin filtrar por tipo). Vive en memoria.
   let enCursoTipo = "quiero";
+  const EN_CURSO_TODOS = "todos";
 
-  // Sus pestañas de tipo: "Quiero" la primera y el resto en su orden. "Sin
-  // tipo" solo si algún proyecto de los de antes sigue sin él, para que no se
-  // quede sin sitio donde verse.
+  // Sus pestañas de tipo: "Todos" (todos los tipos) la primera, luego
+  // "Quiero" (la de entrada) y el resto en su orden. "Sin tipo" solo si algún
+  // proyecto de los de antes sigue sin él, para que no se quede sin sitio
+  // donde verse.
   function enCursoTipos() {
-    const tipos = PROYECTO_TIPOS.filter((t) => t.id === "quiero").concat(
-      PROYECTO_TIPOS.filter((t) => t.id !== "quiero")
-    );
+    const tipos = [{ id: EN_CURSO_TODOS, name: "Todos" }]
+      .concat(PROYECTO_TIPOS.filter((t) => t.id === "quiero"))
+      .concat(PROYECTO_TIPOS.filter((t) => t.id !== "quiero"));
     const sinTipo = proyectos.some(
       (p) =>
         !proyectoTipo(p) &&
@@ -18068,7 +18879,7 @@
     if (proyectosConPlazos())
       visibles = visibles.filter((p) => proyectoPlazo(p) === plazoVista());
     // En "En curso", los del tipo elegido en sus pestañas
-    if (enCursoTab)
+    if (enCursoTab && enCursoTipo !== EN_CURSO_TODOS)
       visibles = visibles.filter((p) => proyectoTipo(p) === enCursoTipo);
 
     // Agrupando por categoría, los completados no van en su bloque (ni en el
@@ -18295,7 +19106,11 @@
           add.setAttribute("aria-label", add.title);
           add.addEventListener("click", (e) => {
             e.stopPropagation();
-            openProyectoNew(enCursoTipo || undefined, undefined, { cola: true });
+            openProyectoNew(
+              enCursoTipo === EN_CURSO_TODOS ? undefined : enCursoTipo || undefined,
+              undefined,
+              { cola: true }
+            );
           });
           add.addEventListener("keydown", (e) => e.stopPropagation());
           head.appendChild(add);
@@ -19284,7 +20099,7 @@
         if (espera) {
           ico.classList.add("is-emoji");
           ico.textContent = "🕒";
-        } else ico.innerHTML = planIcono(t.ev.tipo); // en el color del texto de la barra
+        } else ico.innerHTML = planIcono(t.ev.tipo, t.ev.o); // en el color del texto de la barra
         const txt = document.createElement("span");
         txt.className = "plan-evento-txt";
         txt.textContent = nombre;
@@ -19397,11 +20212,21 @@
   // categoría): una diana (objetivo) y un documento con texto (proyecto)
   // (Función y no constante: el calendario puede pintarse antes de que el
   // script llegue aquí.) Lo usan el avatar del Listado y las barras.
-  function planIcono(tipo) {
+  // `o` (opcional): el proyecto, para su icono según el tipo: un corazón
+  // los de "Quiero", un cerebro los de "Necesito" y, el resto, el
+  // portapapeles con lista
+  function planIcono(tipo, o) {
+    if (tipo === "proyecto" && o) {
+      const t = proyectoTipo(o);
+      if (t === "quiero")
+        return '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 12.572l-7.5 7.428l-7.5-7.428a5 5 0 1 1 7.5-6.566a5 5 0 1 1 7.5 6.572"/></svg>';
+      if (t === "necesito")
+        return '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.5 13a3.5 3.5 0 0 0-3.5 3.5v1a3.5 3.5 0 0 0 7 0v-1.8"/><path d="M8.5 13a3.5 3.5 0 0 1 3.5 3.5v1a3.5 3.5 0 0 1-7 0v-1.8"/><path d="M17.5 16a3.5 3.5 0 0 0 0-7h-.5"/><path d="M19 9.3v-2.8a3.5 3.5 0 0 0-7 0"/><path d="M6.5 16a3.5 3.5 0 0 1 0-7h.5"/><path d="M5 9.3v-2.8a3.5 3.5 0 0 1 7 0v10"/></svg>';
+    }
     if (tipo === "calendario") // el del byline del Listado
       return '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>';
     return tipo === "proyecto"
-      ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h6M9 9h2"/></svg>'
+      ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 4.5h-1A2.5 2.5 0 0 0 5 7v12a2.5 2.5 0 0 0 2.5 2.5h9A2.5 2.5 0 0 0 19 19V7a2.5 2.5 0 0 0-2.5-2.5h-1"/><rect x="8.5" y="2.5" width="7" height="4.2" rx="1.2"/><path d="M9 11.5h.01M9 16h.01M12 11.5h3.5M12 16h3.5"/></svg>'
       : '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></svg>';
   }
 
@@ -19482,13 +20307,14 @@
   // Avatar de una card (Planificación > Listado y Objetivos > Todos): un
   // cuadrado redondeado con la diana (objetivo) o el documento (proyecto), en
   // el color de su categoría y sobre su fondo; sin ella, gris
-  function avatarCardEl(tipo, categoria) {
+  // `o` (opcional): el objetivo o proyecto, para el icono de su tipo
+  function avatarCardEl(tipo, categoria, o) {
     const cat = proyectoCatDe(categoria);
     const col = cat ? proyectoCatColores(cat.id) : null;
     const avatar = document.createElement("span");
     avatar.className = "plan-item-avatar";
     avatar.setAttribute("aria-hidden", "true");
-    avatar.innerHTML = planIcono(tipo);
+    avatar.innerHTML = planIcono(tipo, o);
     if (col) {
       avatar.style.background = col.bg;
       avatar.style.color = col.text;
@@ -19509,7 +20335,7 @@
     li.classList.toggle("is-completado", planCompletado(e.tipo, e.o));
     // A la izquierda, el avatar
     const cat = proyectoCatDe(e.o.category);
-    const avatar = avatarCardEl(e.tipo, e.o.category);
+    const avatar = avatarCardEl(e.tipo, e.o.category, e.o);
     const colP = proyectoCatColores(e.o.category);
     if (papel === "protagonista") {
       li.classList.add("is-protagonista");
@@ -19850,6 +20676,7 @@
         nombre: planNombre(b.tipo, o),
         col: proyectoCatColores(o.category),
         tipo: b.tipo,
+        o,
       };
     }
     return {
@@ -19923,7 +20750,7 @@
     if (info.tipo !== "libre") {
       const ico = document.createElement("span");
       ico.className = "plan-evento-ico";
-      ico.innerHTML = planIcono(info.tipo);
+      ico.innerHTML = planIcono(info.tipo, info.o);
       nom.appendChild(ico);
     }
     nom.appendChild(document.createTextNode(info.nombre));
@@ -20157,7 +20984,10 @@
     b.addEventListener("click", () => {
       if (planVista === b.dataset.planVista) return;
       planVista = b.dataset.planVista;
-      if (planVista === "agenda") agendaIrAHoy = true; // (ver renderAgenda)
+      if (planVista === "agenda") {
+        agendaIrAHoy = true; // (ver renderAgenda)
+        agendaSemana = 0;
+      }
       idbSet(IDB_KEY_PLAN_VISTA, planVista).catch(() => {});
       renderPlanObjetivos();
     })
@@ -20393,7 +21223,7 @@
     // Cabecera: icono, "Objetivo · Protagonista" y el nombre
     const head = document.createElement("div");
     head.className = "plan-tip-head";
-    const av = avatarCardEl(tipo, o.category);
+    const av = avatarCardEl(tipo, o.category, o);
     av.classList.add("plan-tip-avatar");
     const titulos = document.createElement("div");
     titulos.className = "plan-tip-titulos";
@@ -23546,7 +24376,13 @@
         : { eje: "tipo", id: tipoNuevo };
     if (!loVe) proyectosSel = dondeSale;
     // Y en "En curso", que solo enseña un tipo, al suyo
-    if (!objetivoId && proyectosEnPestanaEnCurso()) enCursoTipo = tipoNuevo;
+    // (en su pestaña Todos se queda: ahí sale)
+    if (
+      !objetivoId &&
+      proyectosEnPestanaEnCurso() &&
+      enCursoTipo !== EN_CURSO_TODOS
+    )
+      enCursoTipo = tipoNuevo;
     // Y en "Empezados", que filtra por plazo, se pasa al suyo
     if (!objetivoId && proyectosConPlazos())
       proyectosPlazoVista = proyectoNewPlazoSel;
@@ -24205,6 +25041,10 @@
       const localCal = await idbGet(IDB_KEY_CAL_IOS);
       if (localCal) calIOS = calIOSLeer(localCal);
     }
+    if (db) {
+      const localFotos = await idbGet(IDB_KEY_FOTOS_INDICE);
+      if (localFotos) fotosIndice = localFotos;
+    }
     let localOrden = [];
     if (db) localOrden = await idbGet(IDB_KEY_ORDEN_LISTAS);
     ordenListas = Array.isArray(localOrden) ? localOrden : [];
@@ -24324,6 +25164,10 @@
     let localDayOrder;
     if (db) localDayOrder = await idbGet(IDB_KEY_DAY_ORDER);
     dayOrder = parseDayOrder(localDayOrder);
+
+    let localAgendaSecs;
+    if (db) localAgendaSecs = await idbGet(IDB_KEY_AGENDA_SECCIONES);
+    agendaSecciones = parseAgendaSecciones(localAgendaSecs);
 
     // El registro de borrados va antes de los listeners de la nube: en cuanto
     // llegue la primera lista hay que poder limpiarla.
@@ -24765,6 +25609,20 @@
         showError("Al leer la nube: " + (err && err.message ? err.message : err))
     );
 
+    // Listener: el índice de las fotos de los proyectos (lo escribe App
+    // Fotos; aquí solo se lee). Las miniaturas no: se piden al verlas.
+    fdb.ref(FB_ROOT + "/" + FB_KEY_FOTOS_INDICE).on(
+      "value",
+      (snap) => {
+        const raw = snap.val() || {};
+        if (db) idbSet(IDB_KEY_FOTOS_INDICE, raw).catch(() => {});
+        aplicarFotosIndice(raw);
+        podarMiniaturas();
+      },
+      (err) =>
+        showError("Al leer la nube: " + (err && err.message ? err.message : err))
+    );
+
     // Listener: orden de las listas. Sin nada en la nube, sube el de aquí
     let firstOrden = true;
     const refOrden = fdb.ref(FB_ROOT + "/" + FB_KEY_ORDEN_LISTAS);
@@ -25138,6 +25996,32 @@
         clearError();
         renderAgenda();
         renderHoyView();
+      },
+      (err) =>
+        showError("Al leer la nube: " + (err && err.message ? err.message : err))
+    );
+
+    // Listener: secciones de los días de la Agenda
+    let firstAgSec = true;
+    const refAgSec = fdb.ref(FB_ROOT + "/" + FB_KEY_AGENDA_SECCIONES);
+    refAgSec.on(
+      "value",
+      (snap) => {
+        const remote = parseAgendaSecciones(snap.val());
+        if (
+          firstAgSec &&
+          !Object.keys(remote).length &&
+          Object.keys(agendaSecciones).length
+        ) {
+          firstAgSec = false;
+          refAgSec.set(agendaSecciones).catch(() => {});
+          return;
+        }
+        firstAgSec = false;
+        agendaSecciones = remote;
+        if (db) idbSet(IDB_KEY_AGENDA_SECCIONES, agendaSecciones).catch(() => {});
+        clearError();
+        renderAgenda();
       },
       (err) =>
         showError("Al leer la nube: " + (err && err.message ? err.message : err))

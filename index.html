@@ -781,6 +781,8 @@
         <div class="plan-agenda" id="plan-agenda">
           <!-- Cuándo llegaron los eventos del calendario de iOS (si los hay) -->
           <p class="subtitle" id="agenda-calendario" hidden></p>
+          <!-- Esta semana / Próxima semana (la pinta pintarAgendaSemana) -->
+          <div class="plan-listado-semana agenda-semana" id="agenda-semana"></div>
           <div class="agenda-tabla" id="agenda-sections"></div>
         </div>
         <!-- Listado: lo de esta semana y lo del resto (lo pinta renderPlanListado) -->
@@ -1037,6 +1039,17 @@
             <ul class="apps-list" id="proyecto-apps-list"></ul>
             <p class="apps-empty" id="proyecto-apps-empty">
               Todavía no hay enlaces en este proyecto.
+            </p>
+          </div>
+
+          <!-- Pestaña "Fotos" (barra lateral): las fotos que se asignan al
+               proyecto en App Fotos (miniaturas de solo lectura, ver
+               `renderProyectoFotos`). -->
+          <div class="proyecto-fotos" id="proyecto-fotos" hidden>
+            <div class="proyecto-fotos-grid" id="proyecto-fotos-grid"></div>
+            <p class="apps-empty" id="proyecto-fotos-empty">
+              Todavía no hay fotos en este proyecto. Se añaden desde App Fotos,
+              con «Mover a» › Proyecto de Recordatorios.
             </p>
           </div>
 
@@ -1365,6 +1378,13 @@
             <span class="date-sep" id="date-sep" hidden>y</span>
             <input type="date" id="date-end" class="date-input" aria-label="Fecha fin" hidden />
           </div>
+        </div>
+
+        <!-- Con fecha "En fecha" un día de la Agenda que tiene secciones: en
+             cuál de ellas está (renderDetailAgendaSec) -->
+        <div id="detail-agendasec-wrap" hidden>
+          <h3 class="detail-section-label">Sección en la Agenda</h3>
+          <select id="detail-agendasec" class="date-mode" aria-label="Sección en la Agenda"></select>
         </div>
 
         <h3 class="detail-section-label">Subtareas</h3>
@@ -2108,6 +2128,19 @@
   </div>
 
   <!-- Completados: las tareas completadas un día concreto (lo pinta el JS) -->
+  <!-- Una foto de un proyecto, en grande (pestaña Fotos del proyecto) -->
+  <div class="foto-overlay" id="foto-overlay" hidden>
+    <div class="foto-caja" role="dialog" aria-modal="true" aria-label="Foto">
+      <button type="button" class="foto-nav is-ant" id="foto-ant" aria-label="Foto anterior">‹</button>
+      <figure class="foto-figura">
+        <img id="foto-img" alt="" />
+        <figcaption class="foto-pie" id="foto-pie"></figcaption>
+      </figure>
+      <button type="button" class="foto-nav is-sig" id="foto-sig" aria-label="Foto siguiente">›</button>
+      <button type="button" class="foto-cerrar" id="foto-cerrar" aria-label="Cerrar">×</button>
+    </div>
+  </div>
+
   <div class="fab-overlay" id="comp-dia-overlay" hidden>
     <div class="fab-box" role="dialog" aria-modal="true" aria-labelledby="comp-dia-title">
       <h2 class="fab-title" id="comp-dia-title">Completadas</h2>

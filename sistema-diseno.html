@@ -1570,11 +1570,21 @@
          desorden, listas (N de "✅ N", tareas en listas), objetivos (N de "🎯 N"), slotObj
          (reserva el hueco de "🎯" en Empezados), fin, ready ({n, cat}),
          espera, count ("2/5"), star (null = sin estrella), destacado (cat) */
+      // Icono de un proyecto, como planIcono de app.js: un corazón los de
+      // "Quiero", un cerebro los de "Necesito" y, el resto, el portapapeles
+      function iconoProyecto(tipo) {
+        if (tipo === "quiero")
+          return '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 12.572l-7.5 7.428l-7.5-7.428a5 5 0 1 1 7.5-6.566a5 5 0 1 1 7.5 6.572"/></svg>';
+        if (tipo === "necesito")
+          return '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.5 13a3.5 3.5 0 0 0-3.5 3.5v1a3.5 3.5 0 0 0 7 0v-1.8"/><path d="M8.5 13a3.5 3.5 0 0 1 3.5 3.5v1a3.5 3.5 0 0 1-7 0v-1.8"/><path d="M17.5 16a3.5 3.5 0 0 0 0-7h-.5"/><path d="M19 9.3v-2.8a3.5 3.5 0 0 0-7 0"/><path d="M6.5 16a3.5 3.5 0 0 1 0-7h.5"/><path d="M5 9.3v-2.8a3.5 3.5 0 0 1 7 0v10"/></svg>';
+        return '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 4.5h-1A2.5 2.5 0 0 0 5 7v12a2.5 2.5 0 0 0 2.5 2.5h9A2.5 2.5 0 0 0 19 19V7a2.5 2.5 0 0 0-2.5-2.5h-1"/><rect x="8.5" y="2.5" width="7" height="4.2" rx="1.2"/><path d="M9 11.5h.01M9 16h.01M12 11.5h3.5M12 16h3.5"/></svg>';
+      }
+
       function proyecto(o) {
         const li = el("li", "proyecto-item");
         if (o.avatar) {
           const av = el("span", "plan-item-avatar");
-          av.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h6M9 9h2"/></svg>';
+          av.innerHTML = iconoProyecto(o.avatarTipo);
           if (CAT[o.avatar]) {
             av.style.background = CAT[o.avatar].bg;
             av.style.color = CAT[o.avatar].text;
@@ -1734,7 +1744,7 @@
         const avatar = el("span", "plan-item-avatar");
         avatar.innerHTML =
           o.tipo === "proyecto"
-            ? '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h6M9 9h2"/></svg>'
+            ? iconoProyecto(o.proyectoTipo)
             : '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></svg>';
         if (o.cat) {
           avatar.style.background = CAT[o.cat].bg;
@@ -1769,6 +1779,13 @@
         n.appendChild(el("span", "postit-text", o.text));
         const pie = el("div", "postit-foot");
         pie.appendChild(el("span", "postit-origin", o.origin || ""));
+        if (o.agenda) {
+          // El calendario de `planIcono("calendario")`
+          const cal = el("span", "postit-agenda");
+          cal.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>';
+          cal.title = "En la Agenda";
+          pie.appendChild(cal);
+        }
         if (o.icono) pie.appendChild(el("span", "postit-check", o.icono));
         n.appendChild(pie);
         const b = el("button", "postit-link", "↗");
@@ -2152,10 +2169,11 @@
         ),
         lienzo(
           "Diagrama",
-          "Una tarea por post-it, con su lista abajo a la izquierda y el icono de su estado a la derecha. El ↗ traza una flecha.",
+          "Una tarea por post-it, con su lista abajo a la izquierda y el icono de su estado a la derecha (Sin empezar y en la Agenda, con un calendario en la esquina). El ↗ traza una flecha.",
           [
             { label: "Sin empezar", card: postitTarea({ text: "Comprar semillas de tomate", origin: "Compra", cls: "estado-sin-empezar" }) },
             { label: "En proceso", card: postitTarea({ text: "Comprar semillas de tomate", origin: "Compra", cls: "estado-proceso", icono: "🔄" }) },
+            { label: "Sin empezar, en la Agenda", card: postitTarea({ text: "Comprar semillas de tomate", origin: "Compra", cls: "estado-sin-empezar", agenda: true }) },
             { label: "En espera", card: postitTarea({ text: "Comprar semillas de tomate", origin: "Compra", cls: "estado-espera", icono: "🕑" }) },
             { label: "Bloqueada", card: postitTarea({ text: "Comprar semillas de tomate", origin: "Compra", cls: "estado-bloqueada" }) },
             { label: "Completada", card: postitTarea({ text: "Comprar semillas de tomate", origin: "Compra", cls: "estado-completada is-done", icono: "✅" }) },
@@ -2443,7 +2461,7 @@
       proys.append(
         grupo(
           "En curso",
-          "Sus dos secciones: «Proyectos en curso» y «En la cola». Las dos, ordenadas a mano. El byline no lleva ni el tipo ni el progreso.",
+          "Sus dos secciones: «Proyectos en curso» y «En la cola». Las dos, ordenadas a mano. El byline no lleva ni el tipo (lo dicen las pestañas de arriba; en la de «Todos», sí) ni el progreso.",
           [false, true].map((enCola) => ({
             label: enCola ? "En la cola" : "Proyectos en curso",
             list: "proyecto-list",
@@ -2453,12 +2471,22 @@
               { id: "listas", label: "En listas", on: true },
               { id: "objetivos", label: "Objetivos", on: true },
               { id: "piensos", label: "Pensamientos", on: true },
+              // En la pestaña Todos, el byline lleva el tipo
+              { id: "todos", label: "Pestaña Todos", on: false },
+              // El icono del avatar según el tipo (Quiero manda)
+              { id: "quiero", label: "Tipo Quiero (corazón)", on: false },
+              { id: "necesito", label: "Tipo Necesito (cerebro)", on: false },
             ],
             pintar: (e) => {
               const partes = [];
               if (e.cat) partes.push({ cls: "proyecto-cat", text: "Terraza", cat: "hogar" });
               // El estado, solo en la cola: la otra sección ya lo dice
               if (enCola) partes.push({ cls: "proyecto-estado", text: "Sin empezar" });
+              if (e.todos)
+                partes.push({
+                  cls: "proyecto-tipo",
+                  text: e.quiero ? "Quiero" : e.necesito ? "Necesito" : "Tengo",
+                });
               return proyecto({
                 text: "Huerto en la terraza",
                 todos: true,
@@ -2468,6 +2496,7 @@
                 piensos: e.piensos ? 4 : 0,
                 cola: enCola ? true : null,
                 avatar: e.cat ? "hogar" : true,
+                avatarTipo: e.quiero ? "quiero" : e.necesito ? "necesito" : "",
                 byline: partes,
               });
             },
@@ -2630,7 +2659,7 @@
         ),
         grupo(
           "Planificación",
-          "Listado de Planificación (planListadoItemEl; con Protagonista, la del bloque Protagonistas: fondo del color de su categoría, su borde rebajado y avatar blanco; con Mantenimiento, la del bloque Mantenimiento: borde de ese color; Protagonista manda): a la izquierda, un avatar con un documento (SVG) en el color de su categoría y sobre su fondo (sin ella, gris); en el byline, la categoría (u hoja) en su color y cuántos periodos tiene en el calendario («N periodos», con sus fechas en un tooltip; sin el estado), y el ⚙️ al final (con ratón, al pasar por encima). Sin chips.",
+          "Listado de Planificación (planListadoItemEl; con Protagonista, la del bloque Protagonistas: fondo del color de su categoría, su borde rebajado y avatar blanco; con Mantenimiento, la del bloque Mantenimiento: borde de ese color; Protagonista manda): a la izquierda, un avatar con un portapapeles con lista (SVG; un corazón si es de tipo Quiero y un cerebro si es Necesito) en el color de su categoría y sobre su fondo (sin ella, gris); en el byline, la categoría (u hoja) en su color y cuántos periodos tiene en el calendario («N periodos», con sus fechas en un tooltip; sin el estado), y el ⚙️ al final (con ratón, al pasar por encima). Sin chips.",
           [
             {
               list: "proyecto-list",
@@ -2640,12 +2669,16 @@
                 { id: "fin", label: "Completado", on: false },
                 { id: "prota", label: "Protagonista", on: false },
                 { id: "mant", label: "Mantenimiento", on: false },
+                // El icono del avatar según el tipo (Quiero manda)
+                { id: "quiero", label: "Tipo Quiero (corazón)", on: false },
+                { id: "necesito", label: "Tipo Necesito (cerebro)", on: false },
               ],
               pintar: (e) => {
                 const partes = [];
                 if (e.cat) partes.push({ cls: "proyecto-cat", text: "Terraza", cat: "hogar" });
                 return planItem({
                   tipo: "proyecto",
+                  proyectoTipo: e.quiero ? "quiero" : e.necesito ? "necesito" : "",
                   cat: e.cat ? "hogar" : null,
                   text: "Huerto en la terraza",
                   byline: partes,

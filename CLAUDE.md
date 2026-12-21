@@ -39,7 +39,7 @@ sección. En Tareas (con la tarea "Comprar semillas de tomate" del proyecto
 "Huerto en la terraza") las secciones van bajo dos títulos de un nivel
 superior (`superTitulo`, `.ds-super`): **Tareas**, **Proyectos** (Listado,
 con Pensamientos, Destacada y Completada; Tablero, con Bloqueada; y
-Diagrama, los post-it de las tareas en sus siete estados) y **Objetivos**
+Diagrama, los post-it de las tareas en sus siete estados y Sin empezar en la Agenda) y **Objetivos**
 (Tareas: una card por proyecto y otra por tipo, con Fecha, Hoy, Subtareas y
 Completada; `objTareasVariante`). Bajo Tareas: Tareas, Digital, Desarrollos, Compras, Recados y Con Fer (Subtareas, Hoy y Desorden,
 encendidos al entrar; Proyecto, Fecha, Pensamientos, Desorden, Destacada y
@@ -382,7 +382,11 @@ la sección Objetivos (`openObjetivoPagina`) y un proyecto, a Proyectos
   `is-proyecto`): a la izquierda del todo, un **avatar** (`plan-item-avatar`, `avatarCardEl`, común con Objetivos > Todos:
   cuadrado de esquinas redondeadas con un icono en trazo en el centro,
   `planIcono(tipo)`: una **diana** de tres círculos para un objetivo y un
-  **documento con texto** para un proyecto; el icono va en el color de su
+  **portapapeles con una lista** (dos puntos y dos rayas) para un proyecto
+  (salvo los de tipo **Quiero**, con un **corazón**, y los de **Necesito**,
+  con un **cerebro**: `planIcono(tipo, o)`, que mira `proyectoTipo(o)`; vale
+  en todos los sitios del icono: avatares, barras y tooltip del calendario,
+  bloques de la Semana); el icono va en el color de su
   categoría y el cuadrado, en su fondo; sin ella, gris), el nombre (en semibold, 600) y en el
   byline la categoría (u hoja) en su color y **cuántos periodos** tiene
   en el calendario (sin el estado): un calendario en trazo
@@ -471,7 +475,7 @@ la sección Objetivos (`openObjetivoPagina`) y un proyecto, a Proyectos
   protagonistas), texto de su color y sin borde (sin categoría, gris). Los colores
   van en `--plan-bg` / `--plan-fg`. Objetivo o proyecto lo dice el icono
   delante del nombre (`plan-evento-ico`, los SVG en trazo de
-  `planIcono`: diana / documento con texto), en el color del texto de la
+  `planIcono`: diana / portapapeles con lista), en el color del texto de la
   barra (`is-objetivo` / `is-proyecto`, sin estilo propio). En cada
   semana, los Protagonistas van **siempre encima**: llenan sus carriles
   primero y los de Mantenimiento empiezan debajo del último
@@ -1558,6 +1562,67 @@ este dispositivo (localStorage `recordatorios-agenda-plegados`, `{lunes,
 dias}`; `agendaPlegados`, `toggleAgendaPlegado`), y con la semana nueva
 (de domingo a lunes) todos vuelven a salir desplegados.
 
+**Esta semana / Próxima semana**: encima de la tabla, centrado, un
+paginador ‹ / › (`agenda-semana`, `pintarAgendaSemana`, con la pinta del
+de la semana del Listado) con "Esta semana" o "Próxima semana" y debajo
+"S51 · 14 – 20 dic 2026". Solo esas dos: ‹ se apaga en esta y › en la
+próxima. Vive en memoria (`agendaSemana`, 0 / 1; `agendaLunes()`) y vuelve
+a esta cada vez que se entra en Planificación o en la pestaña Agenda. En
+la próxima no hay columna de hoy (se empieza por el lunes) y no salen los
+apuntes viejos de la Agenda (van por día de la semana, sin fecha: solo en
+la de ahora, `enSemanaActual`). Todo lo demás (tareas "En fecha", rutinas,
+sus previstas, App tareas y lactancia, eventos de iOS, "Nueva tarea" y
+"Asignar tarea") va por la fecha de cada columna. El plegado de móvil va
+con el lunes de la semana que se ve. **Orden a mano**: el de la semana en
+curso sigue en `dayOrder[dow]` (común con Hoy); el de la próxima va en
+`dayOrder[<iso>]`, para no pisar el mismo día de esta, y cuando esa semana
+llega manda hasta que se vuelva a ordenar el día (`dayOrderDe`,
+`setDayOrder(dow, ids, from, iso)`, que borra los de fechas ya pasadas).
+
+### Secciones de un día de la Agenda
+
+Cada día (por su **fecha**, no por el día de la semana) puede llevar
+secciones propias para agrupar sus **tareas** (las rutinas no: van en su
+modal). Las que no están en ninguna van arriba, sin cabecera
+(`agenda-sec-list is-sin`); debajo, cada sección (`agenda-sec`) con su
+cabecera: nombre, número de tareas, ✎ (renombrar en la propia cabecera:
+Enter o salir guardan, Escape descarta) y 🗑 (con confirmación si tiene
+tareas, que pasan arriba); con ratón, ✎ y 🗑 solo al pasar. Vacía, "Arrastra
+aquí una tarea", que hace de sitio donde soltar. Se crean con **"Nueva
+sección"**, el tercer botón del pie (no en los días pasados), y nacen con el
+nombre a la vista para escribirlo.
+
+- **Arrastrar** (`enableAgendaDiaDrag`, por el asa ⠿; sustituye en la
+  columna al `enableReorder` de `renderDayList`, que sigue en el modal de
+  rutinas): reordena y cambia de sección, dentro del mismo día. Destino como
+  en las secciones de Hoy (la primera lista cuyo bloque acaba por debajo del
+  puntero). Mientras se arrastra, el hueco de arriba vacío se ve, para sacar
+  ahí una tarea, y no se repinta (`agendaArrastrando`; tampoco mientras se
+  escribe un nombre, `agendaRenombrando`): se repinta al soltar. Al soltar
+  se guardan la sección de cada tarea y el orden del día (`dayOrder`, por
+  `setDayOrder`, como siempre).
+- **Reordenar las secciones**: por el asa ⠿ delante del nombre
+  (`agenda-sec-asa`; con ratón, solo al pasar por la cabecera), en el mismo
+  `enableAgendaDiaDrag` (`dragSec`). Va delante de la primera cuyo centro
+  queda por debajo del puntero; las tareas sin sección siguen siempre
+  arriba. Se mueve con su contenido, levantada (`is-arrastrando`), y al
+  soltar se guarda el orden de `secs`.
+- **Desde el panel de la tarea**: debajo de Fecha, el campo **Sección en
+  la Agenda** (`detail-agendasec-wrap`, `renderDetailAgendaSec`), solo si
+  la tarea está "En fecha" un día que tiene secciones (no en copias de
+  rutinas ni en las de otras apps; `agendaSecDiaDe`). "Sin sección" y las
+  del día, en su orden; cambiarlo la mueve al momento. Se repinta al
+  cambiar la fecha y con cada `renderAgenda` (secciones nuevas, renombradas
+  o que llegan de la nube).
+- Datos: `agendaSecciones` (`{<iso>: {secs: [{id, name}], de: {<id de
+  tarea>: <id de sección>}}}`), `recordatorios/agendaSecciones` + IndexedDB,
+  con su listener; no va en la copia. Al soltar, `de` se rehace con las
+  tareas del día (una que se cambió de fecha pierde la de su día anterior).
+  Se podan los días de hace más de 60 y los que se quedan sin secciones
+  (`saveAgendaSecciones`). Código: `agendaSecsDe`, `agendaSecDeTarea`,
+  `addAgendaSeccion`, `empezarRenombrarAgendaSec`, `borrarAgendaSeccion`,
+  `pintarAgendaDiaTareas`.
+
 ### Eventos del calendario de iOS (iCloud)
 
 Una web no puede leer el calendario del iPhone, así que un **atajo de iOS** (lo
@@ -1880,16 +1945,18 @@ de la cola conserva su puesto). Filas como las de Todos, pero el byline lleva
 solo la categoría (u hoja) y, en la cola, el estado: ni el tipo (lo dicen las
 pestañas de arriba) ni el progreso "✅ N/M". A la izquierda, solo en esta
 pestaña, el **avatar** de Planificación > Listado (`avatarCardEl("proyecto",
-category)`: el documento sobre el color de su categoría; sin ella, gris).
+category)`: el portapapeles sobre el color de su categoría; sin ella, gris).
 
 - **Pestañas de tipo**: arriba, una fila (`proyectos-vista`, la misma de los
-  plazos de Empezados): **Quiero** (la primera y la de entrada), Tengo,
-  Necesito y Otros; siempre se ve uno, en las dos secciones (hubo un "Todos" y
-  se quitó; también se probó detrás de un embudo). "Sin tipo" solo sale si
+  plazos de Empezados): **Todos** (la primera, `EN_CURSO_TODOS`: todos los
+  tipos, y el byline lleva el tipo detrás de la categoría), **Quiero** (la
+  de entrada), Tengo, Necesito y Otros, en las dos secciones (Todos se
+  quitó un tiempo y volvió; también se probó detrás de un embudo). "Sin tipo" solo sale si
   algún proyecto de la pestaña no tiene (`enCursoTipos`). El número de la
   pestaña En curso cuenta todos los tipos. La elección vive en memoria
   (`enCursoTipo`). Arrastrar solo recoloca los que se ven, en los puestos que
-  ya ocupaban. Crear un proyecto de otro tipo pasa al suyo.
+  ya ocupaban. Crear un proyecto de otro tipo pasa al suyo (en Todos, no:
+  ahí sale; y el + de "En la cola" no le pone tipo).
 - **Marcar**: el **⏭️** de la fila (`cola-btn`, detrás del 🤔; en todo el
   índice y en la Lista de un objetivo; sin estar en la cola, solo al pasar el
   ratón, y en móvil no sale) o el interruptor **Añadir a la cola** de los
@@ -2709,10 +2776,10 @@ sigue el de la cabecera). Lo pinta `renderProyectosTabs`. En escritorio el
 porque ya está en la barra; en móvil, que no tiene barra, se queda.
 
 Sus pestañas son Plan de proyecto, un divisor (`app-nav-sep`), Tareas,
-Búsquedas y Otras aplicaciones. Las tres últimas llevan contador (`nav-count`,
+Búsquedas, Otras aplicaciones y Fotos. Las cuatro últimas llevan contador (`nav-count`,
 como las listas del rail): Tareas, solo las **pendientes** del proyecto
 (`proyectoTasks`, sin completadas ni descartadas); Búsquedas y Otras aplicaciones, todos sus
-enlaces. A diferencia del rail, sale también
+enlaces; Fotos, sus fotos de App Fotos. A diferencia del rail, sale también
 a 0.
 `renderProyectoBusquedas` / `renderProyectoApps` repintan la barra para que su contador siga al
 crear o borrar una.
@@ -2729,6 +2796,17 @@ Diagrama **no borra** flechas ni colocación y las tareas siguen bloqueadas; la
 "Vista de diagrama" de los ajustes, al apagarla, sí, y entonces Diagrama ni
 sale en el menú. Código: `PROYECTO_VISTAS`, `proyectoVistasVisibles`,
 `toggleProyectoVista`, `pintarProyectoVistas`.
+
+## Post-it de una tarea Sin empezar que está en la Agenda
+
+En el diagrama de un proyecto, el post-it de una tarea **Sin empezar** que
+sale en la Agenda (fecha "En fecha" en esta semana o la próxima, las dos
+que enseña, sin completar y con su proyecto en marcha: `tareaDiaEnAgenda`)
+lleva en el pie, en la esquina de abajo a la derecha (Sin empezar no lleva
+icono de estado), un
+calendario en trazo (`postit-agenda`, `planIcono("calendario")`) con el día
+en el tooltip ("En la Agenda: Lun, 21 dic 2026"). En el Sistema de diseño:
+Post-it "Sin empezar, en la Agenda" de Cards > Tareas > Proyectos > Diagrama.
 
 ## Vista "Listado" de la pestaña Tareas de un proyecto
 
@@ -2859,6 +2937,31 @@ escriban lo mismo; si ya hay uno con esa dirección, no lo repite) y borra
 lo que escriba un dispositivo sin actualizar. Desde ahí es un enlace más: se
 abre y se borra como los otros. Cuando no queden dispositivos viejos, se puede
 retirar ese bloque y `proyectoUrl`.
+
+## Pestaña "Fotos" de un proyecto
+
+La última de la barra lateral del proyecto, debajo de Otras aplicaciones
+(`proyectoPagina` `"fotos"`, `proyecto-fotos` en `index.html`), con su
+contador. Enseña las fotos que se asignan al proyecto en **App Fotos** (la
+app del Mac, «Mover a» › Proyecto de Recordatorios), en una cuadrícula de
+cuadrados (`proyecto-fotos-grid`, `proyecto-foto`; los vídeos con ▶), de
+la más antigua a la más reciente. Tocar una la abre en grande
+(`foto-overlay`: la miniatura a su tamaño, fecha, "3 de 12", ‹ / › y las
+flechas del teclado, Escape o un toque fuera cierran). **Solo lectura**: se
+asignan y se quitan en App Fotos. **Solo escritorio**, como Búsquedas.
+
+- **Datos** (los escribe App Fotos, `SubidaFotos.swift`; aquí no se escribe
+  nunca): `recordatorios/fotosIndice/<proyecto>/<foto>` = `{f: fecha ISO,
+  w, h, v: 1 si es vídeo}` y `recordatorios/fotosProyectos/<proyecto>/<foto>`
+  = `{t: JPEG de 400 px por el lado largo, en base64}`. `<foto>` es el
+  localIdentifier de Fotos con "/" → "_". No van en la copia de seguridad.
+- El índice se escucha entero (listener + IndexedDB `fotosIndice`), para
+  los contadores. Cada miniatura se pide **una vez**, al pintarla
+  (`fotoMiniatura`: memoria → IndexedDB `fotoMin:<foto>` → `once` de la
+  nube), y se guarda en el dispositivo, para gastar poca descarga.
+  `podarMiniaturas` borra de IndexedDB las que ya no están en el índice.
+- Código: `fotosDeProyecto`, `renderProyectoFotos`, `aplicarFotosIndice`,
+  `abrirFoto`, `pintarFoto`, `moverFoto`, `cerrarFoto`.
 
 ## Borrados definitivos (que lo borrado no reaparezca)
 
